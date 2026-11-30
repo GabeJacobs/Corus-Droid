@@ -1,5 +1,6 @@
 package fm.corus.android.ui.screens.live
 
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.firestore.FirebaseFirestore
@@ -43,6 +44,7 @@ internal class LiveRepository @Inject constructor(
     private val bandcamp: BandcampPlaybackService,
     private val remoteConfig: RemoteConfigService,
     private val appleMusicPlaylists: LiveAppleMusicPlaylists,
+    private val auth: FirebaseAuth,
 ) {
     fun hostIsBlocked(uid: String) = users.isUserHidden(uid)
     val blockedAuthors get() = users.blockedIds
@@ -50,7 +52,17 @@ internal class LiveRepository @Inject constructor(
 
     private val rooms get() = database.collection("corusLiveRooms")
 
+    private val talkStartup = LiveTalkStartup()
+
     suspend fun call(action: String, roomId: String? = null, fields: LiveFields = emptyMap()): LiveFields {
+        val uid = auth.currentUser?.uid
+        if (action == "voiceMode" && fields["mode"] == "talk" && roomId != null && uid != null) {
+            return talkStartup.start(roomId, uid) { sendCall(action, roomId, fields + ("voiceAccessProtocol" to 1)) }
+        }
+        return sendCall(action, roomId, fields)
+    }
+
+    private suspend fun sendCall(action: String, roomId: String?, fields: LiveFields): LiveFields {
         val payload = fields + mapOf("action" to action, "clientPlatform" to "android") +
             if (roomId == null) emptyMap() else mapOf("roomId" to roomId)
         return functions.getHttpsCallable("corusLive").call(payload).await().getData().liveFields().orEmpty()
@@ -380,9 +392,14 @@ internal class LiveRepository @Inject constructor(
         "duration" to recording.seconds,
     )
 
-    suspend fun voiceToken(id: String, session: String): LiveFields =
-        functions.getHttpsCallable("corusLiveVoice").call(mapOf("roomId" to id, "voiceSession" to session, "readinessProtocol" to 1))
+    suspend fun voiceToken(id: String, session: String): LiveFields {
+        val uid = auth.currentUser?.uid
+        val cached = uid?.let { talkStartup.takeAccess(id, session, it) }
+        if (auth.currentUser?.uid != uid) throw CancellationException("Live account changed")
+        if (cached != null) return cached
+        return functions.getHttpsCallable("corusLiveVoice").call(mapOf("roomId" to id, "voiceSession" to session, "readinessProtocol" to 1))
             .await().getData().liveFields().orEmpty()
+    }
 
     suspend fun gifs(query: String) =
         cloud.searchKlipyGifs(query).results.filter { it.fullURL.isNotBlank() }

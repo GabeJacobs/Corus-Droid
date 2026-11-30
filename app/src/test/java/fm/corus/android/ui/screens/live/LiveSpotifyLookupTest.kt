@@ -28,7 +28,7 @@ class LiveSpotifyLookupTest {
         val call = mock<HttpsCallableReference>()
         val functions = mock<FirebaseFunctions> { on { getHttpsCallable("spotifyTrackLookup") } doReturn call }
         val repository = LiveRepository(mock(), functions, mock(), CloudFunctionsDataSource(functions, mock(), mock()),
-            mock(), mock(), mock(), mock(), mock(), mock(), mock(),
+            mock(), mock(), mock(), mock(), mock(), mock(), mock(), auth = mock(),
         )
         for (data in listOf(emptyMap(), mapOf("found" to false), mapOf("found" to true), mapOf("found" to true, "spotifyURI" to "invalid"))) {
             val response = mock<HttpsCallableResult> { on { getData() } doReturn data }
@@ -61,7 +61,7 @@ class LiveSpotifyLookupTest {
         val functions = mock<FirebaseFunctions> { on { getHttpsCallable("spotifyTrackLookup") } doReturn call }
         val repository = LiveRepository(
             mock(), functions, mock(), CloudFunctionsDataSource(functions, mock(), mock()),
-            mock(), mock(), mock(), mock(), mock(), mock(), mock(),
+            mock(), mock(), mock(), mock(), mock(), mock(), mock(), auth = mock(),
         )
 
         assertEquals(uri, repository.spotifyUri(track))

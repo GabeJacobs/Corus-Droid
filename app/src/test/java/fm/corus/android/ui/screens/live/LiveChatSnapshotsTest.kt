@@ -29,7 +29,7 @@ class LiveChatSnapshotsTest {
         val room = mock<DocumentReference> { on { collection("messages") } doReturn collection }
         val rooms = mock<CollectionReference> { on { document("room") } doReturn room }
         val database = mock<FirebaseFirestore> { on { collection("corusLiveRooms") } doReturn rooms }
-        val repository = LiveRepository(database, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock())
+        val repository = LiveRepository(database, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), auth = mock())
         val snapshots = mutableListOf<LiveChatSnapshot>()
         val watch = launch { repository.messages("room").collect { snapshots += it } }
         runCurrent()

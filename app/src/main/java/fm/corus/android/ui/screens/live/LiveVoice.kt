@@ -209,10 +209,25 @@ internal class LiveVoice @Inject constructor(
                 delay(200)
             }
         }
+        // Refresh membership independently; HTTP must not pause prepare probes/acks.
+        scope.launch {
+            while (isActive && room === connection) {
+                delay(1_000)
+                val gate = readinessGate?.takeIf { !it.ready } ?: continue
+                try {
+                    val data = repository.voiceToken(roomId, session)
+                    if (!isActive || room !== connection || readinessGate !== gate) continue
+                    check((data["readinessProtocol"] as? Number)?.toInt() == 1 && data["audienceIDs"] is List<*>)
+                    audience = (data["audienceIDs"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
+                    gate.updateAudience(audience)
+                    releaseIfReady()
+                } catch (error: CancellationException) { throw error }
+                catch (_: Exception) { /* The independent deadline still fails closed. */ }
+            }
+        }
         scope.launch {
             var nonce: String? = null
             var started = 0L
-            var refreshed = 0L
             var wasReconnecting = false
             while (isActive && room === connection) {
                 val now = SystemClock.elapsedRealtime()
@@ -230,21 +245,13 @@ internal class LiveVoice @Inject constructor(
                 }
                 val gate = readinessGate
                 if (gate != null && !gate.ready) {
-                    if (nonce != gate.message.nonce) { nonce = gate.message.nonce; started = now; refreshed = now }
+                    if (nonce != gate.message.nonce) { nonce = gate.message.nonce; started = now }
                     if (now - started >= 10_000) {
                         readinessFailed = true; speechAllowed = false
                         connection.localParticipant.setMicrophoneEnabled(false)
                         return@launch
                     }
                     try {
-                        if (now - refreshed >= 1_000) {
-                            refreshed = now
-                            val data = repository.voiceToken(roomId, session)
-                            if (room !== connection || readinessGate !== gate) continue
-                            check((data["readinessProtocol"] as? Number)?.toInt() == 1 && data["audienceIDs"] is List<*>)
-                            audience = (data["audienceIDs"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
-                            gate.updateAudience(audience)
-                        }
                         releaseIfReady()
                         if (!gate.ready) send(gate.message, "corus.voice.prepare.v1")
                     } catch (error: CancellationException) { throw error } catch (_: Exception) { /* Stay gated. */ }
