@@ -3439,6 +3439,11 @@ internal class LiveViewModel @Inject constructor(
         val result = try {
             repository.call(action, id, fields).also {
                 record("success")
+                if (action == "voiceMode" && fields["mode"] == "talk") {
+                    val milliseconds = SystemClock.elapsedRealtime() - started
+                    analytics.logEvent("live_voice_startup_timing", mapOf("source" to "android", "outcome" to "talk_command", "milliseconds" to milliseconds))
+                    Log.d("LiveVoiceTiming", "stage=talk_command milliseconds=$milliseconds")
+                }
                 if (traceQueue) Log.d("LiveQueueTrace", "call succeeded action=$action")
             }
         } catch (error: CancellationException) {

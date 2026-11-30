@@ -31,6 +31,8 @@ internal class Harness {
  var room: Room? = Room()
  val repository = Repository()
  var readinessGate: LiveVoiceReadinessGate? = LiveVoiceReadinessGate("s", "t", setOf("listener"))
+ var readinessStartedAt = 0L
+ var prepareNow: (() -> Unit)? = null
  var readinessFailed = false
  var speechAllowed = false
  var requested = false
@@ -42,6 +44,7 @@ internal class Harness {
  fun releaseIfReady() { speechAllowed = readinessGate?.ready == true }
  fun start(scope: CoroutineScope, connection: Room, roomId: String = "room", session: String = "s") {
   suspend fun send(message: LiveVoiceReadinessMessage, topic: String, uid: String? = null) { sent++ }
+  suspend fun acknowledge(uid: String, message: LiveVoiceReadinessMessage) {}
 ''' + loops + '''
 }
 fun main() = runBlocking {

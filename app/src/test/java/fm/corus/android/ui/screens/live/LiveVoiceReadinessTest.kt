@@ -3,6 +3,20 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.nio.ByteBuffer
 class LiveVoiceReadinessTest {
+    @Test fun renderedAudioNotifiesImmediatelyAtTheUnchangedThresholdOnce() {
+        val signal = LiveVoiceReadinessSignal()
+        var calls = 0
+        signal.whenRendered(0.0) { calls++ }
+        signal.advance(0.149); assertEquals(0, calls)
+        signal.advance(0.002); assertEquals(1, calls)
+        signal.advance(1.0); assertEquals(1, calls)
+        var stale = 0
+        signal.whenRendered(signal.seconds) { stale++ }
+        signal.whenRendered(signal.seconds) { calls++ }
+        signal.advance(0.151)
+        assertEquals(0, stale); assertEquals(2, calls)
+    }
+
     @Test fun speechSamplesAreSuppressedUntilReadyAndAgainOnCancellation() {
         var allowed = false
         val processor = LiveVoiceSpeechGate { allowed }

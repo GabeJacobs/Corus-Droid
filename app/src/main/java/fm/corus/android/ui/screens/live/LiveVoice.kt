@@ -1,5 +1,7 @@
 package fm.corus.android.ui.screens.live
 
+import android.util.Log
+import fm.corus.android.service.AnalyticsService
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.livekit.android.LiveKit
@@ -37,6 +39,7 @@ internal fun liveVoiceMeterBars(audioLevel: Float): Int {
 internal class LiveVoice @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: LiveRepository,
+    private val analytics: AnalyticsService,
 ) {
     private var room: Room? = null
     private var session: String? = null
@@ -51,7 +54,14 @@ internal class LiveVoice @Inject constructor(
     private val microphoneMutex = Mutex()
     private var readinessFailed = false
     private val legacySubscriptions = mutableSetOf<String>()
-    private data class Probe(val sid: String, val track: RemoteAudioTrack, val sink: AudioTrackSink, @Volatile var seconds: Double = 0.0)
+    private var prepareNow: (() -> Unit)? = null
+    private var readinessStartedAt = 0L
+    private var measuredNonce: String? = null
+    private val acknowledgmentsSending = mutableMapOf<String, String>()
+    private data class Probe(val sid: String, val track: RemoteAudioTrack, val sink: AudioTrackSink,
+                             val signal: LiveVoiceReadinessSignal = LiveVoiceReadinessSignal()) {
+        val seconds get() = signal.seconds
+    }
     private val probes = mutableMapOf<String, Probe>()
     private val challenges = mutableMapOf<String, Triple<LiveVoiceReadinessMessage, Double, Long>>()
 
@@ -67,7 +77,9 @@ internal class LiveVoice @Inject constructor(
         if (this.session != session || room == null) {
             disconnect()
             microphoneDesired = publish
+            val accessStarted = SystemClock.elapsedRealtime()
             val credentials = repository.voiceToken(roomId, session)
+            timing("voice_access", accessStarted)
             val connection = LiveKit.create(context, overrides = LiveKitOverrides(audioOptions = AudioOptions(
                 audioProcessorOptions = AudioProcessorOptions(capturePostProcessor = LiveVoiceSpeechGate { speechAllowed }),
             )))
@@ -78,7 +90,9 @@ internal class LiveVoice @Inject constructor(
                 check(!readinessEnabled || credentials["audienceIDs"] is List<*>)
                 audience = (credentials["audienceIDs"] as? List<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
                 if (readinessEnabled) startReadiness(connection, roomId, session)
+                val connectedStarted = SystemClock.elapsedRealtime()
                 connection.connect(credentials.text("url"), credentials.text("token"))
+                timing("livekit_connect", connectedStarted)
                 currentCoroutineContext().ensureActive()
                 check(room === connection)
             } catch (error: Exception) {
@@ -100,12 +114,16 @@ internal class LiveVoice @Inject constructor(
         } else if (publish) {
             try {
                 // The post-processing gate is already closed before the SDK starts its owned mic.
+                val microphoneStarted = SystemClock.elapsedRealtime()
                 check(participant.setMicrophoneEnabled(true))
+                timing("microphone_start", microphoneStarted)
                 val publication = checkNotNull(participant.getTrackPublication(Track.Source.MICROPHONE))
+                readinessStartedAt = SystemClock.elapsedRealtime()
                 readinessGate = LiveVoiceReadinessGate(session, publication.sid, audience).also {
                     it.legacySubscribed = publication.sid in legacySubscriptions
                 }
                 releaseIfReady()
+                prepareNow?.invoke()
             } catch (error: Exception) {
                 requested = false; speechAllowed = false
                 withContext(NonCancellable) { participant.setMicrophoneEnabled(false) }
@@ -129,6 +147,16 @@ internal class LiveVoice @Inject constructor(
         readinessGate?.allowLegacy(people.map { it.identity?.value.orEmpty() }.toSet(),
             people.filter { it.attributes["corus.voiceReadiness"] == "1" }.map { it.identity?.value.orEmpty() }.toSet())
         speechAllowed = microphoneDesired && readinessGate?.ready == true
+        readinessGate?.takeIf { it.ready && it.message.nonce != measuredNonce }?.let {
+            measuredNonce = it.message.nonce
+            timing("listener_ready", readinessStartedAt)
+        }
+    }
+
+    private fun timing(stage: String, started: Long) {
+        val milliseconds = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0)
+        analytics.logEvent("live_voice_startup_timing", mapOf("source" to "android", "outcome" to stage, "milliseconds" to milliseconds))
+        Log.d("LiveVoiceTiming", "stage=$stage milliseconds=$milliseconds")
     }
 
     private fun startReadiness(connection: Room, roomId: String, session: String) {
@@ -142,13 +170,39 @@ internal class LiveVoice @Inject constructor(
             val bytes = JSONObject(mapOf("session" to value.session, "track" to value.track, "nonce" to value.nonce)).toString().toByteArray()
             connection.localParticipant.publishData(bytes, topic = topic, identities = uid?.let { listOf(Participant.Identity(it)) })
         }
+        prepareNow = {
+            val gate = readinessGate
+            if (gate != null && !gate.ready) scope.launch {
+                if (room !== connection || readinessGate !== gate || gate.ready) return@launch
+                try { send(gate.message, "corus.voice.prepare.v1") }
+                catch (error: CancellationException) { throw error }
+                catch (_: Exception) { /* The periodic retry remains active. */ }
+            }
+        }
+        suspend fun acknowledge(uid: String, message: LiveVoiceReadinessMessage) {
+            val pending = challenges[uid] ?: return
+            if (room !== connection || pending.first != message) return
+            if (SystemClock.elapsedRealtime() - pending.third > 1_000) { challenges.remove(uid); return }
+            val probe = probes[uid] ?: return
+            val remote = connection.remoteParticipants.values.firstOrNull { it.identity?.value == uid }
+            if (probe.sid != message.track || probe.seconds - pending.second < 0.15 || remote?.isMicrophoneEnabled != true ||
+                acknowledgmentsSending[uid] == message.nonce) return
+            acknowledgmentsSending[uid] = message.nonce
+            try { send(message, "corus.voice.ready.v1", uid) }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { /* The periodic retry remains active. */ }
+            finally { if (acknowledgmentsSending[uid] == message.nonce) acknowledgmentsSending.remove(uid) }
+        }
         scope.launch {
             connection.events.collect { event ->
                 if (room !== connection) return@collect
                 when (event) {
                     is RoomEvent.Reconnecting -> {
                         speechAllowed = false
-                        readinessGate?.let { readinessGate = LiveVoiceReadinessGate(session, it.message.track, audience) }
+                        readinessGate?.let {
+                            readinessStartedAt = SystemClock.elapsedRealtime()
+                            readinessGate = LiveVoiceReadinessGate(session, it.message.track, audience)
+                        }
                         challenges.clear(); legacySubscriptions.clear()
                     }
                     is RoomEvent.TrackSubscribed -> {
@@ -159,7 +213,7 @@ internal class LiveVoice @Inject constructor(
                         lateinit var probe: Probe
                         val sink = object : AudioTrackSink {
                             override fun onData(data: ByteBuffer, bits: Int, rate: Int, channels: Int, frames: Int, timestamp: Long) {
-                                if (rate > 0) probe.seconds += frames.toDouble() / rate
+                                if (rate > 0) probe.signal.advance(frames.toDouble() / rate)
                             }
                         }
                         probe = Probe(event.publication.sid, track, sink)
@@ -184,6 +238,9 @@ internal class LiveVoice @Inject constructor(
                             if (probe.sid == value.track) {
                                 val previous = challenges[uid]
                                 challenges[uid] = Triple(value, if (previous != null && previous.first == value) previous.second else probe.seconds, SystemClock.elapsedRealtime())
+                                probe.signal.whenRendered(challenges.getValue(uid).second) {
+                                    scope.launch { acknowledge(uid, value) }
+                                }
                             }
                         }
                     }
@@ -234,14 +291,20 @@ internal class LiveVoice @Inject constructor(
                 val reconnecting = connection.state == Room.State.RECONNECTING
                 if (reconnecting && !wasReconnecting) {
                     speechAllowed = false
-                    readinessGate?.let { readinessGate = LiveVoiceReadinessGate(session, it.message.track, audience) }
+                    readinessGate?.let {
+                        readinessStartedAt = now
+                        readinessGate = LiveVoiceReadinessGate(session, it.message.track, audience)
+                    }
                     challenges.clear(); legacySubscriptions.clear()
                 }
+                if (wasReconnecting && !reconnecting) prepareNow?.invoke()
                 wasReconnecting = reconnecting
                 val publication = connection.localParticipant.trackPublications.values.firstOrNull { it.source == Track.Source.MICROPHONE }
                 if (requested && publication != null && readinessGate?.message?.track != publication.sid) {
+                    readinessStartedAt = now
                     readinessGate = LiveVoiceReadinessGate(session, publication.sid, audience).also { it.legacySubscribed = publication.sid in legacySubscriptions }
                     releaseIfReady()
+                    prepareNow?.invoke()
                 }
                 val gate = readinessGate
                 if (gate != null && !gate.ready) {
@@ -256,15 +319,7 @@ internal class LiveVoice @Inject constructor(
                         if (!gate.ready) send(gate.message, "corus.voice.prepare.v1")
                     } catch (error: CancellationException) { throw error } catch (_: Exception) { /* Stay gated. */ }
                 }
-                for ((uid, pending) in challenges.toMap()) {
-                    if (SystemClock.elapsedRealtime() - pending.third > 1_000) { challenges.remove(uid); continue }
-                    val probe = probes[uid] ?: continue
-                    val remote = connection.remoteParticipants.values.firstOrNull { it.identity?.value == uid }
-                    if (probe.sid == pending.first.track && probe.seconds - pending.second >= 0.15 && remote?.isMicrophoneEnabled == true) {
-                        try { send(pending.first, "corus.voice.ready.v1", uid) }
-                        catch (error: CancellationException) { throw error } catch (_: Exception) { /* Retry the acknowledgment. */ }
-                    }
-                }
+                for ((uid, pending) in challenges.toMap()) acknowledge(uid, pending.first)
                 delay(200)
             }
         }
@@ -322,7 +377,8 @@ internal class LiveVoice @Inject constructor(
 
     fun disconnect() {
         microphoneDesired = false; speechAllowed = false
-        scope?.cancel(); scope = null
+        scope?.cancel(); scope = null; prepareNow = null
+        acknowledgmentsSending.clear()
         readinessGate = null; requested = false; readinessFailed = false; readinessEnabled = false
         for (probe in probes.values) probe.track.removeSink(probe.sink)
         probes.clear(); challenges.clear(); legacySubscriptions.clear(); audience = emptySet()
