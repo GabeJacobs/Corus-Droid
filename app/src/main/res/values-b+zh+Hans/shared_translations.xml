@@ -704,5 +704,24 @@
     <string name="corus_live_room_hosted_by">"主持人：%1$s"</string>
     <string name="corus_live_room_other_dj_many">"另%1$s位DJ"</string>
     <string name="corus_live_room_other_dj_one">"另%1$s位DJ"</string>
+    <string name="corus_live_requested_by">"由 %1$s 点播"</string>
+    <string name="corus_live_send_heart_reaction">"发送爱心"</string>
     <string name="corus_live_dj_label">"DJ"</string>
+    <string name="corus_live_people_in_room">"房间内的成员"</string>
+    <string name="corus_live_current_host">"当前主持人"</string>
+    <string name="corus_live_original_host">"最初的主持人"</string>
+    <string name="corus_live_public_rooms_require_club">"公开房间需要 Corus Club"</string>
+    <string name="corus_live_add_anyway">"仍然添加"</string>
+    <string name="corus_live_spotify_users_will_not_hear_song">"使用 Spotify 的听众将无法听到这首歌。"</string>
+    <string name="corus_live_keep_in_queue">"保留在队列中"</string>
+    <string name="corus_live_remove_from_queue">"从队列中移除"</string>
+    <string name="corus_live_chat_new_messages">"新消息"</string>
+    <string name="live_setlist_no_exportable_songs">"此曲目单中没有可导出的 Spotify 或 Apple Music 歌曲。"</string>
+    <string name="corus_live_keep_request">"保留点歌请求"</string>
+    <string name="live_setlist_dj_count">"%1$s 位 DJ"</string>
+    <string name="live_setlist_one_dj">"%1$s 位 DJ"</string>
+    <string name="live_setlist_dj_prefix">"DJ："</string>
+    <string name="corus_club_host_public_listening_rooms">"创建公开听歌房"</string>
+    <string name="corus_club_live_host_public_subtitle">"创建公开听歌房，任何人都能免费收听。"</string>
+    <string name="corus_club_onboarding_heading">"加入 Corus Club"</string>
 </resources>

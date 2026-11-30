@@ -34,6 +34,7 @@ import fm.corus.android.ui.components.CorusModalBottomSheet
 import fm.corus.android.ui.components.UserAvatarView
 import fm.corus.android.ui.components.closeSheetOnHeaderPull
 import fm.corus.android.ui.components.dismissKeyboardOnDownwardDrag
+import fm.corus.android.ui.components.rememberGuardedSheetState
 import fm.corus.android.ui.theme.CorusColors
 import fm.corus.android.ui.theme.CorusFont
 import fm.corus.android.ui.theme.CorusSpacing
@@ -213,6 +214,7 @@ internal fun LiveSheet(
     dismissEnabled: Boolean = true,
     showCloseButton: Boolean = false,
     allowSwipeDismiss: Boolean = true,
+    guardDismissGestures: Boolean = false,
     onHeaderPull: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -223,8 +225,19 @@ internal fun LiveSheet(
     }
     val canDismiss by rememberUpdatedState(dismissEnabled)
     val canSwipeDismiss by rememberUpdatedState(allowSwipeDismiss)
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = !startsHalfExpanded) {
+    val confirmDismiss: (SheetValue) -> Boolean = {
         it != SheetValue.Hidden || (canDismiss && canSwipeDismiss)
+    }
+    val sheetState = if (guardDismissGestures) {
+        rememberGuardedSheetState(
+            skipPartiallyExpanded = !startsHalfExpanded,
+            confirmValueChange = confirmDismiss,
+        )
+    } else {
+        rememberModalBottomSheetState(
+            skipPartiallyExpanded = !startsHalfExpanded,
+            confirmValueChange = confirmDismiss,
+        )
     }
     CorusModalBottomSheet(
         onDismissRequest = { if (canDismiss) close() },

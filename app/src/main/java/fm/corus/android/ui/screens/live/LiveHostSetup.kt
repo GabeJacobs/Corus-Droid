@@ -311,23 +311,35 @@ internal fun LiveHostSetup(
                 }
                 if (privateRoomsAvailable) {
                     val privateRoomLabel = stringResource(R.string.live_private_room)
+                    val requiresClub = !checkingAccess && !setup.publicHostingAllowed
                     HorizontalDivider(Modifier.padding(start = 40.dp), color = CorusColors.Secondary.copy(alpha = .25f))
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = if (requiresClub) 16.dp else 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
                             Icon(Icons.Outlined.Lock, null, tint = CorusColors.Secondary, modifier = Modifier.size(19.dp))
                         }
-                        Column(Modifier.weight(1f)) {
+                        Column(
+                            Modifier.weight(1f).then(
+                                if (requiresClub) Modifier.heightIn(min = 48.dp)
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = vm::requestHostingUpgrade)
+                                else Modifier
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             LiveText(privateRoomLabel, CorusFont.bodyMedium)
                             LiveText(stringResource(R.string.live_private_room_description), CorusFont.caption, CorusColors.Secondary)
+                            if (requiresClub) {
+                                LiveText(stringResource(fm.corus.android.localization.CorusStrings.live_public_rooms_require_club), CorusFont.caption, CorusColors.Accent)
+                            }
                         }
                         Switch(
                             modifier = Modifier.semantics { contentDescription = privateRoomLabel },
                             checked = setup.isPrivate,
-                            onCheckedChange = { value -> vm.editSetup { withPrivacy(value) } },
+                            onCheckedChange = vm::setSetupPrivacy,
+                            enabled = !checkingAccess,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = CorusColors.Background,
                                 checkedTrackColor = CorusColors.Accent,
@@ -355,6 +367,16 @@ internal fun LiveHostSetup(
         }
     }
 
+    val queueState by vm.state.collectAsState()
+    if (visible && busy == null && !roomOpened && panel == null && queueState.draftSpotifyWarningSetupID == setup.id) {
+        queueState.draftSpotifyWarnings.firstOrNull()?.let { warning ->
+            LiveSpotifyWarningSheet(
+                track = warning,
+                close = { vm.answerDraftSpotifyWarning(remove = false) },
+                onRemove = { vm.answerDraftSpotifyWarning(remove = true) },
+            )
+        }
+    }
     val closePanel = { panel = null }
     when (panel.takeIf { visible }) {
         SetupPanel.INFO -> LiveRoomInfoSheet(
@@ -566,6 +588,20 @@ private fun LiveSetupQueueEditor(
     var pickSong by remember { mutableStateOf<Boolean?>(null) }
     var importing by remember { mutableStateOf(false) }
     val selection = listOfNotNull(first) + queue
+    val queueConfirmation = rememberLiveSpotifyQueueConfirmation(vm,
+        checkAvailability = false,
+        onRemove = { tracks ->
+            val ids = tracks.map { it.id }.toSet()
+            queue.removeAll { it.id in ids }
+            if (first?.id in ids) first = null
+        },
+        isQueued = { track -> first?.id == track.id || queue.any { it.id == track.id } },
+    ) { tracks ->
+        if (first == null && tracks.isNotEmpty()) {
+            first = tracks.first()
+            queue.addAll(tracks.drop(1))
+        } else queue.addAll(tracks)
+    }
     val commit = { onDone(listOfNotNull(first) + queue) }
     val rowPadding = Modifier.padding(horizontal = 20.dp)
     LiveSheet(
@@ -574,6 +610,7 @@ private fun LiveSetupQueueEditor(
         large = true,
         done = commit,
         sheetToolbar = true,
+        guardDismissGestures = true,
         horizontalContentPadding = 0.dp,
     ) {
         val dragPreview = remember { mutableStateOf<LiveQueueDrag?>(null) }
@@ -646,6 +683,7 @@ private fun LiveSetupQueueEditor(
             queued = if (firstSlot) emptyList() else selection,
             canAdd = firstSlot || selection.size < limit,
             editableQueue = if (firstSlot) null else queue,
+            checkSpotifyLocally = false,
         ) { track ->
             if (firstSlot) {
                 queue.removeAll { it.id == track.id || (track.song.isrc != null && track.song.isrc == it.song.isrc) }
@@ -656,7 +694,7 @@ private fun LiveSetupQueueEditor(
             ) queue.add(track)
         }
     }
-    if (importing) LivePlaylistPicker(vm, selection, limit - selection.size, { importing = false }) { tracks ->
+    if (importing) LivePlaylistPicker(vm, selection, limit - selection.size, { importing = false }, queueConfirmation = queueConfirmation) { tracks ->
         if (first == null && tracks.isNotEmpty()) {
             first = tracks.first()
             queue.addAll(tracks.drop(1))
@@ -770,12 +808,18 @@ internal fun LiveSongPicker(
     queued: List<LiveTrack> = emptyList(),
     canAdd: Boolean = true,
     editableQueue: SnapshotStateList<LiveTrack>? = null,
+    checkSpotifyLocally: Boolean = true,
+    prepareBeforeChoosing: Boolean = true,
     choose: (LiveTrack) -> Unit,
 ) {
-    LiveSheet(title, close, large = true, done = close, dismissKeyboardFromHeader = true, horizontalContentPadding = 0.dp) {
+    LiveSheet(title, close, large = true, done = close, dismissKeyboardFromHeader = true, horizontalContentPadding = 0.dp, guardDismissGestures = true) {
         val dragPreview = remember { mutableStateOf<LiveQueueDrag?>(null) }
         val animateRemoval = rememberLiveQueueRemoval(editableQueue?.toList() ?: emptyList())
-        LiveSongPickerContent(vm, choose, queued = queued, canAdd = canAdd, horizontalPadding = 20.dp) {
+        LiveSongPickerContent(vm, choose, queued = queued, canAdd = canAdd, horizontalPadding = 20.dp,
+            checkSpotifyLocally = checkSpotifyLocally,
+            prepareBeforeChoosing = prepareBeforeChoosing,
+            remove = editableQueue?.let { queue -> { tracks -> queue.removeAll { entry -> tracks.any { it.id == entry.id } } } },
+        ) {
             if (editableQueue != null) {
                 item(key = "setup-queue:heading") {
                     val queueTitle = stringResource(CorusStrings.full_player_queue_title).uppercase(Locale.getDefault())
@@ -806,6 +850,9 @@ internal fun ColumnScope.LiveSongPickerContent(
     canAdd: Boolean = true,
     horizontalPadding: Dp = 0.dp,
     prepareBeforeChoosing: Boolean = true,
+    checkSpotifyLocally: Boolean = true,
+    remove: ((List<LiveTrack>) -> Unit)? = null,
+    queueConfirmation: LiveSpotifyQueueConfirmation? = null,
     afterSearch: @Composable (String) -> Unit = {},
     queueContent: LazyListScope.() -> Unit = {},
 ) {
@@ -875,9 +922,18 @@ internal fun ColumnScope.LiveSongPickerContent(
     }
     val latestChoose by rememberUpdatedState(choose)
     val latestCanAdd by rememberUpdatedState(canAdd)
+    val latestQueue by rememberUpdatedState(queued)
+    val spotifyConfirmation = queueConfirmation ?: rememberLiveSpotifyQueueConfirmation(vm,
+        checkAvailability = checkSpotifyLocally,
+        onRemove = remove,
+        isQueued = { track -> latestQueue.any { it.id == track.id } },
+    ) { tracks ->
+        if (latestCanAdd) tracks.firstOrNull()?.let(latestChoose)
+    }
     fun addTrack(track: LiveTrack) {
+        if (spotifyConfirmation.busy) return
         if (!prepareBeforeChoosing || !track.playsFromSource) {
-            latestChoose(track)
+            if (latestCanAdd) spotifyConfirmation.add(listOf(track))
             return
         }
         if (adding != null) return
@@ -886,7 +942,7 @@ internal fun ColumnScope.LiveSongPickerContent(
             try {
                 val resolved = vm.prepareQueueTrack(track)
                 currentCoroutineContext().ensureActive()
-                if (latestCanAdd) latestChoose(resolved)
+                if (latestCanAdd) spotifyConfirmation.add(listOf(resolved))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -946,7 +1002,12 @@ internal fun ColumnScope.LiveSongPickerContent(
         },
         SongPickerSection("trending", stringResource(CorusStrings.compose_trending_songs), suggestions?.trending.orEmpty()),
     ) else listOf(SongPickerSection("results", "", tracks))
-    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).dismissKeyboardOnDownwardDrag()) {
+    // Reset the list for a new search without recreating the focused search field.
+    val songListState = key(query.trim()) { rememberLazyListState() }
+    LazyColumn(
+        Modifier.fillMaxWidth().weight(1f, fill = false).dismissKeyboardOnDownwardDrag(),
+        state = songListState,
+    ) {
         if (browsing) queueContent()
         if (browsing && sections.all { it.tracks.isEmpty() }) {
             item {
@@ -978,7 +1039,7 @@ internal fun ColumnScope.LiveSongPickerContent(
             val visible = section.tracks.take(section.limit)
             items(visible, key = { "${section.id}:${it.id}" }) { track ->
                 val inQueue = queued.any { it.id == track.id || (track.song.isrc != null && track.song.isrc == it.song.isrc) }
-                val add = if (canAdd && !inQueue && (!track.playsFromSource || adding == null)) {
+                val add = if (canAdd && !spotifyConfirmation.busy && !inQueue && (!track.playsFromSource || adding == null)) {
                     { addTrack(track) }
                 } else null
                 Column(contentPadding) {
@@ -1335,7 +1396,9 @@ private fun InvitePersonName(person: LivePerson, compact: Boolean = false, modif
 
 @Composable
 internal fun LivePlaylistPicker(
-    vm: LiveViewModel, existing: List<LiveTrack>, slots: Int, close: () -> Unit, add: (List<LiveTrack>) -> Unit,
+    vm: LiveViewModel, existing: List<LiveTrack>, slots: Int, close: () -> Unit,
+    queueConfirmation: LiveSpotifyQueueConfirmation? = null,
+    add: (List<LiveTrack>) -> Unit,
 ) {
     var link by remember { mutableStateOf("") }
     val playlistLink = remember(link) { LivePlaylistLink.parse(link) }
@@ -1350,6 +1413,7 @@ internal fun LivePlaylistPicker(
     }
     val limit = minOf(slots.coerceAtLeast(0), tracks.size)
     val selection = tracks.filter { it.id in selected }.take(limit)
+    val spotifyConfirmation = queueConfirmation ?: rememberLiveSpotifyQueueConfirmation(vm, onConfirmed = add)
     LiveSheet(
         stringResource(R.string.live_import_playlist), close,
         large = true, sheetToolbar = true, dismissKeyboardFromHeader = true,
@@ -1474,7 +1538,10 @@ internal fun LivePlaylistPicker(
         if (playlist != null && slots > 0) {
             val label = if (selection.isEmpty()) stringResource(R.string.live_playlist_add)
                 else stringResource(R.string.live_playlist_add_count, selection.size)
-            LivePrimary(label, enabled = selection.isNotEmpty()) { add(selection) }
+            LivePrimary(label, enabled = selection.isNotEmpty() && !spotifyConfirmation.busy) {
+                spotifyConfirmation.add(selection)
+                if (queueConfirmation != null) close()
+            }
         }
     }
 }

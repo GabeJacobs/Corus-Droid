@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +41,8 @@ class LiveChatMentionTapTest {
             "gifURL" to "https://example.com/chat.gif",
         ))
         val vm = mock<LiveViewModel> {
+            on { blockedAuthors } doReturn MutableStateFlow(emptySet())
+            on { blockedAuthorsReady } doReturn MutableStateFlow(true)
             onBlocking { chatMentionUserId("gabe") } doReturn "gabe-id"
             onBlocking { chatMentionUserId("isa") } doReturn "isa-id"
         }

@@ -94,7 +94,7 @@ internal fun LiveHostExitSheet(
                 CorusColors.Error, Modifier.fillMaxWidth())
         }
         LivePrimary(stringResource(CorusStrings.live_host_exit_end_all), enabled = !working,
-            destructive = true, loading = working && !transferring,
+            destructive = true,
         ) {
             if (!working) {
                 working = true

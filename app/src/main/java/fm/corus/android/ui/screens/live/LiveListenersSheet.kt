@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -32,6 +31,8 @@ import fm.corus.android.ui.screens.feed.CorusUserListRow
 import fm.corus.android.ui.screens.feed.CorusUserListSearchField
 import fm.corus.android.ui.theme.CorusColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 @Composable
 internal fun LiveListenersSheet(
@@ -51,10 +52,43 @@ internal fun LiveListenersSheet(
     val followingIds by vm.followingIds.collectAsState()
     val followPending by vm.listenerFollowPending.collectAsState()
 
-    LaunchedEffect(room.id, room.revision, room.likes, listenerCount) {
+    LaunchedEffect(room.id, room.host.uid, room.djs.map { it.text("uid") }, room.revision, room.likes, listenerCount, viewerId) {
         try {
-            roster = vm.listenerRoster(room.id)
-            failed = false
+            val nextRoster = vm.listenerRoster(room.id)
+            val nextIds = liveParticipantRoster(room, nextRoster).filter { vm.rosterPersonVisible(it.text("uid")) }.map { it.text("uid") }
+            val targets = nextIds.filter { it != viewerId && it !in followStatusReady }
+            // Publish the roster only after its initial row details have loaded.
+            // Refreshes keep the existing rows visible while requests are in flight.
+            coroutineScope {
+                val profileRequest = async {
+                    try {
+                        vm.listenerProfiles(nextIds)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null // Fall back to roster details if profiles are unavailable.
+                    }
+                }
+                val followRequest = async {
+                    if (viewerId == null || targets.isEmpty()) return@async null
+                    try {
+                        vm.listenerFollowerIds(viewerId, targets)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null // Never enable follow actions with an unknown status.
+                    }
+                }
+                val nextProfiles = profileRequest.await()
+                val nextFollowers = followRequest.await()
+                if (nextProfiles != null) profiles = nextProfiles
+                if (nextFollowers != null) {
+                    followerIds += nextFollowers
+                    followStatusReady += targets
+                }
+                roster = nextRoster
+                failed = false
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -62,31 +96,11 @@ internal fun LiveListenersSheet(
         }
     }
 
-    val ids = roster.orEmpty().map { it.text("uid") }
-    LaunchedEffect(ids) {
-        try {
-            profiles = vm.listenerProfiles(ids)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // Rows can still use the username and avatar from the roster.
-        }
-    }
-    LaunchedEffect(viewerId, ids) {
-        val targets = ids.filter { it != viewerId && it !in followStatusReady }
-        if (viewerId == null || targets.isEmpty()) return@LaunchedEffect
-        try {
-            followerIds += vm.listenerFollowerIds(viewerId, targets)
-            followStatusReady += targets
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // Keep follow actions hidden until their status is known.
-        }
-    }
-
+    val participants = if (roster == null) emptyList() else
+        liveParticipantRoster(room, roster.orEmpty()).filter { vm.rosterPersonVisible(it.text("uid")) }
+    val ids = participants.map { it.text("uid") }
     val query = search.trim()
-    val visibleListeners = roster.orEmpty().map { fields ->
+    val visibleListeners = participants.map { fields ->
         val person = LivePerson.parse(fields)
         val user = profiles[person.uid]?.profile ?: CymbalUser(
             id = person.uid,
@@ -102,14 +116,12 @@ internal fun LiveListenersSheet(
     }
 
     LiveSheet(
-        title = stringResource(CorusStrings.corus_live_listeners),
+        title = stringResource(CorusStrings.live_people_in_room),
         close = close,
         large = true,
         sheetToolbar = true,
-        startsHalfExpanded = true,
         dismissKeyboardFromHeader = true,
         horizontalContentPadding = 0.dp,
-        showCloseButton = true,
     ) {
         Column(Modifier.weight(1f)) {
             if (ids.size >= 10 || search.isNotEmpty()) {
@@ -146,6 +158,10 @@ internal fun LiveListenersSheet(
                         },
                         followPending = id in followPending,
                     ) {
+                        if (id == room.host.uid || room.djs.any { it.text("uid") == id }) {
+                            LiveText(stringResource(if (id == room.host.uid) CorusStrings.corus_live_host else CorusStrings.live_dj_label),
+                                color = CorusColors.Secondary)
+                        }
                         if (likedSong) {
                             Icon(
                                 Icons.Default.Favorite,
@@ -156,8 +172,6 @@ internal fun LiveListenersSheet(
                         }
                     }
                 }
-                // Let the sheet expand by dragging anywhere in a short roster.
-                item { Spacer(Modifier.fillParentMaxHeight()) }
             }
         }
     }

@@ -5,6 +5,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LiveTrendingPeopleTest {
+    @Test fun rosterIncludesRolesFirstAndDeduplicatesDuringHandoffs() {
+        val room = LiveRoom("room", mapOf("hostId" to "host", "hostUsername" to "host",
+            "djs" to listOf(mapOf("uid" to "dj", "displayName" to "DJ"))))
+        val listeners = listOf("a", "host", "dj", "a").map { mapOf("uid" to it) }
+        assertEquals(listOf("host", "dj", "a"), liveParticipantRoster(room, listeners).map { it.text("uid") })
+    }
+
     private val room = LiveRoom("room", mapOf("djs" to listOf(mapOf("uid" to "dj1"), mapOf("uid" to "dj2"))))
     @Test fun trendingRequiresSixPeopleIncludingHostAndDJs() {
         val state = LiveUiState(discovery = listOf(room), discoveryListenerCounts = mapOf("room" to 3))

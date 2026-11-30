@@ -42,21 +42,21 @@ internal fun LiveComposerHeart(
         if (room.current != null) hasSeenCurrentSong = true
     }
     val playingDJUid = room.currentDJ?.uid ?: room.current?.playedBy?.uid ?: room.host.uid
-    val showHeart = (room.current != null || hasSeenCurrentSong) &&
+    val showHeart = (room.current != null || hasSeenCurrentSong || room.voiceMode == "talk") &&
         (state.uid != null && state.uid != playingDJUid)
-    val canLikeSong = room.miniPlayerTrack(now) != null
+    val canLikeSong = room.canLikeFromMiniPlayer(state.uid, now)
     if (showHeart && !editing) {
-        LiveLikeButton(state.hasLikedCurrentSong, 25.dp, enabled = canLikeSong, onLike = onLike)
+        LiveLikeButton(state.hasLikedCurrentSong, 25.dp, enabled = canLikeSong, reactionOnly = room.voiceMode == "talk", onLike = onLike)
     }
 }
 
 @Composable
-internal fun LiveLikeButton(liked: Boolean, glyphSize: Dp, enabled: Boolean = true, onLike: () -> Unit) {
+internal fun LiveLikeButton(liked: Boolean, glyphSize: Dp, enabled: Boolean = true, reactionOnly: Boolean = false, onLike: () -> Unit) {
     var reactions by remember { mutableLongStateOf(0) }
     Box(contentAlignment = Alignment.Center) {
         LiveIconButton(
             if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            if (liked) parityCopy("Song liked") else stringResource(CorusStrings.corus_live_like_song),
+            if (reactionOnly) stringResource(CorusStrings.corus_live_send_heart_reaction) else if (liked) parityCopy("Song liked") else stringResource(CorusStrings.corus_live_like_song),
             {
                 reactions++
                 onLike()

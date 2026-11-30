@@ -1,6 +1,16 @@
 package fm.corus.android.ui.screens.live
 
+import fm.corus.android.data.model.KlipyGif
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.key
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import fm.corus.android.localization.CorusStrings
 import fm.corus.android.ui.components.safeImeNestedScroll
 import android.Manifest
@@ -8,6 +18,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaRouter2
+import fm.corus.android.ui.components.MarqueeText
 import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
@@ -15,6 +26,8 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import fm.corus.android.ui.components.rememberReducedMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -62,6 +75,8 @@ import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,6 +163,16 @@ private enum class RoomPanel { HISTORY, LISTENERS, OPTIONS, INVITE, LINEUP, PICK
 
 private data class QueuePlaySelection(val track: LiveTrack, val index: Int, val version: Long, val revision: Long)
 
+// Owned by the room sheet so removing the expanded screen does not discard
+// unsent text, attachments, or the original draft while editing a message.
+internal class LiveChatComposerState {
+    val draft = mutableStateOf(TextFieldValue())
+    val gif = mutableStateOf<KlipyGif?>(null)
+    val editingMessage = mutableStateOf<LiveMessage?>(null)
+    val draftBeforeEdit = mutableStateOf(TextFieldValue())
+    val savingMessageEdit = mutableStateOf(false)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LiveRoomScreen(
@@ -160,6 +185,7 @@ internal fun LiveRoomScreen(
     showingNowPlaying: Boolean,
     headerAlpha: Float,
     minimizeDrag: Modifier,
+    composerState: LiveChatComposerState = remember(room.id, state.uid) { LiveChatComposerState() },
 ) {
     val ownBlockedAuthors by vm.blockedAuthors.collectAsState()
     var panel by remember(room.id) { mutableStateOf<RoomPanel?>(null) }
@@ -173,6 +199,14 @@ internal fun LiveRoomScreen(
             } catch (_: Exception) {
                 room.host.profile
             }
+        }
+    }
+    val originalHost = room.creator?.takeIf { it.uid != room.host.uid }
+    val infoCreatorProfile by produceState(originalHost?.profile, originalHost?.uid, state.hosting) {
+        value = originalHost?.takeUnless { state.hosting }?.let { creator ->
+            try { vm.miniPlayerHostProfile(creator.uid) }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { creator.profile }
         }
     }
     LaunchedEffect(room.roomDescription, room.roomImageURL, state.hosting) {
@@ -220,10 +254,10 @@ internal fun LiveRoomScreen(
         openSong(track.song.withLiveDisplayArtwork())
     }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    var draft by remember(room.id) { mutableStateOf(TextFieldValue()) }
-    var editingMessage by remember(room.id) { mutableStateOf<LiveMessage?>(null) }
-    var draftBeforeEdit by remember(room.id) { mutableStateOf(TextFieldValue()) }
-    var savingMessageEdit by remember(room.id) { mutableStateOf(false) }
+    var draft by composerState.draft
+    var editingMessage by composerState.editingMessage
+    var draftBeforeEdit by composerState.draftBeforeEdit
+    var savingMessageEdit by composerState.savingMessageEdit
     var messageToDelete by remember(room.id) { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
     fun finishEditingMessage() {
@@ -257,7 +291,7 @@ internal fun LiveRoomScreen(
             delay(8_000)
         }
     }
-    var gif by remember { mutableStateOf<String?>(null) }
+    var gif by composerState.gif
     var focusAfterMessageOptions by remember(room.id) { mutableStateOf(false) }
     LaunchedEffect(selectedMessageId, focusAfterMessageOptions) {
         if (selectedMessageId == null && focusAfterMessageOptions) {
@@ -366,7 +400,7 @@ internal fun LiveRoomScreen(
                         Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        RoomLineup(room, state.hosting, state.voiceLevels, state.unmutedMicrophoneIDs, visitProfile)
+                        RoomLineup(room, state.voiceLevels, state.unmutedMicrophoneIDs, visitProfile)
                         if (state.welcomePlaying) {
                             RoomWelcomeMessageCard(room, state.welcomeProgress)
                         } else {
@@ -479,7 +513,7 @@ internal fun LiveRoomScreen(
                         if (editing == null) {
                             val sentText = draft.text
                             val sentGif = gif
-                            vm.send(sentText, sentGif) {
+                            vm.send(sentText, sentGif?.fullURL, sentGif?.liveAspectRatio) {
                                 if (editingMessage == null) {
                                     if (draft.text == sentText) draft = TextFieldValue()
                                 } else if (draftBeforeEdit.text == sentText) {
@@ -669,7 +703,16 @@ internal fun LiveRoomScreen(
             initialImageURL = room.roomImageURL, uploadImage = vm::uploadRoomImage,
             onSave = { title, description, imageURL -> vm.updateRoomInfo(room.id, title, description, imageURL) },
             hostContent = if (state.hosting) null else ({
-                LiveRoomInfoHost(room.host, infoHostProfile) {
+                if (originalHost != null) LiveRoomInfoHost(
+                    originalHost, infoCreatorProfile,
+                    label = stringResource(CorusStrings.live_original_host), showDivider = false,
+                ) {
+                    close()
+                    visitProfile(originalHost.uid)
+                }
+                LiveRoomInfoHost(room.host, infoHostProfile,
+                    label = stringResource(if (originalHost != null) CorusStrings.live_current_host else R.string.live_host),
+                ) {
                     close()
                     visitProfile(room.host.uid)
                 }
@@ -715,8 +758,9 @@ internal fun LiveRoomScreen(
                     }
                 }
             } else {
-                LiveSongPicker(stringResource(R.string.live_request_song), vm, close, canAdd = !state.requestBusy) {
-                    vm.requestAction("requestSong", mapOf("track" to it.fields()))
+                LiveSongPicker(stringResource(R.string.live_request_song), vm, close, canAdd = !state.requestBusy,
+                    checkSpotifyLocally = false, prepareBeforeChoosing = false) {
+                    vm.requestSong(it)
                     close()
                 }
             }
@@ -897,6 +941,35 @@ internal fun LiveRoomScreen(
             LiveRow(stringResource(R.string.live_save_song), Icons.Outlined.BookmarkBorder) { vm.save(track); selectedSong = null }
         }
     }
+    if (panel == null && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && state.spotifySongRequestWarningRoomID == room.id) {
+        state.spotifySongRequestWarning?.takeIf {
+            state.mySongRequest.text("status") == "pending" &&
+                state.mySongRequest["track"].liveFields()?.let(LiveTrack::parse)?.id == it.id
+        }?.let { warning ->
+            LiveSpotifyWarningSheet(
+                track = warning,
+                close = vm::dismissSongRequestSpotifyWarning,
+                keepTitle = stringResource(CorusStrings.live_keep_request),
+                removeTitle = stringResource(R.string.live_cancel_song_request),
+                removalEnabled = !state.requestBusy,
+                onRemove = {
+                    vm.requestAction("cancelSongRequest", mapOf(
+                        "requestMessageId" to state.mySongRequest.text("chatMessageId"),
+                        "requestCreatedAt" to state.mySongRequest.number("createdAt"),
+                    ))
+                },
+            )
+        }
+    }
+    if (panel == null && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && state.spotifyQueueWarningRoomID == room.id) {
+        state.spotifyQueueWarnings.firstOrNull()?.let { warning ->
+            LiveSpotifyWarningSheet(
+                track = warning,
+                close = { vm.answerSpotifyQueueWarning(remove = false) },
+                onRemove = { vm.answerSpotifyQueueWarning(remove = true) },
+            )
+        }
+    }
     HostUnavailableSongChoice(
         state = state,
         showRequest = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && panel == null &&
@@ -919,18 +992,17 @@ internal fun HostUnavailableSongChoice(state: LiveUiState, showRequest: Boolean,
     val revision = state.unavailableHostSongRevision
     if (!showRequest || revision == null || revision in dismissed) return
     fun dismiss() { dismissed = dismissed + revision }
-    AlertDialog(
-        onDismissRequest = ::dismiss,
-        title = { Text(stringResource(CorusStrings.live_not_available_on_spotify)) },
-        text = { Text(room.current?.song?.name.orEmpty() + "\n\n" + stringResource(CorusStrings.live_apple_music_listeners_may_hear)) },
-        confirmButton = {
-            TextButton(onClick = { dismiss(); onSkip(room.id, revision) }, enabled = state.canSkipTrack(room)) {
-                Text(stringResource(CorusStrings.corus_live_skip_song))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = ::dismiss) { Text(stringResource(CorusStrings.live_continue_anyway)) }
-        },
+    LiveSpotifyWarningSheet(
+        track = room.current ?: return,
+        close = ::dismiss,
+        keepTitle = stringResource(CorusStrings.live_continue_anyway),
+        removeTitle = stringResource(CorusStrings.corus_live_skip_song),
+        removalIsDestructive = false,
+        removalEnabled = state.canSkipTrack(room),
+        emphasizeRemoval = true,
+        message = stringResource(CorusStrings.live_apple_music_listeners_may_hear),
+        onKeep = ::dismiss,
+        onRemove = { dismiss(); onSkip(room.id, revision) },
     )
 }
 
@@ -1058,9 +1130,8 @@ private fun RoomExitButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RoomLineup(
+internal fun RoomLineup(
     room: LiveRoom,
-    hosting: Boolean,
     voiceLevels: Map<String, Float>,
     unmutedMicrophoneIDs: Set<String>,
     openProfile: (String) -> Unit,
@@ -1082,7 +1153,7 @@ private fun RoomLineup(
             val showNextBadge = !showLiveBadge && nextDJUid == person.uid
             val micUnmuted = talking && person.uid in unmutedMicrophoneIDs
             Column(
-                slot.clickable(enabled = !isHost || !hosting) { openProfile(person.uid) },
+                slot.clickable { openProfile(person.uid) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
@@ -1204,6 +1275,36 @@ private fun liveAudibleDJs(room: LiveRoom, state: LiveUiState): List<LivePerson>
 }
 
 @Composable
+internal fun liveTalkStatus(room: LiveRoom, state: LiveUiState, audibleDJs: List<LivePerson> = liveAudibleDJs(room, state)): String {
+    val canUseMic = state.hosting || state.dj != null
+    // micEnabled is the requested state; LiveKit confirms publication separately.
+    val micOn = liveMicrophoneIsOn(state)
+    val micMuted = canUseMic && !state.micEnabled
+    // Speech takes priority; during silence, identify every DJ with an open mic.
+    val speakers = audibleDJs.ifEmpty {
+        (listOf(room.host) + room.djs.map(LivePerson::parse)).distinctBy { it.uid }.filter {
+            state.voiceConnected && !state.muted && it.uid != state.uid &&
+                it.uid in state.unmutedMicrophoneIDs
+        }
+    }
+    val speakerHandle = (speakers.singleOrNull()?.uid
+        ?: state.lastTalkSpeakerUid?.takeIf { state.holdingTalkPresentation })
+        ?.takeUnless { it == state.uid }?.let(room::djHandle)
+    return when {
+        state.muted -> stringResource(R.string.live_audio_muted)
+        state.voiceFailed -> stringResource(R.string.live_couldnt_connect_to_live_voice)
+        micOn -> stringResource(CorusStrings.corus_live_mic_is_on)
+        canUseMic && state.micEnabled -> stringResource(R.string.live_connecting_microphone)
+        state.voiceReconnecting || (!state.voiceConnected && !state.hasReceivedRemoteMicrophone) ||
+            (!canUseMic && state.waitingForRemoteMicrophone) -> stringResource(R.string.live_connecting_audio)
+        speakers.size > 1 -> stringResource(R.string.live_djs_talking)
+        speakerHandle != null -> stringResource(R.string.live_dj_is_talking, speakerHandle)
+        micMuted -> stringResource(R.string.live_mic_is_muted)
+        else -> stringResource(CorusStrings.corus_live_talk_mode)
+    }
+}
+
+@Composable
 private fun RoomPlayerCard(
     room: LiveRoom, state: LiveUiState, vm: LiveViewModel, audibleDJs: List<LivePerson>,
     song: (LiveTrack) -> Unit, history: () -> Unit,
@@ -1235,36 +1336,11 @@ private fun RoomPlayerCard(
         when {
             waitingForHost -> RoomWaitingTrack(room, vm, waitingForHost = true, countdown = false)
             showingTalk -> {
-                val canUseMic = state.hosting || state.dj != null
-                // micEnabled is the requested state; LiveKit confirms publication separately.
-                val micOn = liveMicrophoneIsOn(state)
-                val micMuted = canUseMic && !state.micEnabled
-                // Speech takes priority; during silence, identify every DJ with an open mic.
-                val speakers = audibleDJs.ifEmpty {
-                    (listOf(room.host) + room.djs.map(LivePerson::parse)).distinctBy { it.uid }.filter {
-                        state.voiceConnected && !state.muted && it.uid != state.uid &&
-                            it.uid in state.unmutedMicrophoneIDs
-                    }
-                }
-                val speakerHandle = (speakers.singleOrNull()?.uid
-                    ?: state.lastTalkSpeakerUid?.takeIf { state.holdingTalkPresentation })
-                    ?.takeUnless { it == state.uid }?.let(room::djHandle)
                 Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(if (micMuted) Icons.Default.MicOff else Icons.Default.Mic, null, tint = CorusColors.Accent)
+                    Icon(if ((state.hosting || state.dj != null) && !state.micEnabled) Icons.Default.MicOff else Icons.Default.Mic, null, tint = CorusColors.Accent)
                     LiveText(
-                        when {
-                            state.muted -> stringResource(R.string.live_audio_muted)
-                            state.voiceFailed -> stringResource(R.string.live_couldnt_connect_to_live_voice)
-                            micOn -> stringResource(CorusStrings.corus_live_mic_is_on)
-                            canUseMic && state.micEnabled -> stringResource(R.string.live_connecting_microphone)
-                            state.voiceReconnecting || (!state.voiceConnected && !state.hasReceivedRemoteMicrophone) ||
-                                (!canUseMic && state.waitingForRemoteMicrophone) -> stringResource(R.string.live_connecting_audio)
-                            speakers.size > 1 -> stringResource(R.string.live_djs_talking)
-                            speakerHandle != null -> stringResource(R.string.live_dj_is_talking, speakerHandle)
-                            micMuted -> stringResource(R.string.live_mic_is_muted)
-                            else -> stringResource(CorusStrings.corus_live_talk_mode)
-                        },
+                        liveTalkStatus(room, state, audibleDJs),
                         CorusFont.songTitle, modifier = Modifier.weight(1f),
                     )
                     if (state.hosting) room.talkDeadline?.let { TalkCountdown(it, vm) }
@@ -1281,18 +1357,17 @@ private fun RoomPlayerCard(
                     ) {
                         LiveArtwork(track.song.albumArtURL, 66.dp, neutralPlaceholder = true)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            LiveText(
-                                when {
-                                    room.pendingSkip != null -> stringResource(R.string.live_switching_songs)
-                                    songUnavailable -> stringResource(CorusStrings.live_not_available_on_spotify)
-                                    !state.hosting && !state.audioReady -> stringResource(CorusStrings.corus_live_tuning_in)
-                                    else -> stringResource(CorusStrings.full_player_queue_now_playing)
-                                },
-                                CorusFont.caption, CorusColors.Secondary, lines = 1,
-                            )
-                            LiveText(track.song.name, CorusFont.songTitle, lines = 1)
+                            when {
+                                room.pendingSkip != null -> LiveText(stringResource(R.string.live_switching_songs), CorusFont.caption, CorusColors.Secondary, lines = 1)
+                                songUnavailable -> LiveText(stringResource(CorusStrings.live_not_available_on_spotify), CorusFont.caption, CorusColors.Secondary, lines = 1)
+                                !state.hosting && !state.audioReady -> LiveText(stringResource(CorusStrings.corus_live_tuning_in), CorusFont.caption, CorusColors.Secondary, lines = 1)
+                                else -> LiveNowPlayingCredit(track, room.revision,
+                                    showSpotify = room.status == "playing" && !track.playsFromSource &&
+                                        state.playbackProvider == MusicService.SPOTIFY && (state.hosting || state.audioReady))
+                            }
+                            MarqueeText(track.song.name, CorusFont.songTitle, CorusColors.Text)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                LiveText(track.song.artistName, CorusFont.artistName, CorusColors.Secondary, Modifier.weight(1f, fill = false), lines = 1)
+                                MarqueeText(track.song.artistName, CorusFont.artistName, CorusColors.Secondary, Modifier.weight(1f, fill = false))
                                 if (room.likes > 0) {
                                     LiveText("·", CorusFont.caption, CorusColors.Secondary)
                                     Icon(Icons.Default.Favorite, null, tint = CorusColors.Secondary, modifier = Modifier.size(11.dp))
@@ -1321,10 +1396,14 @@ private fun RoomPlayerCard(
                 Icon(Icons.Default.History, null, tint = CorusColors.Secondary, modifier = Modifier.size(14.dp))
                 LiveText(stringResource(CorusStrings.corus_live_recently_played), CorusFont.captionMedium, CorusColors.Secondary)
             }
-            RoomIconButton(Icons.Default.SpeakerGroup, stringResource(CorusStrings.corus_live_audio_output), { showLiveAudioOutput(context) })
-            if (track != null && !waitingForHost) RoomIconButton(
+            LiveIconButton(
+                Icons.Default.SpeakerGroup, stringResource(CorusStrings.corus_live_audio_output),
+                { showLiveAudioOutput(context) }, tint = CorusColors.Secondary, touchSize = 44.dp, glyphSize = 18.dp,
+            )
+            if (track != null && !waitingForHost) LiveIconButton(
                 if (state.muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
                 if (state.muted) stringResource(CorusStrings.corus_live_unmute_audio) else stringResource(CorusStrings.corus_live_mute_audio), vm::toggleMute,
+                tint = CorusColors.Secondary, touchSize = 44.dp, glyphSize = 18.dp,
             )
         }
         state.audioError?.let { LiveText(it, CorusFont.caption, CorusColors.Secondary) }
@@ -1791,6 +1870,15 @@ private fun RoomQueueEditor(room: LiveRoom, state: LiveUiState, vm: LiveViewMode
     val dragPreview = remember(room.id) { mutableStateOf<LiveQueueDrag?>(null) }
     val limit = if (hosting) 50 else 20
     var importing by remember { mutableStateOf(false) }
+    val queueConfirmation = rememberLiveSpotifyQueueConfirmation(vm,
+        checkAvailability = false, // The room VM checks after the optimistic queue write succeeds.
+        onRemove = { tracks -> queue.removeAll { entry -> tracks.any { it.id == entry.id } } },
+        isQueued = { track -> queue.any { it.id == track.id } },
+    ) { tracks ->
+        for (track in tracks) {
+            if (queue.size < limit && queue.none { it.id == track.id || (track.song.isrc != null && it.song.isrc == track.song.isrc) }) queue.add(track)
+        }
+    }
     val done = {
         val updated = queue.toList()
         if (updated != initial) vm.updateQueue(updated, version, hosting, previousQueue = initial)
@@ -1799,6 +1887,7 @@ private fun RoomQueueEditor(room: LiveRoom, state: LiveUiState, vm: LiveViewMode
     LiveSheet(
         if (hosting) stringResource(CorusStrings.full_player_queue_title) else stringResource(R.string.live_my_queue),
         done, large = true, done = done, sheetToolbar = true, dismissKeyboardFromHeader = true,
+        guardDismissGestures = true,
     ) {
         LiveSongPickerContent(
             vm,
@@ -1811,6 +1900,7 @@ private fun RoomQueueEditor(room: LiveRoom, state: LiveUiState, vm: LiveViewMode
             queued = queue.toList(),
             canAdd = queue.size < limit,
             prepareBeforeChoosing = false,
+            queueConfirmation = queueConfirmation,
             afterSearch = { query ->
                 if (query.isBlank() && queue.size < limit) {
                     LiveRow(stringResource(R.string.live_import_playlist), Icons.Default.Link) { importing = true }
@@ -1850,7 +1940,7 @@ private fun RoomQueueEditor(room: LiveRoom, state: LiveUiState, vm: LiveViewMode
             }
         }
     }
-    if (importing) LivePlaylistPicker(vm, queue.toList(), limit - queue.size, { importing = false }) { tracks ->
+    if (importing) LivePlaylistPicker(vm, queue.toList(), limit - queue.size, { importing = false }, queueConfirmation = queueConfirmation) { tracks ->
         queue.addAll(tracks)
         importing = false
     }
@@ -1936,7 +2026,39 @@ internal fun RoomChat(
             vm.chatMentionUserId(username)?.let { currentOpenProfile(it) }
         }
     }
-    val list = rememberLazyListState()
+    val list = key(state.room?.id) { rememberLazyListState() }
+    var followLatest by remember(state.room?.id) { mutableStateOf(true) }
+    var hasNewMessages by remember(state.room?.id) { mutableStateOf(false) }
+    var knownIDs by remember(state.room?.id) { mutableStateOf<Set<String>?>(null) }
+    var knownSends by remember(state.room?.id) { mutableStateOf(state.chatOutbox.entries.keys) }
+    val bottomThreshold = with(LocalDensity.current) { 60.dp.toPx() }
+    fun nearBottom() = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < bottomThreshold
+    val scrollScope = rememberCoroutineScope()
+    val readerScroll = remember(list, bottomThreshold) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // Record upward reading intent before an incoming row can follow.
+                if (source == NestedScrollSource.UserInput && available.y > 1f) followLatest = false
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    followLatest = nearBottom()
+                    if (followLatest) hasNewMessages = false
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(list) {
+        snapshotFlow { Triple(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, list.isScrollInProgress) }
+            .collect { (_, _, scrolling) ->
+                if (nearBottom()) {
+                    followLatest = true
+                    hasNewMessages = false
+                } else if (scrolling) followLatest = false
+            }
+    }
     val haptics = LocalHapticFeedback.current
     val hapticView = LocalView.current
     val openOptions by rememberUpdatedState(options)
@@ -1944,8 +2066,18 @@ internal fun RoomChat(
     val mentionColor = CorusColors.Accent
     val reactionsLabel = stringResource(R.string.notifications_row_reactions)
     val likeLabel = stringResource(R.string.comments_cd_like)
-    LaunchedEffect(rows.lastOrNull()?.id, rows.lastOrNull { it.supportsReactions }?.id) {
-        if (rows.isNotEmpty()) list.scrollToItem(0)
+    LaunchedEffect(rows.map { it.id }, state.chatOutbox.entries.keys) {
+        val ids = rows.mapTo(mutableSetOf()) { it.id }
+        val sent = (state.chatOutbox.entries.keys - knownSends).isNotEmpty()
+        val arrived = knownIDs?.let { previous -> ids.any { it !in previous } } == true
+        val initial = knownIDs == null
+        knownIDs = ids
+        knownSends = state.chatOutbox.entries.keys.toSet()
+        if (sent || initial) followLatest = true
+        if (rows.isNotEmpty() && followLatest) {
+            hasNewMessages = false
+            list.scrollToItem(0)
+        } else if (arrived) hasNewMessages = true
     }
     val chatModifier = modifier.fillMaxWidth().then(
         if (dismissKeyboardOnScroll) Modifier.safeImeNestedScroll() else Modifier,
@@ -1956,203 +2088,227 @@ internal fun RoomChat(
         } else chatModifier
         Column(emptyChatModifier, verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.ChatBubbleOutline, null, tint = CorusColors.Secondary, modifier = Modifier.size(22.dp))
-            LiveText(stringResource(CorusStrings.corus_live_be_the_first_to_comment), CorusFont.body, CorusColors.Secondary)
-        }
-    } else LazyColumn(
-        chatModifier, state = list, reverseLayout = true,
-        contentPadding = PaddingValues(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
-    ) {
-        items(if (blockedReady) rows.asReversed() else emptyList(), key = { it.id }) { message ->
-            if (message.author.uid in blockedAuthors && message.id !in revealedBlockedMessages) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LiveText(stringResource(CorusStrings.messaging_blocked_message), CorusFont.caption, CorusColors.Secondary)
-                    TextButton(onClick = { revealedBlockedMessages = revealedBlockedMessages + message.id }) {
-                        Text(stringResource(CorusStrings.messaging_show_blocked_message))
-                    }
-                }
-            } else if (message.kind == "listenerJoined" || message.kind == "roomTitleChanged" || message.isSongLikeNotice || message.kind == "songSaved") {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        if (message.isSongLikeNotice) 5.dp else 8.dp, Alignment.CenterHorizontally,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        when {
-                            message.kind == "songSaved" -> Icons.Default.Bookmark
-                            message.isSongLikeNotice -> Icons.Default.Favorite
-                            message.kind == "roomTitleChanged" -> Icons.Default.Edit
-                            else -> Icons.Default.PersonAdd
-                        },
-                        null, tint = CorusColors.Secondary, modifier = Modifier.size(14.dp),
-                    )
-                    if (message.isSongLikeNotice || message.kind == "listenerJoined" || message.kind == "songSaved") {
-                        val handle = if (message.isSongLikeNotice) {
-                            message.likeNoticeHandle
-                        } else {
-                            "@${message.author.username.removePrefix("@")}"
-                        }
-                        val notice = if (message.kind == "songSaved") {
-                            val count = message.fields.number("saveCount")
-                            when {
-                                count > 2 -> stringResource(CorusStrings.live_song_saved_by_many, handle.orEmpty(), (count - 1).toString())
-                                count == 2L -> stringResource(CorusStrings.live_song_saved_by_two, handle.orEmpty())
-                                else -> stringResource(CorusStrings.live_song_saved_by, handle.orEmpty())
-                            }
-                        } else if (message.isSongLikeNotice) {
-                            message.likeNoticeText { liker ->
-                                if (liker == null) stringResource(R.string.live_song_liked)
-                                else stringResource(R.string.live_user_liked_song, liker)
-                            }
-                        } else {
-                            stringResource(message.joinNoticeStringRes, handle.orEmpty())
-                        }
-                        Text(
-                            buildAnnotatedString {
-                                append(notice)
-                                if (handle != null) {
-                                    val start = notice.indexOf(handle)
-                                    if (start >= 0) addStyle(SpanStyle(fontWeight = FontWeight.ExtraBold), start, start + handle.length)
-                                }
-                            },
-                            style = CorusFont.caption,
-                            textAlign = TextAlign.Center,
-                            color = CorusColors.Secondary,
-                        )
-                    } else {
-                        val title = message.fields.text("roomTitle")
-                        val notice = if (title.isBlank()) stringResource(R.string.live_room_title_cleared)
-                            else stringResource(R.string.live_room_title_changed, title)
-                        LiveText(notice, CorusFont.caption.copy(textAlign = TextAlign.Center), CorusColors.Secondary)
-                    }
-                }
+            if (state.hasLoadedMessages) {
+                Icon(Icons.Default.ChatBubbleOutline, null, tint = CorusColors.Secondary, modifier = Modifier.size(22.dp))
+                LiveText(stringResource(CorusStrings.corus_live_be_the_first_to_comment), CorusFont.body, CorusColors.Secondary)
             } else {
-                Row(
-                    Modifier.fillMaxWidth().then(
-                        if (message.isPrivateDJRequest || message.supportsReactions) Modifier
-                        else Modifier.combinedClickable(onClick = {}, onLongClick = { options(message, false) }),
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(Modifier.clickable { openProfile(message.author.uid) }) { LiveAvatar(message.author, 28.dp) }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        LiveText(message.author.username, CorusFont.username, modifier = Modifier.clickable { openProfile(message.author.uid) })
-                        run {
-                            val text = remember(message.text, mentionColor) {
-                                buildMentionAnnotatedString(
-                                    message.text,
-                                    linkColor = Color.Unspecified,
-                                    mentionColor = mentionColor,
-                                )
+                CircularProgressIndicator(Modifier.size(22.dp), color = CorusColors.Secondary, strokeWidth = 2.dp)
+            }
+        }
+    } else Box(chatModifier) {
+        LazyColumn(
+            Modifier.fillMaxSize().nestedScroll(readerScroll), state = list, reverseLayout = true,
+            contentPadding = PaddingValues(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
+        ) {
+            items(if (blockedReady) rows.asReversed() else emptyList(), key = { it.id }) { message ->
+                if (message.author.uid in blockedAuthors && message.id !in revealedBlockedMessages) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LiveText(stringResource(CorusStrings.messaging_blocked_message), CorusFont.caption, CorusColors.Secondary)
+                        TextButton(onClick = { revealedBlockedMessages = revealedBlockedMessages + message.id }) {
+                            Text(stringResource(CorusStrings.messaging_show_blocked_message))
+                        }
+                    }
+                } else if (message.kind == "listenerJoined" || message.kind == "roomTitleChanged" || message.isSongLikeNotice || message.kind == "songSaved") {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (message.isSongLikeNotice) 5.dp else 8.dp, Alignment.CenterHorizontally,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            when {
+                                message.kind == "songSaved" -> Icons.Default.Bookmark
+                                message.isSongLikeNotice -> Icons.Default.Favorite
+                                message.kind == "roomTitleChanged" -> Icons.Default.Edit
+                                else -> Icons.Default.PersonAdd
+                            },
+                            null, tint = CorusColors.Secondary, modifier = Modifier.size(14.dp),
+                        )
+                        if (message.isSongLikeNotice || message.kind == "listenerJoined" || message.kind == "songSaved") {
+                            val handle = if (message.isSongLikeNotice) {
+                                message.likeNoticeHandle
+                            } else {
+                                "@${message.author.username.removePrefix("@")}"
                             }
-                            val textLayout = remember(message.id) { mutableStateOf<TextLayoutResult?>(null) }
-                            val opensOptions = message.supportsReactions && !state.chatOutbox.isUnconfirmed(message.id)
-                            Column(
-                                Modifier.fillMaxWidth().then(if (!opensOptions) Modifier else Modifier
-                                    .pointerInput(message.id, text, canReact, haptics, hapticView) {
-                                        detectTapGestures(
-                                            onTap = { position ->
-                                                val layout = textLayout.value
-                                                if (layout != null && position.x >= 0 && position.y >= 0 &&
-                                                    position.x < layout.size.width && position.y < layout.size.height) {
-                                                    val caret = layout.getOffsetForPosition(position)
-                                                    // Layout returns the nearest caret, which can sit after
-                                                    // the touched character (including a handle's last letter).
-                                                    val offset = listOf(caret, caret - 1).firstOrNull {
-                                                        it in text.indices && layout.getBoundingBox(it).contains(position)
-                                                    }
-                                                    if (offset != null) {
-                                                        text.getStringAnnotations("mention", offset, offset + 1)
-                                                            .firstOrNull()?.let { openMention(it.item) }
-                                                    }
-                                                }
-                                            },
-                                            onDoubleTap = if (canReact) {
-                                                { reactToChatMessage(vm, hapticView, message.id, "❤️", addOnly = true) }
-                                            } else null,
-                                            onLongPress = {
-                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                openOptions(message, false)
-                                            },
-                                        )
+                            val notice = if (message.kind == "songSaved") {
+                                val count = message.fields.number("saveCount")
+                                when {
+                                    count > 2 -> stringResource(CorusStrings.live_song_saved_by_many, handle.orEmpty(), (count - 1).toString())
+                                    count == 2L -> stringResource(CorusStrings.live_song_saved_by_two, handle.orEmpty())
+                                    else -> stringResource(CorusStrings.live_song_saved_by, handle.orEmpty())
+                                }
+                            } else if (message.isSongLikeNotice) {
+                                message.likeNoticeText { liker ->
+                                    if (liker == null) stringResource(R.string.live_song_liked)
+                                    else stringResource(R.string.live_user_liked_song, liker)
+                                }
+                            } else {
+                                stringResource(message.joinNoticeStringRes, handle.orEmpty())
+                            }
+                            Text(
+                                buildAnnotatedString {
+                                    append(notice)
+                                    if (handle != null) {
+                                        val start = notice.indexOf(handle)
+                                        if (start >= 0) addStyle(SpanStyle(fontWeight = FontWeight.ExtraBold), start, start + handle.length)
                                     }
-                                    .semantics(mergeDescendants = true) {
-                                        onClick(label = reactionsLabel) { openOptions(message, false); true }
-                                        customActions = buildList {
-                                            if (canReact) {
-                                                add(CustomAccessibilityAction(likeLabel) {
-                                                    reactToChatMessage(vm, hapticView, message.id, "❤️", addOnly = true)
-                                                    true
-                                                })
-                                            }
-                                            text.getStringAnnotations("mention", 0, text.length)
-                                                .map { it.item }.distinct().forEach { username ->
-                                                    add(CustomAccessibilityAction("@$username") {
-                                                        openMention(username)
+                                },
+                                style = CorusFont.caption,
+                                textAlign = TextAlign.Center,
+                                color = CorusColors.Secondary,
+                            )
+                        } else {
+                            val title = message.fields.text("roomTitle")
+                            val notice = if (title.isBlank()) stringResource(R.string.live_room_title_cleared)
+                                else stringResource(R.string.live_room_title_changed, title)
+                            LiveText(notice, CorusFont.caption.copy(textAlign = TextAlign.Center), CorusColors.Secondary)
+                        }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().then(
+                            if (message.isPrivateDJRequest || message.supportsReactions) Modifier
+                            else Modifier.combinedClickable(onClick = {}, onLongClick = { options(message, false) }),
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(Modifier.clickable { openProfile(message.author.uid) }) { LiveAvatar(message.author, 28.dp) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            LiveText(message.author.username, CorusFont.username, modifier = Modifier.clickable { openProfile(message.author.uid) })
+                            run {
+                                val text = remember(message.text, mentionColor) {
+                                    buildMentionAnnotatedString(
+                                        message.text,
+                                        linkColor = Color.Unspecified,
+                                        mentionColor = mentionColor,
+                                    )
+                                }
+                                val textLayout = remember(message.id) { mutableStateOf<TextLayoutResult?>(null) }
+                                val opensOptions = message.supportsReactions && !state.chatOutbox.isUnconfirmed(message.id)
+                                Column(
+                                    Modifier.fillMaxWidth().then(if (!opensOptions) Modifier else Modifier
+                                        .pointerInput(message.id, text, canReact, haptics, hapticView) {
+                                            detectTapGestures(
+                                                onTap = { position ->
+                                                    val layout = textLayout.value
+                                                    if (layout != null && position.x >= 0 && position.y >= 0 &&
+                                                        position.x < layout.size.width && position.y < layout.size.height) {
+                                                        val caret = layout.getOffsetForPosition(position)
+                                                        // Layout returns the nearest caret, which can sit after
+                                                        // the touched character (including a handle's last letter).
+                                                        val offset = listOf(caret, caret - 1).firstOrNull {
+                                                            it in text.indices && layout.getBoundingBox(it).contains(position)
+                                                        }
+                                                        if (offset != null) {
+                                                            text.getStringAnnotations("mention", offset, offset + 1)
+                                                                .firstOrNull()?.let { openMention(it.item) }
+                                                        }
+                                                    }
+                                                },
+                                                onDoubleTap = if (canReact) {
+                                                    { reactToChatMessage(vm, hapticView, message.id, "❤️", addOnly = true) }
+                                                } else null,
+                                                onLongPress = {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    openOptions(message, false)
+                                                },
+                                            )
+                                        }
+                                        .semantics(mergeDescendants = true) {
+                                            onClick(label = reactionsLabel) { openOptions(message, false); true }
+                                            customActions = buildList {
+                                                if (canReact) {
+                                                    add(CustomAccessibilityAction(likeLabel) {
+                                                        reactToChatMessage(vm, hapticView, message.id, "❤️", addOnly = true)
                                                         true
                                                     })
                                                 }
+                                                text.getStringAnnotations("mention", 0, text.length)
+                                                    .map { it.item }.distinct().forEach { username ->
+                                                        add(CustomAccessibilityAction("@$username") {
+                                                            openMention(username)
+                                                            true
+                                                        })
+                                                    }
+                                            }
+                                        }),
+                                ) {
+                                    if (message.kind == "songRequest" || message.kind == "djRequest") {
+                                        ChatRequestCard(message, state, vm, openDJSpots)
+                                    } else {
+                                        if (message.text.isNotBlank()) {
+                                            val emojiOnly = remember(message.text, message.gifUrl) {
+                                                message.gifUrl == null && liveEmojiPattern.replace(message.text, "").isBlank()
+                                            }
+                                            if (emojiOnly) {
+                                                Text(message.text.trim(), fontSize = 32.sp, lineHeight = 38.sp)
+                                            } else {
+                                                Text(
+                                                    text, style = CorusFont.body, color = CorusColors.Text,
+                                                    onTextLayout = { textLayout.value = it },
+                                                )
+                                            }
                                         }
-                                    }),
-                            ) {
-                                if (message.kind == "songRequest" || message.kind == "djRequest") {
-                                    ChatRequestCard(message, state, vm, openDJSpots)
-                                } else {
-                                    if (message.text.isNotBlank()) {
-                                        val emojiOnly = remember(message.text, message.gifUrl) {
-                                            message.gifUrl == null && liveEmojiPattern.replace(message.text, "").isBlank()
+                                        if (message.isEdited) {
+                                            LiveText(stringResource(CorusStrings.comment_edited_badge), CorusFont.caption, CorusColors.Secondary)
                                         }
-                                        if (emojiOnly) {
-                                            Text(message.text.trim(), fontSize = 32.sp, lineHeight = 38.sp)
-                                        } else {
-                                            Text(
-                                                text, style = CorusFont.body, color = CorusColors.Text,
-                                                onTextLayout = { textLayout.value = it },
+                                        message.gifUrl?.let {
+                                            LiveChatGif(it, message.gifAspectRatio, stringResource(CorusStrings.comments_cd_gif))
+                                        }
+                                    }
+                                }
+                                if (state.chatOutbox.entries[message.id]?.status == LiveChatOutbox.Status.FAILED) {
+                                    TextButton(
+                                        onClick = { vm.retryChat(message.id) },
+                                        enabled = state.room?.chatEnabled == true && state.room.status != "ended",
+                                        modifier = Modifier.heightIn(min = 44.dp),
+                                    ) {
+                                        LiveText(stringResource(CorusStrings.live_chat_retry), CorusFont.caption, CorusColors.Secondary)
+                                    }
+                                }
+                                val emojis = if (message.supportsReactions && !state.chatOutbox.isUnconfirmed(message.id)) orderedChatReactionEmojis(state, message) else emptyList()
+                                if (emojis.isNotEmpty()) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        emojis.forEach { emoji ->
+                                            ChatReactionButton(
+                                                message, emoji, state, showsCount = true,
+                                                inspect = inspectReaction?.let { action -> { action(message, emoji) } },
+                                            ) {
+                                                reactToChatMessage(vm, hapticView, message.id, emoji)
+                                            }
+                                        }
+                                        if (canReact) {
+                                            LiveIconButton(
+                                                Icons.Default.AddReaction, reactionsLabel, { openOptions(message, true) },
+                                                touchSize = 44.dp, glyphSize = 18.dp,
                                             )
                                         }
-                                    }
-                                    if (message.isEdited) {
-                                        LiveText(stringResource(CorusStrings.comment_edited_badge), CorusFont.caption, CorusColors.Secondary)
-                                    }
-                                    message.gifUrl?.let {
-                                        AsyncImage(it, stringResource(CorusStrings.comments_cd_gif), Modifier.width(170.dp).heightIn(max = 170.dp).clip(RoundedCornerShape(9.dp)))
-                                    }
-                                }
-                            }
-                            if (state.chatOutbox.entries[message.id]?.status == LiveChatOutbox.Status.FAILED) {
-                                TextButton(
-                                    onClick = { vm.retryChat(message.id) },
-                                    enabled = state.room?.chatEnabled == true && state.room.status != "ended",
-                                    modifier = Modifier.heightIn(min = 44.dp),
-                                ) {
-                                    LiveText(stringResource(CorusStrings.live_chat_retry), CorusFont.caption, CorusColors.Secondary)
-                                }
-                            }
-                            val emojis = if (message.supportsReactions && !state.chatOutbox.isUnconfirmed(message.id)) orderedChatReactionEmojis(state, message) else emptyList()
-                            if (emojis.isNotEmpty()) {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    emojis.forEach { emoji ->
-                                        ChatReactionButton(
-                                            message, emoji, state, showsCount = true,
-                                            inspect = inspectReaction?.let { action -> { action(message, emoji) } },
-                                        ) {
-                                            reactToChatMessage(vm, hapticView, message.id, emoji)
-                                        }
-                                    }
-                                    if (canReact) {
-                                        LiveIconButton(
-                                            Icons.Default.AddReaction, reactionsLabel, { openOptions(message, true) },
-                                            touchSize = 44.dp, glyphSize = 18.dp,
-                                        )
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+        if (hasNewMessages) {
+            TextButton(
+                onClick = {
+                    followLatest = true
+                    hasNewMessages = false
+                    scrollScope.launch { list.scrollToItem(0) }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).heightIn(min = 44.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.textButtonColors(containerColor = CorusColors.CardBackground, contentColor = CorusColors.Secondary),
+                border = BorderStroke(0.5.dp, CorusColors.Divider.copy(alpha = 0.5f)),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(stringResource(CorusStrings.live_chat_new_messages), style = CorusFont.caption)
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Default.ArrowDownward, null, modifier = Modifier.size(12.dp))
             }
         }
     }
@@ -2350,7 +2506,7 @@ internal fun liveChatReplyDraft(draft: TextFieldValue, username: String): TextFi
 
 @Composable
 private fun ChatComposer(
-    draft: TextFieldValue, onText: (TextFieldValue) -> Unit, gif: String?, clearGif: () -> Unit, send: () -> Unit,
+    draft: TextFieldValue, onText: (TextFieldValue) -> Unit, gif: KlipyGif?, clearGif: () -> Unit, send: () -> Unit,
     heart: @Composable (Boolean) -> Unit, focus: (Boolean) -> Unit,
     chatEnabled: Boolean, composerFocus: FocusRequester,
     originalText: String?, savingEdit: Boolean, sending: Boolean,
@@ -2360,7 +2516,7 @@ private fun ChatComposer(
     val editing = originalText != null
     if (chatEnabled && !editing && gif != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(gif, null, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
+            LiveChatGif(gif.thumbnailURL, gif.liveAspectRatio, null, maxWidth = 48.dp, maxHeight = 48.dp)
             LiveIconButton(Icons.Default.Close, stringResource(CorusStrings.corus_live_remove_gif), clearGif)
         }
     }
@@ -2643,17 +2799,17 @@ private fun RoomSwitch(text: String, checked: Boolean, interactive: Boolean = tr
 }
 
 @Composable
-private fun LiveGifPicker(vm: LiveViewModel, close: () -> Unit, choose: (String) -> Unit) {
+private fun LiveGifPicker(vm: LiveViewModel, close: () -> Unit, choose: (KlipyGif) -> Unit) {
     var query by remember { mutableStateOf("") }
     val search = query.trim()
     var attempt by remember { mutableIntStateOf(0) }
-    var result by remember(search, attempt) { mutableStateOf<Result<List<String>>?>(null) }
+    var result by remember(search, attempt) { mutableStateOf<Result<List<KlipyGif>>?>(null) }
     LaunchedEffect(search, attempt) {
         if (search.isNotEmpty()) delay(300)
         result = try {
             val urls = vm.gifs(search)
             coroutineContext.ensureActive()
-            Result.success(urls.distinct())
+            Result.success(urls.distinctBy { it.fullURL })
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -2696,13 +2852,13 @@ private fun LiveGifPicker(vm: LiveViewModel, close: () -> Unit, choose: (String)
                             }
                         }
                     } else {
-                        items(urls.chunked(3), key = { it.first() }) { row ->
+                        items(urls.chunked(3), key = { it.first().fullURL }) { row ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                row.forEach { url ->
+                                row.forEach { gif ->
                                     ShimmerAsyncImage(
-                                        model = url,
+                                        model = gif.thumbnailURL,
                                         contentDescription = stringResource(CorusStrings.comments_cd_gif),
-                                        modifier = Modifier.weight(1f).height(100.dp).clickable { choose(url) },
+                                        modifier = Modifier.weight(1f).height(100.dp).clickable { choose(gif) },
                                         contentScale = ContentScale.Fit,
                                         shape = RoundedCornerShape(6.dp),
                                     )
@@ -2784,4 +2940,46 @@ internal fun shareLiveLink(context: Context, url: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, url)
     }, null))
+}
+
+
+@Composable
+private fun LiveNowPlayingCredit(track: LiveTrack, revision: Long, showSpotify: Boolean) {
+    val nowPlaying = stringResource(CorusStrings.full_player_queue_now_playing)
+    val name = track.requestedBy?.username?.trim()?.trimStart('@')?.takeIf { it.isNotBlank() }
+    val credit = name?.let { stringResource(CorusStrings.live_requested_by, "@$it") }
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val active = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    val reducedMotion = rememberReducedMotion()
+    var showCredit by remember(revision, track.id, track.song.source, credit) { mutableStateOf(false) }
+    LaunchedEffect(revision, track.id, track.song.source, credit, active) {
+        showCredit = false
+        if (credit != null && active) {
+            while (true) {
+                delay(4500)
+                showCredit = !showCredit
+            }
+        }
+    }
+    val alpha by animateFloatAsState(
+        if (credit != null && showCredit) 1f else 0f,
+        tween(if (reducedMotion) 0 else 300), label = "Live request credit",
+    )
+    Box(Modifier.fillMaxWidth().clearAndSetSemantics {
+        contentDescription = listOfNotNull(nowPlaying, "Spotify".takeIf { showSpotify }, credit).joinToString(" · ")
+    }) {
+        // The mark is source attribution within the caption, sharing its entire crossfade.
+        Row(Modifier.graphicsLayer { this.alpha = 1f - alpha },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LiveText(nowPlaying, CorusFont.caption, CorusColors.Secondary, Modifier.weight(1f, fill = false), lines = 1)
+            if (showSpotify) {
+                // Preserve at least 21 visible display pixels, including the vector's inset.
+                val size = maxOf(14.dp, with(LocalDensity.current) { 23.toDp() })
+                Icon(painterResource(R.drawable.live_spotify_attribution), contentDescription = null,
+                    tint = if (LocalCorusDarkTheme.current) Color.White else Color.Black,
+                    modifier = Modifier.width(size).aspectRatio(236.05f / 225.25f))
+            }
+        }
+        if (credit != null) LiveText(credit, CorusFont.caption, CorusColors.Secondary, Modifier.graphicsLayer { this.alpha = alpha }, lines = 1)
+    }
 }

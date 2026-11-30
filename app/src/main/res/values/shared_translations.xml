@@ -447,5 +447,24 @@
     <string name="corus_live_room_hosted_by">"Hosted by %1$s"</string>
     <string name="corus_live_room_other_dj_many">"+%1$s others"</string>
     <string name="corus_live_room_other_dj_one">"+%1$s other"</string>
+    <string name="corus_live_requested_by">"Requested by %1$s"</string>
+    <string name="corus_live_send_heart_reaction">"Send a heart"</string>
     <string name="corus_live_dj_label">"DJ"</string>
+    <string name="corus_live_people_in_room">"People in room"</string>
+    <string name="corus_live_current_host">"Current Host"</string>
+    <string name="corus_live_original_host">"Original Host"</string>
+    <string name="corus_live_public_rooms_require_club">"Public rooms require Corus Club"</string>
+    <string name="corus_live_add_anyway">"Add anyway"</string>
+    <string name="corus_live_spotify_users_will_not_hear_song">"Listeners using Spotify won’t hear this song."</string>
+    <string name="corus_live_keep_in_queue">"Keep in queue"</string>
+    <string name="corus_live_remove_from_queue">"Remove from queue"</string>
+    <string name="corus_live_chat_new_messages">"New messages"</string>
+    <string name="live_setlist_no_exportable_songs">"This set has no Spotify or Apple Music songs to export."</string>
+    <string name="corus_live_keep_request">"Keep request"</string>
+    <string name="live_setlist_dj_count">"%1$s DJs"</string>
+    <string name="live_setlist_one_dj">"%1$s DJ"</string>
+    <string name="live_setlist_dj_prefix">"DJ:"</string>
+    <string name="corus_club_host_public_listening_rooms">"Host public listening rooms"</string>
+    <string name="corus_club_live_host_public_subtitle">"Host public listening rooms. Anyone can tune in for free."</string>
+    <string name="corus_club_onboarding_heading">"Join Corus Club"</string>
 </resources>

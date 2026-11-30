@@ -126,6 +126,7 @@ import fm.corus.android.domain.toQueuedTrack
 import fm.corus.android.ui.LocalHapticManager
 import fm.corus.android.ui.screens.live.LiveCreateButton
 import fm.corus.android.ui.screens.live.LiveDiscovery
+import fm.corus.android.ui.screens.live.roomsWithDiscoveryCounts
 import fm.corus.android.ui.screens.live.LocalLiveNavigation
 import fm.corus.android.ui.components.FrostedStatusStrip
 import fm.corus.android.ui.components.LocalContainingTabSelected
@@ -432,6 +433,10 @@ fun FeedScreen(
     val frost = rememberImmersiveHeaderState(immersive)
     val chromeCollapse = remember { FeedChromeCollapse() }
     val liveNavigation = LocalLiveNavigation.current
+    val hasTrendingRoom = liveNavigation?.state?.let { live ->
+        roomsWithDiscoveryCounts(listOfNotNull(live.trendingRoom), live.discoveryPeopleCounts).isNotEmpty()
+    } == true
+    val showDailyHashtag = dailyHashtagBanner.candidate != null && !hasTrendingRoom
     val liveRoomCoversFeed = liveNavigation?.state?.roomCoversFeed == true
     var wasCoveredByLiveRoom by remember { mutableStateOf(false) }
     LaunchedEffect(liveRoomCoversFeed) {
@@ -471,7 +476,7 @@ fun FeedScreen(
     val selectedFeedPrefix = feedPrefixItems(
         includeHeader = !feedModeTabsVisible,
         feedMode = feedMode,
-        showDailyHashtag = dailyHashtagBanner.candidate != null,
+        showDailyHashtag = showDailyHashtag,
         showTasteMatchesTrial = showTasteMatchesTrialBanner,
     )
     val currentPrefixForRouter by rememberUpdatedState(selectedFeedPrefix.size)
@@ -1251,7 +1256,9 @@ fun FeedScreen(
                         scrollingHeader = {
                             ChromeInset()
                             EmptyPageHeader()
-                            TrendingHashtagBanner(dailyHashtagBanner, onNavigateToHashtag, trackHashtagBanner, isAtRoot)
+                            if (showDailyHashtag) {
+                                TrendingHashtagBanner(dailyHashtagBanner, onNavigateToHashtag, trackHashtagBanner, isAtRoot)
+                            }
                             if (feedMode == "following") {
                                 LiveDiscovery("following", liveFollowingIds, isActive = isSelected)
                                 fm.corus.android.ui.components.ReferralInviteBanner("feed")
@@ -1317,7 +1324,7 @@ fun FeedScreen(
                     val prefix = feedPrefixItems(
                         includeHeader = includeHeader,
                         feedMode = pageMode,
-                        showDailyHashtag = isSelected && dailyHashtagBanner.candidate != null,
+                        showDailyHashtag = isSelected && showDailyHashtag,
                         showTasteMatchesTrial = isSelected && showTasteMatchesTrialBanner,
                     )
                     for (row in prefix) {

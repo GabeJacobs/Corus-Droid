@@ -7,7 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.retryWhen
 
-// Only for passive startup listeners. Explicit Live operations keep their error UI.
+// Passive Live listeners recover here. Explicit Live operations keep their error UI.
 internal fun <T> Flow<T>.retryLiveBackground(source: String): Flow<T> = retryWhen { error, attempt ->
     if (error is CancellationException) throw error
     val retryMs = (2_000L shl attempt.coerceAtMost(5).toInt()).coerceAtMost(60_000L)

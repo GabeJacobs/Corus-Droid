@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -36,7 +37,10 @@ class LiveRoomSwipeReleaseTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val vm = mock<LiveViewModel>()
+    private val vm = mock<LiveViewModel> {
+        on { blockedAuthors }.thenReturn(MutableStateFlow(emptySet()))
+        on { blockedAuthorsReady }.thenReturn(MutableStateFlow(true))
+    }
     private val room = LiveRoom("room", mapOf("hostId" to "host", "hostUsername" to "host", "status" to "waiting", "title" to "Test Live Set"))
     private val state = mutableStateOf(LiveUiState(uid = "host", room = room))
 
@@ -90,6 +94,35 @@ class LiveRoomSwipeReleaseTest {
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertEquals("The first room frame must already cover the feed", title.getUnclippedBoundsInRoot().top, entryTop)
+    }
+
+    @Test
+    fun unsentChatSurvivesMinimizingAndReopening() {
+        showRoom()
+        compose.onNodeWithText("Swipe left for chat").performClick()
+        compose.onNodeWithText("Say something…").performTextInput("Keep this unsent comment")
+        val player = compose.onNodeWithText("Test Live Set", useUnmergedTree = true)
+        val start = player.fetchSemanticsNode().boundsInRoot.center
+        compose.onRoot().performTouchInput {
+            swipe(start, start + Offset(0f, height * .6f), durationMillis = 300)
+        }
+        compose.runOnIdle { assertTrue(state.value.minimized) }
+        compose.onNodeWithText("Keep this unsent comment").assertDoesNotExist()
+        verify(vm).minimize()
+
+        compose.runOnIdle { state.value = state.value.copy(minimized = false) }
+        compose.onNodeWithText("Swipe left for chat").performClick()
+        compose.onNodeWithText("Keep this unsent comment").assertIsDisplayed()
+
+        // Drafts belong to one room session, not the next room the user joins.
+        compose.runOnIdle {
+            state.value = state.value.copy(room = LiveRoom("other-room", mapOf(
+                "hostId" to "host", "hostUsername" to "host", "status" to "waiting", "title" to "Other Live Set",
+            )))
+        }
+        compose.onNodeWithText("Swipe left for chat").performClick()
+        compose.onNodeWithText("Say something…").assertIsDisplayed()
+        compose.onNodeWithText("Keep this unsent comment").assertDoesNotExist()
     }
 
     @Test

@@ -6,9 +6,9 @@ import tempfile
 
 source = (Path(__file__).resolve().parents[1] / "app/src/main/java/fm/corus/android/ui/screens/live/LiveRoomScreen.kt").read_text()
 readiness = source[source.index("private fun liveMicrophoneIsOn("):source.index("private fun liveAudibleDJs(")]
-card = source[source.index("private fun RoomPlayerCard("):]
-selection = card[card.index("                val canUseMic"):card.index("                Row(Modifier.heightIn")]
-status = card[card.index("                        when {"):card.index("                        CorusFont.songTitle")].strip().removesuffix(",")
+card = source[source.index("internal fun liveTalkStatus("):]
+selection = card[card.index("    val canUseMic"):card.index("    return when")]
+status = card[card.index("when {"):card.index("\n}\n\n@Composable")].strip().removesuffix(",")
 harness = """
 object R { object string {
 const val live_audio_muted = "Muted"

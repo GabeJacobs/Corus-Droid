@@ -9,6 +9,7 @@
             android:targetActivity="fm.corus.android.ReferralPreviewActivity"
             android:exported="true"
             android:label="Preview Club claim" />
+        <activity android:name="fm.corus.android.LiveBrowsePreviewActivity" android:exported="true" />
     </application>
 
 </manifest>

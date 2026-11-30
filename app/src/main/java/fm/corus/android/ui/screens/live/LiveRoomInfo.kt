@@ -101,7 +101,7 @@ internal fun LiveRoomInfoSheet(
         }
     }
     LiveSheet(
-        stringResource(R.string.live_room_info), close, large = true,
+        initialTitle.trim().ifEmpty { stringResource(R.string.live_room_info) }, close, large = true,
         // Open expanded so listeners can see the room details immediately.
         startsHalfExpanded = false,
         // Only the editor needs keyboard-first dismissal.
@@ -193,7 +193,7 @@ internal fun LiveRoomInfoSheet(
                         )
                     }
                 } else {
-                    if (imageURL != null || initialTitle.isNotBlank()) {
+                    if (imageURL != null) {
                         Column(
                             Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -205,15 +205,6 @@ internal fun LiveRoomInfoSheet(
                                 modifier = Modifier.size(96.dp),
                                 shape = CircleShape,
                             )
-                            if (initialTitle.isNotBlank()) SelectionContainer {
-                                Text(
-                                    initialTitle,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    style = CorusFont.usernameLarge,
-                                    color = CorusColors.Text,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
                         }
                     }
                     hostContent?.invoke()
@@ -276,9 +267,9 @@ private fun liveCharacterCount(value: String): Int {
 }
 
 @Composable
-internal fun LiveRoomInfoHost(host: LivePerson, profile: CymbalUser?, onProfile: () -> Unit) {
+internal fun LiveRoomInfoHost(host: LivePerson, profile: CymbalUser?, label: String = stringResource(R.string.live_host), showDivider: Boolean = true, onProfile: () -> Unit) {
     Column {
-        LiveText(stringResource(R.string.live_host), CorusFont.caption, CorusColors.Secondary)
+        LiveText(label, CorusFont.caption, CorusColors.Secondary)
         CorusUserListRow(
             user = profile ?: CymbalUser(host.uid, host.username.removePrefix("@"), "", avatarURL = host.avatar),
             isFollowing = false,
@@ -287,6 +278,6 @@ internal fun LiveRoomInfoHost(host: LivePerson, profile: CymbalUser?, onProfile:
             onFollowTap = null,
             contentPadding = PaddingValues(vertical = 8.dp),
         )
-        HorizontalDivider(color = CorusColors.Divider)
+        if (showDivider) HorizontalDivider(color = CorusColors.Divider)
     }
 }

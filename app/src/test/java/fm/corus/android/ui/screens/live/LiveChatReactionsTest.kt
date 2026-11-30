@@ -16,6 +16,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.test.performTouchInput
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.mockito.kotlin.doReturn
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -40,7 +42,10 @@ class LiveChatReactionsTest {
             "chatReactions" to mapOf("🔥" to listOf("host")),
         ))
         val state = LiveUiState(uid = "listener", room = LiveRoom("room", emptyMap()))
-        val vm = mock<LiveViewModel>()
+        val vm = mock<LiveViewModel> {
+            on { blockedAuthors } doReturn MutableStateFlow(emptySet())
+            on { blockedAuthorsReady } doReturn MutableStateFlow(true)
+        }
         val opened = mutableListOf<Pair<String, Boolean>>()
         compose.setContent {
             RoomChat(listOf(message), state, vm, 0, {}, { row, picker -> opened.add(row.id to picker) }, Modifier)
@@ -53,6 +58,7 @@ class LiveChatReactionsTest {
         verify(vm).setChatReaction(message.id, "🔥", addOnly = false)
         compose.onNodeWithContentDescription("Reactions").performClick()
         assertEquals(listOf(message.id to false, message.id to true), opened)
+        org.mockito.Mockito.ignoreStubs(vm)
         verifyNoMoreInteractions(vm)
     }
 
@@ -60,10 +66,16 @@ class LiveChatReactionsTest {
     fun messageGesturesAndReactionChipsAreIndependent() {
         val message = LiveMessage("chat-message", mapOf(
             "uid" to "host", "displayName" to "Isa", "text" to "Play this one!",
+            // GIF captions use the same gestures without the Android-only ICU
+            // emoji regex, which the host JVM cannot compile.
+            "gifURL" to "https://example.com/chat.gif",
             "chatReactions" to mapOf("🔥" to listOf("host", "listener"), "🎵" to listOf("host")),
         ))
         val state = LiveUiState(uid = "listener", room = LiveRoom("room", emptyMap()))
-        val vm = mock<LiveViewModel>()
+        val vm = mock<LiveViewModel> {
+            on { blockedAuthors } doReturn MutableStateFlow(emptySet())
+            on { blockedAuthorsReady } doReturn MutableStateFlow(true)
+        }
         val opened = mutableListOf<Pair<String, Boolean>>()
         compose.setContent {
             RoomChat(listOf(message), state, vm, 0, {}, { row, picker -> opened.add(row.id to picker) }, Modifier)
@@ -83,6 +95,7 @@ class LiveChatReactionsTest {
         compose.onNodeWithText("🎵").assertIsDisplayed().performTouchInput { click() }
         verify(vm).setChatReaction(message.id, "🎵", addOnly = false)
         compose.onNodeWithContentDescription("Reactions").performClick()
+        org.mockito.Mockito.ignoreStubs(vm)
         verifyNoMoreInteractions(vm)
         assertEquals(listOf(message.id to false, message.id to true), opened)
     }

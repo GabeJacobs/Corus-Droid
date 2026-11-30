@@ -2504,6 +2504,7 @@ class CloudFunctionsDataSource @Inject constructor(
             durationMs = track.durationMs,
             albumName = track.albumName,
             storefront = storefront,
+            requireStorefrontMatch = true,
             appleMusicStorefront = track.appleMusicStorefront,
         )
         return (data?.get("appleMusicId") as? String)?.takeIf { it.matches(Regex("[0-9]+")) }
@@ -2532,8 +2533,10 @@ class CloudFunctionsDataSource @Inject constructor(
         albumName: String? = null,
         storefront: String?,
         appleMusicStorefront: String?,
+        requireStorefrontMatch: Boolean = false,
     ): Map<*, *>? {
         val params = mutableMapOf<String, Any>("name" to name, "artist" to artist)
+        if (requireStorefrontMatch) params["requireStorefrontMatch"] = true
         if (!isrc.isNullOrBlank()) params["isrc"] = isrc
         if (!spotifyTrackId.isNullOrBlank()) params["spotifyTrackId"] = spotifyTrackId
         if (!appleMusicId.isNullOrBlank()) params["appleMusicId"] = appleMusicId

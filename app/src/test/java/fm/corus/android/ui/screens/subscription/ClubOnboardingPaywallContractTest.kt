@@ -43,8 +43,8 @@ class ClubOnboardingPaywallContractTest {
     @Test fun `onboarding benefits show the same three perks in order`() {
         assertEquals(
             listOf(
+                fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms,
                 R.string.club_feature_unlock_all_taste_matches,
-                R.string.club_onboarding_unlimited_mixes,
                 R.string.club_onboarding_customize_profile,
             ),
             ClubOnboardingPaywallContract.benefitStringResources,

@@ -4,6 +4,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
 import com.google.firebase.functions.FirebaseFunctions
 import fm.corus.android.data.remote.CloudFunctionsDataSource
@@ -27,6 +28,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+
+internal data class LiveChatSnapshot(val messages: List<LiveMessage>, val fromCache: Boolean)
 
 internal class LiveRepository @Inject constructor(
     private val database: FirebaseFirestore,
@@ -114,9 +117,20 @@ internal class LiveRepository @Inject constructor(
         return room
     }
 
-    fun messages(id: String): Flow<List<LiveMessage>> = rooms.document(id).collection("messages")
-        .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
-        .snapshots { documents -> documents.asReversed().mapNotNull { doc -> doc.data?.let { LiveMessage(doc.id, it) } } }
+    fun messages(id: String): Flow<LiveChatSnapshot> = callbackFlow {
+        val registration = rooms.document(id).collection("messages")
+            .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+            // Empty cache results cannot confirm an empty room. Include metadata
+            // so an identical, server-confirmed result still reaches the UI.
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) close(error)
+                else if (snapshot != null) trySend(LiveChatSnapshot(
+                    snapshot.documents.asReversed().mapNotNull { doc -> doc.data?.let { LiveMessage(doc.id, it) } },
+                    snapshot.metadata.isFromCache,
+                ))
+            }
+        awaitClose { registration.remove() }
+    }
 
     fun staffMessages(id: String): Flow<List<LiveMessage>> = rooms.document(id).collection("staffMessages")
         .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
@@ -308,6 +322,18 @@ internal class LiveRepository @Inject constructor(
         return data.text("name").ifBlank { "Spotify playlist" } to tracks
     }
 
+    suspend fun queueTrackUnavailableOnSpotify(track: LiveTrack): Boolean {
+        if (track.song.source != TrackSource.APPLEMUSIC || track.spotifyUri != null) return false
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(12_000) { spotifyUri(track) == null } ?: false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Failed/uncertain lookups must not be described as catalog misses.
+            false
+        }
+    }
+
     suspend fun spotifyUri(track: LiveTrack): String? = track.spotifyUri ?: track.song.let { song ->
         val result = cloud.spotifyTrackLookup(
             song.name, song.artistName, song.isrc, song.appleMusicId,
@@ -358,8 +384,8 @@ internal class LiveRepository @Inject constructor(
         functions.getHttpsCallable("corusLiveVoice").call(mapOf("roomId" to id, "voiceSession" to session, "readinessProtocol" to 1))
             .await().getData().liveFields().orEmpty()
 
-    suspend fun gifs(query: String): List<String> =
-        cloud.searchKlipyGifs(query).results.mapNotNull { it.fullURL.takeIf(String::isNotBlank) }
+    suspend fun gifs(query: String) =
+        cloud.searchKlipyGifs(query).results.filter { it.fullURL.isNotBlank() }
 
     private fun DocumentSnapshot.toRoom(): LiveRoom? = toLiveRoom()
 

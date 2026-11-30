@@ -1,0 +1,22 @@
+{
+  "playDescriptionLocales": [
+    "en-US",
+    "pt-BR"
+  ],
+  "playEditCommitted": true,
+  "iosDraftVersion": "1.9.0",
+  "iosDescriptionLocales": [
+    "ja",
+    "pt-BR",
+    "ko",
+    "fr-FR",
+    "en-US",
+    "zh-Hans",
+    "it",
+    "es-MX",
+    "de-DE",
+    "es-ES"
+  ],
+  "binaryUploaded": false,
+  "submittedForReview": false
+}

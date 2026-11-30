@@ -19,6 +19,7 @@ internal data class LiveTrack(
     val playRevision: Long = 0,
     val playedBy: LivePerson? = null,
     val likes: Long? = null,
+    val requestedBy: LivePerson? = null,
 ) {
     val id get() = song.id
     val duration get() = song.durationMs
@@ -76,6 +77,7 @@ internal data class LiveTrack(
                 fields.number("playRevision"),
                 fields["playedBy"].liveFields()?.let(LivePerson::parse),
                 (fields["likes"] as? Number)?.toLong(),
+                fields["requestedBy"].liveFields()?.let(LivePerson::parse),
             )
         }
     }
@@ -139,6 +141,7 @@ internal data class LiveRoom(val id: String, private val fields: LiveFields) {
         status == "playing" && current != null &&
             voiceMode != "talk" && pausedAt == null && pendingSkip == null
     }
+    val createdAt = fields.number("createdAt")
     val endedAt = fields.number("endedAt")
     val deadline = fields.number("deadline")
     val leaseUntil = fields.number("leaseUntil")
@@ -189,6 +192,7 @@ internal data class LiveRoom(val id: String, private val fields: LiveFields) {
     }
 
     fun canLikeFromMiniPlayer(uid: String?, now: Long): Boolean {
+        if (voiceMode == "talk" && (status == "playing" || status == "waiting")) return uid != null && uid != (currentDJ?.uid ?: current?.playedBy?.uid ?: host.uid)
         val track = miniPlayerTrack(now) ?: return false
         return uid != null && uid != (currentDJ?.uid ?: track.playedBy?.uid ?: host.uid)
     }
@@ -238,6 +242,7 @@ internal data class LiveMessage(
     inline fun likeNoticeText(localized: (String?) -> String): String =
         if (fields.number("likeCount") > 1 && text.isNotEmpty()) text else localized(likeNoticeHandle)
     val gifUrl = fields["gifURL"] as? String
+    val gifAspectRatio = liveGifRatio(fields["gifAspectRatio"])
     val supportsReactions get() = kind == "songRequest" || (kind.isEmpty() && (text.isNotEmpty() || gifUrl != null))
     val chatReactionEmojis: Set<String>
         get() = fields["chatReactions"].liveFields()?.keys.orEmpty()
@@ -292,6 +297,7 @@ internal data class LiveSetup(
     val notifyFollowers: Boolean = true,
     val isPrivate: Boolean = false,
     val publicNotifyFollowers: Boolean = true,
+    val publicHostingAllowed: Boolean = false,
     val notificationMessage: String = "",
     val micTested: Boolean = false,
     val welcome: LiveRecording? = null,

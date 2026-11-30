@@ -5,7 +5,7 @@ import subprocess
 import os
 root = Path(__file__).resolve().parents[1]
 source = (root / 'app/src/main/java/fm/corus/android/ui/screens/live/LiveViewModel.kt').read_text()
-methods = '    fun send(text: String, gif: String?, done: () -> Unit) {' + source.split('    fun send(text: String, gif: String?, done: () -> Unit) {', 1)[1].split('    private suspend fun recoverSentChatMessage', 1)[0]
+methods = '    fun send(text: String, gif: String?, gifAspectRatio: Double? = null, done: () -> Unit) {' + source.split('    fun send(text: String, gif: String?, gifAspectRatio: Double? = null, done: () -> Unit) {', 1)[1].split('    private suspend fun recoverSentChatMessage', 1)[0]
 outbox = (root / 'app/src/main/java/fm/corus/android/ui/screens/live/LiveChatOutbox.kt').read_text().split('\n', 1)[1]
 harness = '''
 import kotlinx.coroutines.*
@@ -15,6 +15,7 @@ data class LiveMessage(val id: String, val fields: Map<String, Any?>) {
     val author get() = LivePerson(fields["uid"] as String)
     val text get() = fields["text"] as String
     val gifUrl get() = fields["gifURL"] as? String
+    val gifAspectRatio get() = (fields["gifAspectRatio"] as? Number)?.toDouble()
     val createdAt get() = fields["createdAt"] as Long
 }
 data class Profile(val username: String = "listener", val avatarURL: String? = null)
@@ -42,7 +43,7 @@ fun main() = runBlocking {
     val model = Model(); var cleared = 0
     model.send("first", null) { cleared++ }
     check(cleared == 1 && model.state.value.chatOutbox.entries.size == 1) { "Send must clear and display before server confirmation" }
-    model.send("second", "https://example.com/gif") { cleared++ }
+    model.send("second", "https://example.com/gif", 3.0) { cleared++ }
     check(cleared == 2 && model.calls.size == 2) { "Pending sends must not block the next comment" }
     val first = model.state.value.chatOutbox.entries.values.first().message
     val second = model.state.value.chatOutbox.entries.values.last().message
@@ -50,6 +51,7 @@ fun main() = runBlocking {
     check(model.state.value.chatOutbox.entries[first.id]?.status == LiveChatOutbox.Status.FAILED)
     model.retryChat(first.id); model.retryChat(first.id)
     check(model.calls.size == 3 && model.calls[0]["requestId"] == model.calls[2]["requestId"])
+    check(model.calls[1]["gifAspectRatio"] == 3.0) { "GIF sizing must be transmitted with the optimistic message" }
     val server = first.copy(fields = first.fields + ("createdAt" to second.createdAt + 100))
     var box = model.state.value.chatOutbox.reconcile(listOf(server))
     check(box.merge(listOf(server)).map { it.id } == listOf(first.id, second.id)) { "Confirmation must not reorder local comments" }

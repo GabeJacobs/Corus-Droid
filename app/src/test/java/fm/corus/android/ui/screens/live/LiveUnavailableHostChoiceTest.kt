@@ -29,7 +29,8 @@ class LiveUnavailableHostChoiceTest {
         val skips = mutableListOf<Pair<String, Long>>()
         compose.setContent { HostUnavailableSongChoice(state.value, true) { id, revision -> skips += id to revision } }
         compose.onNodeWithText("Not available on Spotify").assertIsDisplayed()
-        compose.onNodeWithText("Gamma Knife\n\nApple Music listeners may still hear this song.").assertIsDisplayed()
+        compose.onNodeWithText("Gamma Knife").assertIsDisplayed()
+        compose.onNodeWithText("Apple Music listeners may still hear this song.").assertIsDisplayed()
         compose.onNodeWithText("Continue anyway").performClick()
         compose.onNodeWithText("Not available on Spotify").assertDoesNotExist()
         compose.runOnIdle { state.value = state.value.copy(audioReady = false) }

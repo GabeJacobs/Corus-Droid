@@ -703,5 +703,24 @@
     <string name="corus_live_room_hosted_by">"호스트: %1$s"</string>
     <string name="corus_live_room_other_dj_many">"+%1$s명"</string>
     <string name="corus_live_room_other_dj_one">"+%1$s명"</string>
+    <string name="corus_live_requested_by">"%1$s님의 신청곡"</string>
+    <string name="corus_live_send_heart_reaction">"하트 보내기"</string>
     <string name="corus_live_dj_label">"DJ"</string>
+    <string name="corus_live_people_in_room">"방 참여자"</string>
+    <string name="corus_live_current_host">"현재 호스트"</string>
+    <string name="corus_live_original_host">"최초 호스트"</string>
+    <string name="corus_live_public_rooms_require_club">"공개 방을 만들려면 Corus Club이 필요해요"</string>
+    <string name="corus_live_add_anyway">"계속 추가"</string>
+    <string name="corus_live_spotify_users_will_not_hear_song">"Spotify로 듣는 청취자는 이 곡을 들을 수 없어요."</string>
+    <string name="corus_live_keep_in_queue">"대기열에 유지"</string>
+    <string name="corus_live_remove_from_queue">"대기열에서 삭제"</string>
+    <string name="corus_live_chat_new_messages">"새 메시지"</string>
+    <string name="live_setlist_no_exportable_songs">"이 세트에는 내보낼 Spotify 또는 Apple Music 곡이 없어요."</string>
+    <string name="corus_live_keep_request">"신청 유지"</string>
+    <string name="live_setlist_dj_count">"DJ %1$s명"</string>
+    <string name="live_setlist_one_dj">"DJ %1$s명"</string>
+    <string name="live_setlist_dj_prefix">"DJ:"</string>
+    <string name="corus_club_host_public_listening_rooms">"공개 음악 감상방 열기"</string>
+    <string name="corus_club_live_host_public_subtitle">"공개 음악 감상방을 열어 보세요. 누구나 무료로 들을 수 있어요."</string>
+    <string name="corus_club_onboarding_heading">"Corus Club 가입하기"</string>
 </resources>

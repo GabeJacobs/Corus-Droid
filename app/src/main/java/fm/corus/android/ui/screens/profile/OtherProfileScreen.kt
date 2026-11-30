@@ -85,6 +85,7 @@ import fm.corus.android.ui.components.CorusHeaderIconButton
 import fm.corus.android.ui.components.ExpandableBioText
 import fm.corus.android.ui.components.FullScreenAvatarOverlay
 import fm.corus.android.ui.components.ImmersiveFrostedBar
+import fm.corus.android.ui.components.LocalImmersiveHeaderInSheet
 import fm.corus.android.ui.components.contentHazeSource
 import fm.corus.android.ui.components.rememberImmersiveHeaderState
 import fm.corus.android.ui.components.FeaturedCymbalView
@@ -177,6 +178,7 @@ fun OtherProfileScreen(
     val linkedArtist by viewModel.linkedArtist.collectAsState()
     var showMatchSheet by remember { mutableStateOf(false) }
     val isOwnProfile = viewModel.currentUserId == userId
+    val inProfileSheet = LocalImmersiveHeaderInSheet.current
     val isLoadingMore by viewModel.isLoadingMore.collectAsState()
     val hasMore by viewModel.hasMore.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -932,6 +934,7 @@ fun OtherProfileScreen(
                 .then(frost.hazeSourceModifier())
                 .contentHazeSource()
                 .pullToRefresh(
+                    enabled = !inProfileSheet,
                     isRefreshing = isRefreshing,
                     state = pullState,
                     onRefresh = {
@@ -1543,7 +1546,7 @@ fun OtherProfileScreen(
         }
         }
         // Refresh spinner + frosted bar overlay the whole content area (all states).
-        PullToRefreshDefaults.Indicator(
+        if (!inProfileSheet) PullToRefreshDefaults.Indicator(
             state = pullState,
             isRefreshing = isRefreshing,
             modifier = Modifier

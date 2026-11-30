@@ -5,17 +5,32 @@
     
     
       
-      <testcase classname="fastlane.lanes" name="0: default_platform" time="0.00024">
+      <testcase classname="fastlane.lanes" name="0: default_platform" time="0.000288">
         
       </testcase>
     
       
-      <testcase classname="fastlane.lanes" name="1: google_play_track_version_codes" time="1.248061">
+      <testcase classname="fastlane.lanes" name="1: google_play_track_version_codes" time="1.730091">
         
       </testcase>
     
       
-      <testcase classname="fastlane.lanes" name="2: upload_to_play_store" time="3.835534">
+      <testcase classname="fastlane.lanes" name="2: google_play_track_version_codes" time="1.375753">
+        
+      </testcase>
+    
+      
+      <testcase classname="fastlane.lanes" name="3: google_play_track_version_codes" time="1.553861">
+        
+      </testcase>
+    
+      
+      <testcase classname="fastlane.lanes" name="4: google_play_track_version_codes" time="1.369829">
+        
+      </testcase>
+    
+      
+      <testcase classname="fastlane.lanes" name="5: bundleRelease" time="348.818433">
         
       </testcase>
     

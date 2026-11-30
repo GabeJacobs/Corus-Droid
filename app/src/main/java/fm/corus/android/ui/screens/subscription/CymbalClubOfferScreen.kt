@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Sensors
@@ -121,8 +122,8 @@ internal object ClubOnboardingPaywallContract {
             !showsReviews(contentHeight)
 
     val benefitStringResources = listOf(
+        fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms,
         fm.corus.android.localization.CorusStrings.club_feature_unlock_all_taste_matches,
-        R.string.club_onboarding_unlimited_mixes,
         R.string.club_onboarding_customize_profile,
     )
 }
@@ -411,7 +412,7 @@ fun CymbalClubOfferScreen(
                 }
 
                 Text(
-                    text = if (isOnboarding) stringResource(fm.corus.android.localization.CorusStrings.parity_42e01b33038c) else stringResource(fm.corus.android.localization.CorusStrings.settings_row_join_club),
+                    text = if (isOnboarding) stringResource(fm.corus.android.localization.CorusStrings.club_onboarding_heading) else stringResource(fm.corus.android.localization.CorusStrings.settings_row_join_club),
                     textAlign = if (isOnboarding) TextAlign.Center else TextAlign.Unspecified,
                     modifier = if (isOnboarding) Modifier.padding(horizontal = CorusSpacing.lg) else Modifier,
                     style = CorusFont.appTitle,
@@ -428,7 +429,7 @@ fun CymbalClubOfferScreen(
                 Spacer(modifier = Modifier.height(CorusSpacing.sm))
 
                 val subtitleText = when {
-                    source == PaywallSource.LIVE_HOST -> stringResource(R.string.club_live_host_subtitle)
+                    source == PaywallSource.LIVE_HOST -> stringResource(fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle)
                     source == PaywallSource.POST_LIMIT && trial != null ->
                         context.getString(R.string.club_subtitle_post_limit_trial_format, trial)
                     isOnboarding -> stringResource(fm.corus.android.localization.CorusStrings.club_onboarding_subtitle)
@@ -466,6 +467,9 @@ fun CymbalClubOfferScreen(
                     if (isOnboarding) {
                         ClubOnboardingPaywallContract.benefitStringResources.forEach { OnboardingBenefitRow(it) }
                     } else {
+                        if (source == PaywallSource.LIVE_HOST) {
+                            FeatureRow(icon = Icons.Filled.GraphicEq, text = stringResource(fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms))
+                        }
                         if (tasteMatchesEnabled) {
                             FeatureRow(text = stringResource(fm.corus.android.localization.CorusStrings.parity_f035d9bdea71)) {
                                 VennDiagramIcon(size = 20.dp, color = CorusColors.Accent, shadedIntersection = true)
@@ -909,7 +913,7 @@ fun CymbalClubOfferSheet(
             // otherwise the source's default subtitle ("Remove posting limits").
             val trial = trialDurationText(context, selectedPackage)
             val subtitleText = when {
-                isLiveHost -> stringResource(R.string.club_live_host_subtitle)
+                isLiveHost -> stringResource(fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle)
                 source == PaywallSource.TASTE_DISCOVERY -> stringResource(fm.corus.android.localization.CorusStrings.taste_discovery_subtitle)
                 source == PaywallSource.GIFT -> stringResource(fm.corus.android.localization.CorusStrings.club_subtitle_gift)
                 source == PaywallSource.POST_LIMIT && trial != null ->
@@ -944,7 +948,7 @@ fun CymbalClubOfferSheet(
                 // Source-specific perk leads when present, since it's the reason the
                 // user opened the paywall (e.g. the favorites cap).
                 if (isLiveHost) {
-                    FeatureRow(icon = Icons.Filled.Sensors, text = stringResource(R.string.club_live_host_perk))
+                    FeatureRow(icon = Icons.Filled.GraphicEq, text = stringResource(fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms))
                 }
                 if (source == PaywallSource.TASTE_DISCOVERY) {
                     FeatureRow(text = stringResource(fm.corus.android.localization.CorusStrings.taste_discovery_perk)) {
@@ -1205,7 +1209,7 @@ internal fun OnboardingBenefitRow(stringRes: Int) {
         fm.corus.android.localization.CorusStrings.club_feature_unlock_all_taste_matches -> FeatureRow(text = text) {
             VennDiagramIcon(size = 20.dp, color = CorusColors.Accent, shadedIntersection = true)
         }
-        R.string.club_onboarding_unlimited_mixes -> FeatureRow(icon = Icons.Filled.MusicNote, text = text)
+        fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms -> FeatureRow(icon = Icons.Filled.GraphicEq, text = text)
         R.string.club_onboarding_customize_profile -> FeatureRow(icon = Icons.Filled.Brush, text = text)
     }
 }
