@@ -1195,7 +1195,7 @@ fun MainTabScreen(
             CymbalClubOfferSheet(
                 source = clubOfferSource,
                 onPurchaseSuccess = {
-                    if (clubOfferSource == PaywallSource.LIVE_HOST) liveViewModel.refreshSetupHostingAccess()
+                    if (clubOfferSource == PaywallSource.LIVE_HOST) liveViewModel.refreshSetupHostingAccess(resumeEntry = true)
                 },
                 onDismiss = { showClubOffer = false },
             )

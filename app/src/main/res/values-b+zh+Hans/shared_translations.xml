@@ -724,4 +724,7 @@
     <string name="corus_club_host_public_listening_rooms">"创建公开听歌房"</string>
     <string name="corus_club_live_host_public_subtitle">"创建公开听歌房，任何人都能免费收听。"</string>
     <string name="corus_club_onboarding_heading">"加入 Corus Club"</string>
+    <string name="corus_club_host_live_listening_rooms">"主持实时听歌房"</string>
+    <string name="corus_club_live_host_subtitle">"主持实时听歌房，任何人都能免费收听。"</string>
+    <string name="corus_live_resuming_music">"正在恢复音乐…"</string>
 </resources>

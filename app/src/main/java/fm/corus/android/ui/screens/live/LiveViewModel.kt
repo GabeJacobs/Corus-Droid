@@ -638,6 +638,8 @@ internal class LiveViewModel @Inject constructor(
         }
     }
 
+    private var gatedHostingOwner: String? = null
+
     fun openSetup() {
         val current = state.value
         val uid = current.uid ?: return
@@ -672,13 +674,20 @@ internal class LiveViewModel @Inject constructor(
                     }
                     update { copy(recoverableHostRoom = null) }
                 }
-                repository.call("hostAccess", fields = mapOf("isPrivate" to (state.value.access?.privateRooms == true)))
+                val entryAccess = repository.call("hostAccess", fields = mapOf("freePrivateHostingProtocol" to 1))
+                val freePrivateHosting = entryAccess.flag("freePrivateHostingAvailable")
+                update { if (this.uid == uid) copy(access = access?.copy(freePrivateHosting = freePrivateHosting)) else this }
+                if (entryAccess.text("access") == "upgrade" && !freePrivateHosting && !publicHostingAllowed()) {
+                    gatedHostingOwner = uid
+                    update { copy(setup = null, checkingSetupAccess = false, needsClub = true) }
+                    return@runOperation
+                }
                 val publicAllowed = publicHostingAllowed()
                 val mustConnectProvider = selectedLiveProvider() == null
                 update {
                     copy(
                         checkingSetupAccess = false,
-                        setup = this.setup?.withPrivacy(!publicAllowed && access?.privateRooms == true)?.copy(publicHostingAllowed = publicAllowed),
+                        setup = this.setup?.withPrivacy(!publicAllowed && access?.freePrivateHosting == true)?.copy(publicHostingAllowed = publicAllowed),
                         hostProviderPrompt = mustConnectProvider,
                         hostProviderRequiredForSetup = mustConnectProvider,
                     )
@@ -778,9 +787,15 @@ internal class LiveViewModel @Inject constructor(
 
     fun requestHostingUpgrade() = update { copy(needsClub = true) }
 
-    fun refreshSetupHostingAccess() {
+    fun refreshSetupHostingAccess(resumeEntry: Boolean = false) {
         val current = state.value
-        val draft = current.setup ?: return
+        val draft = current.setup ?: run {
+            if (resumeEntry && gatedHostingOwner != null && gatedHostingOwner == current.uid) {
+                gatedHostingOwner = null
+                openSetup()
+            }
+            return
+        }
         if (draft.publicHostingAllowed) return
         viewModelScope.launch {
             try {

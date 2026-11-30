@@ -724,4 +724,7 @@
     <string name="corus_club_host_public_listening_rooms">"Öffentliche Hörräume hosten"</string>
     <string name="corus_club_live_host_public_subtitle">"Hoste öffentliche Hörräume. Alle können kostenlos zuhören."</string>
     <string name="corus_club_onboarding_heading">"Tritt Corus Club bei"</string>
+    <string name="corus_club_host_live_listening_rooms">"Live-Hörräume hosten"</string>
+    <string name="corus_club_live_host_subtitle">"Hoste Live-Hörräume. Alle können kostenlos zuhören."</string>
+    <string name="corus_live_resuming_music">"Musik wird fortgesetzt…"</string>
 </resources>

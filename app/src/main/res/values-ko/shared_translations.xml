@@ -723,4 +723,7 @@
     <string name="corus_club_host_public_listening_rooms">"공개 음악 감상방 열기"</string>
     <string name="corus_club_live_host_public_subtitle">"공개 음악 감상방을 열어 보세요. 누구나 무료로 들을 수 있어요."</string>
     <string name="corus_club_onboarding_heading">"Corus Club 가입하기"</string>
+    <string name="corus_club_host_live_listening_rooms">"라이브 감상방 호스팅"</string>
+    <string name="corus_club_live_host_subtitle">"라이브 감상방을 열어 보세요. 누구나 무료로 들을 수 있어요."</string>
+    <string name="corus_live_resuming_music">"음악 재개 중…"</string>
 </resources>

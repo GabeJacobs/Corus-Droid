@@ -283,6 +283,7 @@ internal data class LiveAccess(
     val appleMusicHostEarlyAdvance: Boolean = false,
     val privateRooms: Boolean = false,
     val privacyMetadataSupported: Boolean = false,
+    val freePrivateHosting: Boolean = false,
 )
 
 internal data class LiveSearchPage(val tracks: List<LiveTrack>, val nextOffset: Int?)

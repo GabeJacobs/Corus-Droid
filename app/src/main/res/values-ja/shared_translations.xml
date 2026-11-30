@@ -724,4 +724,7 @@
     <string name="corus_club_host_public_listening_rooms">"公開ルームで音楽を配信"</string>
     <string name="corus_club_live_host_public_subtitle">"公開ルームで音楽を配信。誰でも無料で聴けます。"</string>
     <string name="corus_club_onboarding_heading">"Corus Clubに参加"</string>
+    <string name="corus_club_host_live_listening_rooms">"ライブリスニングルームを開催"</string>
+    <string name="corus_club_live_host_subtitle">"ライブリスニングルームを開催。誰でも無料で聴けます。"</string>
+    <string name="corus_live_resuming_music">"音楽を再開中…"</string>
 </resources>

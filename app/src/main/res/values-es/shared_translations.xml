@@ -724,4 +724,7 @@
     <string name="corus_club_host_public_listening_rooms">"Crea salas públicas de música"</string>
     <string name="corus_club_live_host_public_subtitle">"Crea salas públicas de música. Cualquiera puede escuchar gratis."</string>
     <string name="corus_club_onboarding_heading">"Únete a Corus Club"</string>
+    <string name="corus_club_host_live_listening_rooms">"Crea salas de música en vivo"</string>
+    <string name="corus_club_live_host_subtitle">"Crea salas de música en vivo. Cualquiera puede escuchar gratis."</string>
+    <string name="corus_live_resuming_music">"Reanudando la música…"</string>
 </resources>

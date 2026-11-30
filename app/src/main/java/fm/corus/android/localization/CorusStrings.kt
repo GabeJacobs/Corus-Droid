@@ -98,8 +98,10 @@ object CorusStrings {
     @StringRes val club_feature_unlimited_playlists: Int = R.string.club_feature_unlimited_playlists
     @StringRes val club_feature_unlock_all_taste_matches: Int = R.string.club_feature_unlock_all_taste_matches
     @StringRes val club_gift_subscription_notice: Int = R.string.corus_club_gift_subscription_notice
+    @StringRes val club_host_live_listening_rooms: Int = R.string.corus_club_host_live_listening_rooms
     @StringRes val club_host_public_listening_rooms: Int = R.string.corus_club_host_public_listening_rooms
     @StringRes val club_live_host_public_subtitle: Int = R.string.corus_club_live_host_public_subtitle
+    @StringRes val club_live_host_subtitle: Int = R.string.corus_club_live_host_subtitle
     @StringRes val club_monthly_detail_billed_format: Int = R.string.club_monthly_detail_billed_format
     @StringRes val club_monthly_detail_trial_format: Int = R.string.club_monthly_detail_trial_format
     @StringRes val club_onboarding_customize_profile: Int = R.string.club_onboarding_customize_profile
@@ -1073,6 +1075,7 @@ object CorusStrings {
     @StringRes val live_queue_song_actions: Int = R.string.corus_live_queue_song_actions
     @StringRes val live_remove_from_queue: Int = R.string.corus_live_remove_from_queue
     @StringRes val live_requested_by: Int = R.string.corus_live_requested_by
+    @StringRes val live_resuming_music: Int = R.string.corus_live_resuming_music
     @StringRes val live_room_created_by: Int = R.string.corus_live_room_created_by
     @StringRes val live_room_hosted_by: Int = R.string.corus_live_room_hosted_by
     @StringRes val live_room_image: Int = R.string.corus_live_room_image
