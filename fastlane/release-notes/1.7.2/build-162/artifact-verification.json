@@ -1,0 +1,9 @@
+{
+  "version": "1.7.2",
+  "build": 162,
+  "sha256": "fa63cc4d4d9f5342b79def9be7fee9ccde47c5115ddff4d24a75eacd2d6c607f",
+  "size_bytes": 99090916,
+  "signed": true,
+  "apple_music_included": true,
+  "source_commit": "3cad8c440960bc2703820c71c6b1456ce891b622"
+}

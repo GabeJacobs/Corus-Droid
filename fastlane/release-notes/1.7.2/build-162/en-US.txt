@@ -1,0 +1,1 @@
+Go Live now appears beside Past Rooms when no rooms are live.

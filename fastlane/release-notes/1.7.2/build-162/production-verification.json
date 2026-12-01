@@ -1,0 +1,34 @@
+{
+  "verified_at": "2026-12-01T10:21:06.620574+00:00",
+  "version_name": "1.7.2",
+  "version_code": 162,
+  "source_commit": "3cad8c440960bc2703820c71c6b1456ce891b622",
+  "production": {
+    "track": "production",
+    "releases": [
+      {
+        "name": "1.7.2",
+        "versionCodes": [
+          "162"
+        ],
+        "releaseNotes": [
+          {
+            "language": "en-US",
+            "text": "Go Live now appears beside Past Rooms when no rooms are live."
+          },
+          {
+            "language": "pt-BR",
+            "text": "O botão Iniciar Live agora aparece ao lado de Salas anteriores quando não há salas ao vivo."
+          }
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "bundle": {
+    "versionCode": 162,
+    "sha1": "1c68029736563af48006be38dad648e455fbd389",
+    "sha256": "fa63cc4d4d9f5342b79def9be7fee9ccde47c5115ddff4d24a75eacd2d6c607f"
+  },
+  "archive_sha256_matches": true
+}

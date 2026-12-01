@@ -1,0 +1,7 @@
+{
+  "release_build": "bundleRelease passed with MusicKit libraries included",
+  "signature": "jarsigner verified",
+  "version_name": "1.7.2",
+  "version_code": 162,
+  "publishing_overview": "Not inspected: Mac locked. Production API edit committed and independently read back."
+}

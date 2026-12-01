@@ -1,0 +1,1 @@
+O botão Iniciar Live agora aparece ao lado de Salas anteriores quando não há salas ao vivo.
