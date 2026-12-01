@@ -161,12 +161,22 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
             onLoadMore = { model.load(vm, "past", normalized) })
         return
     }
+    val hasConfirmedNoLiveRooms = completeSnapshot != null && active.isEmpty()
+    val goLiveButton: @Composable () -> Unit = {
+        Button(onClick = { vm.event("browse_go_live", source = "live_browse"); vm.openSetup() }, enabled = live.state.canOpenSetup,
+            modifier = Modifier.minimumInteractiveComponentSize().height(32.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = CorusColors.Accent, contentColor = Color.White),
+            shape = RoundedCornerShape(50), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)) {
+            Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
+            Text(stringResource(CorusStrings.corus_live_go_live), style = CorusFont.captionMedium)
+        }
+    }
     LazyVerticalGrid(columns = GridCells.Fixed(columns), state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp,
             top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "live-actions", span = { GridItemSpan(maxLineSpan) }) {
+        if (!hasConfirmedNoLiveRooms) item(key = "live-actions", span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (active.isNotEmpty() || completeSnapshot == null) {
@@ -174,13 +184,7 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
                     LiveText(stringResource(CorusStrings.live_browse_now).uppercase(), CorusFont.sectionHeader, CorusColors.Secondary)
                 }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = { vm.event("browse_go_live", source = "live_browse"); vm.openSetup() }, enabled = live.state.canOpenSetup,
-                    modifier = Modifier.minimumInteractiveComponentSize().height(32.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = CorusColors.Accent, contentColor = Color.White),
-                    shape = RoundedCornerShape(50), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)) {
-                    Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
-                    Text(stringResource(CorusStrings.corus_live_go_live), style = CorusFont.captionMedium)
-                }
+                goLiveButton()
             }
         }
         if (active.isNotEmpty()) {
@@ -217,7 +221,7 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
                         }
                     }
                 }
-
+                if (hasConfirmedNoLiveRooms) goLiveButton()
             }
         }
         items(model.rooms, key = { "past-${it.room.id}" }) { entry ->
