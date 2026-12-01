@@ -46,6 +46,8 @@ internal class LiveRepository @Inject constructor(
     private val appleMusicPlaylists: LiveAppleMusicPlaylists,
     private val auth: FirebaseAuth,
 ) {
+    val pastRoomsFreeAccessEnabled get() = remoteConfig.livePastRoomsFreeAccessEnabled
+    val pastRoomsConfigRevision get() = remoteConfig.revision
     fun hostIsBlocked(uid: String) = users.isUserHidden(uid)
     val blockedAuthors get() = users.blockedIds
     val blockedAuthorsReady get() = users.blockedIdsLoaded

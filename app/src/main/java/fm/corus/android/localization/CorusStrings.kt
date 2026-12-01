@@ -93,6 +93,7 @@ object CorusStrings {
     @StringRes val club_feature_favorites: Int = R.string.club_feature_favorites
     @StringRes val club_feature_gifts: Int = R.string.club_feature_gifts
     @StringRes val club_feature_gifts_daily: Int = R.string.club_feature_gifts_daily
+    @StringRes val club_feature_past_live_rooms: Int = R.string.corus_club_feature_past_live_rooms
     @StringRes val club_feature_see_whos_nearby: Int = R.string.club_feature_see_whos_nearby
     @StringRes val club_feature_support: Int = R.string.club_feature_support
     @StringRes val club_feature_unlimited_playlists: Int = R.string.club_feature_unlimited_playlists
@@ -100,6 +101,8 @@ object CorusStrings {
     @StringRes val club_gift_subscription_notice: Int = R.string.corus_club_gift_subscription_notice
     @StringRes val club_host_live_listening_rooms: Int = R.string.corus_club_host_live_listening_rooms
     @StringRes val club_host_public_listening_rooms: Int = R.string.corus_club_host_public_listening_rooms
+    @StringRes val club_live_export_subtitle: Int = R.string.corus_club_live_export_subtitle
+    @StringRes val club_live_history_subtitle: Int = R.string.corus_club_live_history_subtitle
     @StringRes val club_live_host_public_subtitle: Int = R.string.corus_club_live_host_public_subtitle
     @StringRes val club_live_host_subtitle: Int = R.string.corus_club_live_host_subtitle
     @StringRes val club_monthly_detail_billed_format: Int = R.string.club_monthly_detail_billed_format

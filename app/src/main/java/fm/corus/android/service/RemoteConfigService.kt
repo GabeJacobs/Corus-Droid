@@ -510,6 +510,9 @@ class RemoteConfigService @Inject constructor(
     val booksEnabled: Boolean
         get() = feedFlag("books_enabled")
 
+    val livePastRoomsFreeAccessEnabled: Boolean
+        get() = feedFlag("live_past_rooms_free_access_enabled")
+
     val liveFreePrivateHostingEnabled: Boolean
         get() = feedFlag("live_free_private_hosting_enabled")
 
@@ -1071,6 +1074,7 @@ class RemoteConfigService @Inject constructor(
             .putBoolean("notification_filters_enabled", remoteConfig.getBoolean("notification_filters_enabled"))
             .putBoolean("books_enabled", remoteConfig.getBoolean("books_enabled"))
             .putBoolean("live_free_private_hosting_enabled", remoteConfig.getBoolean("live_free_private_hosting_enabled"))
+            .putBoolean("live_past_rooms_free_access_enabled", remoteConfig.getBoolean("live_past_rooms_free_access_enabled"))
             .putBoolean("live_show_go_live_on_launch", remoteConfig.getBoolean("live_show_go_live_on_launch"))
             .putBoolean("feed_switch_hint_enabled", remoteConfig.getBoolean("feed_switch_hint_enabled"))
             .putBoolean("onboarding_club_offer_enabled", remoteConfig.getBoolean("onboarding_club_offer_enabled"))
@@ -1216,6 +1220,7 @@ class RemoteConfigService @Inject constructor(
             "books_enabled" to false,
             "live_show_go_live_on_launch" to false,
             "live_free_private_hosting_enabled" to false,
+            "live_past_rooms_free_access_enabled" to false,
             "notification_filters_min_count" to 8L,
             "notification_filters_min_types" to 3L,
             "feed_switch_hint_enabled" to false,

@@ -434,6 +434,8 @@ fun CymbalClubOfferScreen(
                 Spacer(modifier = Modifier.height(CorusSpacing.sm))
 
                 val subtitleText = when {
+                    source == PaywallSource.LIVE_HISTORY -> stringResource(fm.corus.android.localization.CorusStrings.club_live_history_subtitle)
+                    source == PaywallSource.LIVE_EXPORT -> stringResource(fm.corus.android.localization.CorusStrings.club_live_export_subtitle)
                     source == PaywallSource.LIVE_HOST -> stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle else fm.corus.android.localization.CorusStrings.club_live_host_subtitle)
                     source == PaywallSource.POST_LIMIT && trial != null ->
                         context.getString(R.string.club_subtitle_post_limit_trial_format, trial)
@@ -484,9 +486,7 @@ fun CymbalClubOfferScreen(
                         }
                         FeatureRow(icon = Icons.Filled.Brush, text = stringResource(fm.corus.android.localization.CorusStrings.parity_8624339e6a12))
                         FeatureRow(icon = Icons.Filled.AllInclusive, text = stringResource(fm.corus.android.localization.CorusStrings.parity_29a7a1e058da))
-                        if (musicService != MusicService.YOUTUBE_MUSIC) {
-                            FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.parity_3a03d227b2f2))
-                        }
+                        FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_past_live_rooms))
                         FeatureRow(icon = Icons.Filled.Favorite, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_support))
                         if (!tasteMatchesEnabled) {
                             FeatureRow(icon = Icons.Filled.Verified, text = stringResource(fm.corus.android.localization.CorusStrings.parity_5c419b5daae2))
@@ -924,6 +924,8 @@ fun CymbalClubOfferSheet(
             // otherwise the source's default subtitle ("Remove posting limits").
             val trial = trialDurationText(context, selectedPackage)
             val subtitleText = when {
+                    source == PaywallSource.LIVE_HISTORY -> stringResource(fm.corus.android.localization.CorusStrings.club_live_history_subtitle)
+                    source == PaywallSource.LIVE_EXPORT -> stringResource(fm.corus.android.localization.CorusStrings.club_live_export_subtitle)
                 isLiveHost -> stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle else fm.corus.android.localization.CorusStrings.club_live_host_subtitle)
                 source == PaywallSource.TASTE_DISCOVERY -> stringResource(fm.corus.android.localization.CorusStrings.taste_discovery_subtitle)
                 source == PaywallSource.GIFT -> stringResource(fm.corus.android.localization.CorusStrings.club_subtitle_gift)
@@ -986,9 +988,7 @@ fun CymbalClubOfferSheet(
                     if (source != PaywallSource.FIRST_POST) {
                         FeatureRow(icon = Icons.Filled.AllInclusive, text = stringResource(fm.corus.android.localization.CorusStrings.parity_29a7a1e058da))
                     }
-                    if (musicService != fm.corus.android.data.model.MusicService.YOUTUBE_MUSIC) {
-                        FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.parity_3a03d227b2f2))
-                    }
+                    FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_past_live_rooms))
                     if (!isLiveHost) {
                         FeatureRow(icon = Icons.Filled.Favorite, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_support))
                     }
@@ -1224,9 +1224,7 @@ private val PaywallSource.isGeneralOffer: Boolean
 @Composable
 private fun GeneralClubBenefits(musicService: MusicService, freePrivateHosting: Boolean) {
     ClubOnboardingPaywallContract.benefitStringResources(freePrivateHosting).forEach { OnboardingBenefitRow(it) }
-    if (musicService != MusicService.YOUTUBE_MUSIC) {
-        FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.parity_3a03d227b2f2))
-    }
+    FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_past_live_rooms))
     FeatureRow(icon = Icons.Filled.Favorite, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_support))
 }
 

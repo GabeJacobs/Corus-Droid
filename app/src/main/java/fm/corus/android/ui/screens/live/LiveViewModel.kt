@@ -175,6 +175,7 @@ internal data class LiveUiState(
     val voiceLevels: Map<String, Float> = emptyMap(),
     val unmutedMicrophoneIDs: Set<String> = emptySet(),
     val needsClub: Boolean = false,
+    val setlistPaywall: fm.corus.android.ui.screens.subscription.PaywallSource? = null,
     val spotifyInstallNeeded: Boolean = false,
     val hostProviderPrompt: Boolean = false,
     val hostProviderRequiredForSetup: Boolean = false,
@@ -326,6 +327,7 @@ internal class LiveViewModel @Inject constructor(
     val blockedAuthors get() = repository.blockedAuthors
     val blockedAuthorsReady get() = repository.blockedAuthorsReady
 
+    private val endedSetlistAccess = mutableSetOf<Pair<String, String>>()
     private val menuAccessPrefs = context.getSharedPreferences("corus_live_menu_access", Context.MODE_PRIVATE)
     private val welcomeHistory = context.getSharedPreferences("corus_live_welcome_history", Context.MODE_PRIVATE)
     private val accessLock = Mutex()
@@ -457,6 +459,7 @@ internal class LiveViewModel @Inject constructor(
         player.livePlaybackExit = ::requestPlaybackExit
         viewModelScope.launch {
             auth.currentUser.map { it?.uid }.distinctUntilChanged().collectLatest { uid ->
+                endedSetlistAccess.clear()
                 operation?.cancel()
                 pendingListenerLeaves.values.toList().forEach(Job::cancel)
                 pendingListenerLeaves.clear()
@@ -2275,6 +2278,28 @@ internal class LiveViewModel @Inject constructor(
         })
 
     private val setlistRooms = linkedMapOf<Pair<String?, String>, LiveRoom>()
+    val fullClubAccess get() = subscriptions.hasFullAccessFlow
+    val pastRoomsConfigRevision get() = repository.pastRoomsConfigRevision
+
+    fun canViewPastRoom(room: LiveRoom): Boolean {
+        val uid = state.value.uid ?: return false
+        return LiveSetlistAccess.canView(subscriptions.hasFullAccess, repository.pastRoomsFreeAccessEnabled,
+            uid, room.host.uid, room.creator?.uid, (uid to room.id) in endedSetlistAccess)
+    }
+
+    fun requestSetlistPaywall(export: Boolean = false) = update {
+        copy(setlistPaywall = if (export) fm.corus.android.ui.screens.subscription.PaywallSource.LIVE_EXPORT
+            else fm.corus.android.ui.screens.subscription.PaywallSource.LIVE_HISTORY)
+    }
+
+    fun clearSetlistPaywall() = update { copy(setlistPaywall = null) }
+
+    fun openEndedSetlist(room: LiveRoom) {
+        state.value.uid?.let { endedSetlistAccess.add(it to room.id) }
+        event("past_room_opened", source = "room_ended", roomId = room.id)
+        update { copy(openSavedSetlist = room) }
+    }
+
 
     fun cacheSetlistRoom(room: LiveRoom) {
         val key = state.value.uid to room.id
@@ -2288,6 +2313,8 @@ internal class LiveViewModel @Inject constructor(
         cachedSetlistRoom(id) ?: repository.room(id)?.also(::cacheSetlistRoom)
 
     fun openPastRoom(room: LiveRoom) {
+        state.value.uid?.let { endedSetlistAccess.remove(it to room.id) }
+        if (!canViewPastRoom(room)) { requestSetlistPaywall(); return }
         event("past_room_opened", source = "live_browse", roomId = room.id)
         update { copy(openSavedSetlist = room) }
     }
@@ -2496,6 +2523,7 @@ internal class LiveViewModel @Inject constructor(
     }
 
     suspend fun exportSetlist(id: String): String {
+        check(LiveSetlistAccess.canExport(subscriptions.hasFullAccess)) { "Club access required" }
         val provider = musicService.current.value
         try {
             val url = when (provider) {

@@ -35,6 +35,8 @@ enum class PaywallSource(val subtitle: String, val analyticsName: String) {
     PLAYLIST_LIMIT("Unlock playlist generation.", "playlist_limit"),
     SAVE_LIMIT("Unlock unlimited saves.", "save_limit"),
     LIVE_HOST("", "live_host"),
+    LIVE_HISTORY("", "live_history"),
+    LIVE_EXPORT("", "live_export"),
     FAVORITE_LIMIT("Unlock unlimited favorites.", "favorite_people_cap"),
     GIFT("Get 3 Gifts to thank people for great recommendations.", "gift"),
     SETTINGS("Support Corus. Get Perks.", "settings"),

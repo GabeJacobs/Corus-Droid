@@ -38,6 +38,12 @@ class LiveSetlistExportTest {
         val vm = LiveViewModel(ApplicationProvider.getApplicationContext(), repository, auth, mock(), apple,
             mock(), preferences, mock(), mock(), subscriptions, SaveChangedEvent(), mock(), mock())
         try {
+            var blocked = false
+            try { vm.exportSetlist("long-show") } catch (_: IllegalStateException) { blocked = true }
+            org.junit.Assert.assertTrue("Free exports must be blocked before provider calls", blocked)
+            verify(apple, never()).exportPlaylist(any(), any(), any(), any())
+            verify(repository, never()).call(eq("setlist"), any(), any())
+            whenever(subscriptions.hasFullAccess).thenReturn(true)
             assertEquals("https://music.apple.com/playlist/full", vm.exportSetlist("long-show"))
             val tracks = argumentCaptor<List<QueuedTrack>>()
             verify(apple).exportPlaylist(eq("live_long-show"), eq("Corus · @dj · Long show"), any(), tracks.capture())

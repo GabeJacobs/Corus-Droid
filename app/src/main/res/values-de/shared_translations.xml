@@ -737,4 +737,7 @@
     <string name="live_blocked_join_unknown_user">"Blockierte Person"</string>
     <string name="live_leave_and_continue">"Verlassen und fortfahren"</string>
     <string name="live_leave_to_host_message">"Verlasse den Raum, um deinen eigenen zu starten."</string>
+    <string name="corus_club_feature_past_live_rooms">"Zugriff auf vergangene Live-Räume"</string>
+    <string name="corus_club_live_export_subtitle">"Exportiere Live-Setlists mit Corus Club als Playlists."</string>
+    <string name="corus_club_live_history_subtitle">"Sieh dir die Setlists aller vergangenen Live-Räume an und exportiere sie als Playlists."</string>
 </resources>

@@ -480,4 +480,7 @@
     <string name="live_blocked_join_unknown_user">"Blocked user"</string>
     <string name="live_leave_and_continue">"Leave and continue"</string>
     <string name="live_leave_to_host_message">"Leave the room to start your own."</string>
+    <string name="corus_club_feature_past_live_rooms">"Access past Live rooms"</string>
+    <string name="corus_club_live_export_subtitle">"Export Live setlists as playlists with Corus Club."</string>
+    <string name="corus_club_live_history_subtitle">"View setlists from all past Live rooms and export them as playlists."</string>
 </resources>

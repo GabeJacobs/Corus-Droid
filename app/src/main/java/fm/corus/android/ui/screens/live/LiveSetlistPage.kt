@@ -84,9 +84,17 @@ internal fun LiveSavedSetlistScreen(
         }
     }
     val selectedRoom = room
-    if (selectedRoom != null) LiveSavedSetlistPage(selectedRoom, vm, navController, close)
+    val clubAccess by vm.fullClubAccess.collectAsState()
+    val configRevision by vm.pastRoomsConfigRevision.collectAsState()
+    val canView = remember(selectedRoom, clubAccess, configRevision) { selectedRoom?.let(vm::canViewPastRoom) == true }
+    LaunchedEffect(selectedRoom, canView) {
+        if (selectedRoom != null && !canView) vm.requestSetlistPaywall()
+    }
+    if (selectedRoom != null && canView) LiveSavedSetlistPage(selectedRoom, vm, navController, close)
     else LiveSetlistPage(close = close, headerActions = {}) {
-        if (loading) CircularProgressIndicator()
+        if (selectedRoom != null && !canView) {
+            TextButton(onClick = { vm.requestSetlistPaywall() }) { Text(stringResource(CorusStrings.settings_row_join_club)) }
+        } else if (loading) CircularProgressIndicator()
         else {
             Text(stringResource(R.string.live_couldnt_load_this_set), color = CorusColors.Secondary)
             TextButton(onClick = { retry++ }) { Text(stringResource(CorusStrings.common_retry)) }

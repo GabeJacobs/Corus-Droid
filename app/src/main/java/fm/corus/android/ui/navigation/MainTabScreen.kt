@@ -233,6 +233,14 @@ fun MainTabScreen(
     // Club offer sheet state
     var showClubOffer by remember { mutableStateOf(false) }
     var clubOfferSource by remember { mutableStateOf(PaywallSource.DEFAULT) }
+    LaunchedEffect(liveState.setlistPaywall) {
+        liveState.setlistPaywall?.let { source ->
+            viewModel.logPaywallShown(source.analyticsName)
+            clubOfferSource = source
+            showClubOffer = true
+            liveViewModel.clearSetlistPaywall()
+        }
+    }
     LaunchedEffect(liveState.needsClub) {
         if (liveState.needsClub) {
             viewModel.logPaywallShown("live_host")

@@ -737,4 +737,7 @@
     <string name="live_blocked_join_unknown_user">"Usuario bloqueado"</string>
     <string name="live_leave_and_continue">"Salir y continuar"</string>
     <string name="live_leave_to_host_message">"Sal de esta sala para crear la tuya."</string>
+    <string name="corus_club_feature_past_live_rooms">"Accede a salas Live anteriores"</string>
+    <string name="corus_club_live_export_subtitle">"Exporta las listas de canciones de las salas Live como playlists con Corus Club."</string>
+    <string name="corus_club_live_history_subtitle">"Consulta las listas de canciones de todas las salas Live anteriores y expórtalas como playlists."</string>
 </resources>

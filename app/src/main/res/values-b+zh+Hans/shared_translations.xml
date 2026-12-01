@@ -737,4 +737,7 @@
     <string name="live_blocked_join_unknown_user">"已屏蔽的用户"</string>
     <string name="live_leave_and_continue">"离开并继续"</string>
     <string name="live_leave_to_host_message">"离开当前房间，创建自己的房间。"</string>
+    <string name="corus_club_feature_past_live_rooms">"访问历史直播房间"</string>
+    <string name="corus_club_live_export_subtitle">"加入 Corus Club，即可将直播曲目单导出为歌单。"</string>
+    <string name="corus_club_live_history_subtitle">"查看所有历史直播房间的曲目单，并将其导出为歌单。"</string>
 </resources>

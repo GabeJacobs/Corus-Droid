@@ -906,6 +906,7 @@ private fun LiveEndedSheets(
     close: () -> Unit,
     startInSetlist: Boolean = false,
 ) {
+    val hasClubAccess by vm.fullClubAccess.collectAsState()
     val exportState by vm.state.collectAsState()
     val exportProvider = exportState.setlistExportProvider
     val supportsExport = exportProvider == fm.corus.android.data.model.MusicService.SPOTIFY ||
@@ -956,7 +957,7 @@ private fun LiveEndedSheets(
                 if (tracks.isEmpty()) stringResource(CorusStrings.corus_live_no_songs_played_yet) else pluralStringResource(R.plurals.live_songs_played, tracks.size, tracks.size),
                 CorusFont.caption, CorusColors.Secondary, Modifier.align(Alignment.CenterHorizontally),
             )
-            if (tracks.isNotEmpty()) LivePrimary(stringResource(CorusStrings.corus_live_view_setlist)) { vm.openPastRoom(room); close() }
+            if (tracks.isNotEmpty()) LivePrimary(stringResource(CorusStrings.corus_live_view_setlist)) { vm.openEndedSetlist(room); close() }
         }
     } else LiveSetlistPage(
         close = close,
@@ -996,7 +997,9 @@ private fun LiveEndedSheets(
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         onClick = {
-                            if (tracks.none { !it.playsFromSource }) {
+                            if (!hasClubAccess) {
+                                vm.requestSetlistPaywall(export = true)
+                            } else if (tracks.none { !it.playsFromSource }) {
                                 error = context.getString(CorusStrings.live_setlist_no_exportable_songs)
                             } else scope.launch {
                                 exporting = true

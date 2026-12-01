@@ -737,4 +737,7 @@
     <string name="live_blocked_join_unknown_user">"Utente bloccato"</string>
     <string name="live_leave_and_continue">"Esci e continua"</string>
     <string name="live_leave_to_host_message">"Esci dalla stanza per avviare la tua."</string>
+    <string name="corus_club_feature_past_live_rooms">"Accedi alle stanze Live passate"</string>
+    <string name="corus_club_live_export_subtitle">"Esporta le scalette Live come playlist con Corus Club."</string>
+    <string name="corus_club_live_history_subtitle">"Visualizza le scalette di tutte le stanze Live passate ed esportale come playlist."</string>
 </resources>
