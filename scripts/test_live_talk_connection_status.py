@@ -16,10 +16,11 @@ const val live_djs_talking = "DJs talking"
 const val live_dj_is_talking = "%s is talking"
 const val live_mic_is_muted = "Mic is muted"
 const val live_connecting_audio = "Connecting live audio…"
-const val live_connecting_microphone = "Connecting microphone…"
+const val live_connecting_microphone = "Connecting live audio…"
 const val live_couldnt_connect_to_live_voice = "Couldn’t connect live audio"
 } }
 object CorusStrings {
+const val live_connecting_audio = "Connecting live audio…"
 const val corus_live_mic_is_on = "Mic is on"
 const val corus_live_talk_mode = "Talk mode"
 }
@@ -27,7 +28,7 @@ fun stringResource(value: String, vararg args: Any) = value.format(*args)
 data class Person(val uid: String) { companion object { fun parse(person: Person) = person } }
 typealias LivePerson = Person
 data class State(val hosting: Boolean = false, val dj: Person? = null,
- val micEnabled: Boolean = false, val uid: String = "gabe", val muted: Boolean = false,
+ val hostTalkStarting: Boolean = false, val micEnabled: Boolean = false, val uid: String = "gabe", val muted: Boolean = false,
  val voiceConnected: Boolean = false, val voiceFailed: Boolean = false,
  val voiceReconnecting: Boolean = false, val hasReceivedRemoteMicrophone: Boolean = false,
  val holdingTalkPresentation: Boolean = false, val lastTalkSpeakerUid: String? = null,
@@ -45,16 +46,17 @@ fun label(state: State, audibleDJs: List<Person> = emptyList()): String {
 """ + selection + "return " + status + """
 }
 fun main() {
+ check(label(State(hosting = true, hostTalkStarting = true, voiceConnected = true)) == "Connecting live audio…") { "Pending Talk command must not flash Mic is muted" }
  val requested = State(hosting = true, micEnabled = true)
- check(label(requested) == "Connecting microphone…") { "Microphone intent must not announce a live microphone" }
- check(label(requested.copy(voiceConnected = true)) == "Connecting microphone…") { "Room connection alone does not prove microphone publication" }
+ check(label(requested) == "Connecting live audio…") { "Microphone intent must not announce a live microphone" }
+ check(label(requested.copy(voiceConnected = true)) == "Connecting live audio…") { "Room connection alone does not prove microphone publication" }
  val published = requested.copy(voiceConnected = true, unmutedMicrophoneIDs = setOf("gabe"))
  check(label(published) == "Mic is on")
  check(label(published.copy(micEnabled = false)) == "Mic is muted")
- check(label(published.copy(voiceConnected = false)) == "Connecting microphone…")
+ check(label(published.copy(voiceConnected = false)) == "Connecting live audio…")
  check(label(requested.copy(voiceFailed = true)) == "Couldn’t connect live audio")
  check(label(requested.copy(muted = true)) == "Muted")
- check(label(State(dj = Person("gabe"), micEnabled = true)) == "Connecting microphone…")
+ check(label(State(dj = Person("gabe"), micEnabled = true)) == "Connecting live audio…")
  check(label(State()) == "Connecting live audio…") { "Connecting listener announced the DJ as talking" }
  check(label(State(voiceConnected = true, waitingForRemoteMicrophone = true)) == "Connecting live audio…") {
   "Joining the room must not end Connecting while the remote microphone is still starting"

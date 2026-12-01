@@ -156,6 +156,9 @@ import fm.corus.android.ui.theme.horizontalRailCardWidth
 import fm.corus.android.ui.util.DateUtils
 import fm.corus.android.ui.util.UnifiedSearchRanking
 import fm.corus.android.ui.util.deferToInnerHorizontalScroll
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyRow
 
@@ -350,6 +353,13 @@ fun SearchScreen(
     val hasSearchQuery = searchQuery.isNotBlank()
     val searchHasError by viewModel.searchHasError.collectAsState()
     val isConnected by viewModel.isConnected.collectAsState()
+    val searchTabSelected = LocalContainingTabSelected.current
+    val searchLifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val browseCanLoad = searchTabSelected && searchLifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    var liveRefreshID by remember { mutableIntStateOf(0) }
+    val liveAllSearch = fm.corus.android.ui.screens.live.rememberLiveAllSearch(
+        searchQuery, searchTabSelected && unifiedQueryMode && hasSearchQuery && unifiedFilter == UnifiedSearchFilter.ALL,
+        liveRefreshID)
     val currentTabIsEmpty = if (unifiedQueryMode) {
         // Unified: "empty" = nothing rendered by the active filter.
         when (unifiedFilter) {
@@ -361,7 +371,8 @@ fun SearchScreen(
             UnifiedSearchFilter.ALL ->
                 userResults.isEmpty() && songSearchResults.isEmpty() &&
                     artistSearchResults.isEmpty() && filmSearchResults.isEmpty() &&
-                    hashtagSearchResults.isEmpty()
+                    hashtagSearchResults.isEmpty() && liveAllSearch?.hasResults != true &&
+                    (liveAllSearch == null || (liveAllSearch.settled && !liveAllSearch.failed))
         }
     } else when (activeTab) {
         SearchTab.LIVE -> false
@@ -378,7 +389,6 @@ fun SearchScreen(
         recentSearches.isNotEmpty() &&
         (unifiedQueryMode || activeTab == SearchTab.USERS)
     val showBrowseTabs = !unifiedQueryMode || (!hasSearchQuery && !showRecentOverlay)
-    val keepsBrowsePager = true
 
     // Dismiss the recent-searches overlay on back press
     BackHandler(enabled = showRecentOverlay) {
@@ -428,8 +438,8 @@ fun SearchScreen(
     // separate lists, so scroll-to-top needs their own hoisted states.
     val unifiedZeroListState = rememberLazyListState()
     val unifiedAllListState = rememberLazyListState()
-    var liveRefreshID by remember { mutableIntStateOf(0) }
     val liveListState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val liveSearchListState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val browsePagerState = rememberPagerState(initialPage = activeTab.ordinal) {
         SearchTab.entries.size
     }
@@ -460,7 +470,7 @@ fun SearchScreen(
                 when {
                     !hasSearchQuery && activeTab == SearchTab.LIVE -> liveListState.animateScrollToItem(0)
                     !hasSearchQuery -> usersListState.animateScrollToItem(0)
-                    unifiedFilter == UnifiedSearchFilter.LIVE -> liveListState.animateScrollToItem(0)
+                    unifiedFilter == UnifiedSearchFilter.LIVE -> liveSearchListState.animateScrollToItem(0)
                     unifiedFilter == UnifiedSearchFilter.ALL -> unifiedAllListState.animateScrollToItem(0)
                     unifiedFilter == UnifiedSearchFilter.USERS -> usersListState.animateScrollToItem(0)
                     unifiedFilter == UnifiedSearchFilter.MUSIC -> songsListState.animateScrollToItem(0)
@@ -481,9 +491,8 @@ fun SearchScreen(
     // Search stays composed off-screen behind Feed. Don't start the browse
     // fan-out (taste scan, club/popular post previews) until this tab is
     // selected — same gate as iOS `searchLiveLoadsEnabled`.
-    val searchTabSelected = LocalContainingTabSelected.current
-    LaunchedEffect(searchTabSelected) {
-        if (!searchTabSelected) return@LaunchedEffect
+    LaunchedEffect(browseCanLoad, hasSearchQuery) {
+        if (!browseCanLoad || hasSearchQuery) return@LaunchedEffect
         viewModel.seedBrowseCache()
         delay(CorusMotion.SEARCH_LIVE_LOAD_DELAY_MS)
         viewModel.loadInitialData()
@@ -659,13 +668,17 @@ fun SearchScreen(
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize()) {
-                    if (keepsBrowsePager) {
+                    // Results own this surface while searching. Rebuilding the invisible
+                    // browse pager (including its map) can consume the whole Back animation.
+                    if (!hasSearchQuery) {
                     HorizontalPager(
                         state = browsePagerState,
                         modifier = Modifier
                             .fillMaxSize()
                             .alpha(if (showBrowseTabs) 1f else 0f),
-                        beyondViewportPageCount = 3,
+                        // Adjacent categories prefetch normally. Building three hidden
+                        // pages synchronously makes the first Back frame miss its animation.
+                        beyondViewportPageCount = 0,
                         userScrollEnabled = showBrowseTabs,
                     ) { page ->
                     when (SearchTab.entries.getOrElse(page) { SearchTab.USERS }) {
@@ -853,9 +866,10 @@ fun SearchScreen(
                     if (hasSearchQuery) {
                         when (unifiedFilter) {
                             UnifiedSearchFilter.LIVE -> fm.corus.android.ui.screens.live.LiveBrowseScreen(
-                                searchQuery, liveListState, isActive = true, refreshID = liveRefreshID)
+                                searchQuery, liveSearchListState, isActive = true, refreshID = liveRefreshID, searchResults = true)
                             UnifiedSearchFilter.ALL -> UnifiedAllResults(
                                 listState = unifiedAllListState,
+                                liveSearch = liveAllSearch,
                                 query = searchQuery,
                                 musicSettled = lastFetchedQuery[UnifiedSearchFilter.MUSIC] == searchQuery,
                                 filmSettled = lastFetchedQuery[UnifiedSearchFilter.FILM] == searchQuery,
@@ -2673,7 +2687,7 @@ private fun UnifiedFilterChipRow(
 
 /**
  * The blended "All" results: Users(5) → Music(2 artists + 4 songs) →
- * Film(4) → Hashtags(3), fixed order per web, except that Film swaps above
+ * Film(4) → Live(1 active + 2 past) → Hashtags(3), matching iOS, except that Film swaps above
  * Music for a query that's an exact film title with no exact song match (see
  * [UnifiedSearchRanking]). Sections with results render; music/film also
  * render (as skeletons) while the fan-out is in flight — they're the slow
@@ -2682,7 +2696,7 @@ private fun UnifiedFilterChipRow(
  * its cap is dropped (`soleSectionExpanded`).
  */
 @Composable
-private fun UnifiedAllResults(
+internal fun UnifiedAllResults(
     listState: LazyListState,
     query: String,
     musicSettled: Boolean,
@@ -2703,10 +2717,12 @@ private fun UnifiedAllResults(
     onNavigateToFilm: (FilmDetailRoute) -> Unit,
     onNavigateToArtist: (fm.corus.android.ui.navigation.ArtistPageRoute) -> Unit,
     onNavigateToHashtag: (String) -> Unit,
+    liveSearch: fm.corus.android.ui.screens.live.LiveAllSearchState? = null,
 ) {
     val noMatches = !isSearching &&
         userResults.isEmpty() && songResults.isEmpty() && artistResults.isEmpty() &&
-        filmResults.isEmpty() && hashtagResults.isEmpty()
+        filmResults.isEmpty() && hashtagResults.isEmpty() && liveSearch?.hasResults != true &&
+        (liveSearch == null || (liveSearch.settled && !liveSearch.failed))
 
     // The blended caps exist to share the screen between verticals. When the
     // fan-out has settled and only one section has matches, it shows all its
@@ -2718,8 +2734,9 @@ private fun UnifiedAllResults(
         songResults.isNotEmpty() || (artistPagesEnabled && artistResults.isNotEmpty()),
         filmResults.isNotEmpty(),
         hashtagResults.isNotEmpty(),
+        liveSearch?.hasResults == true,
     ).count { it }
-    val soleSectionExpanded = !isSearching && sectionsWithResults == 1
+    val soleSectionExpanded = !isSearching && (liveSearch == null || liveSearch.settled) && sectionsWithResults == 1
 
     // Film leads Music only for an exact film-title query that music has no
     // matching hit for (song title, artist row, or song lead artist). Held back
@@ -2856,6 +2873,35 @@ private fun UnifiedAllResults(
         } else {
             musicSection()
             filmSection()
+        }
+
+        // Same position and preview limits as iOS All search.
+        if (liveSearch != null && (liveSearch.hasResults || liveSearch.failed)) {
+            item {
+                SectionHeader(icon = "mic",
+                    title = stringResource(fm.corus.android.localization.CorusStrings.live_browse_tab).uppercase(),
+                    showSeeAll = true, onSeeAll = { onSelectFilter(UnifiedSearchFilter.LIVE) })
+            }
+            items(liveSearch.active.snapshot?.rooms.orEmpty().take(1), key = { "live-active-${it.room.id}" }) { entry ->
+                Box(Modifier.padding(horizontal = CorusSpacing.lg)) {
+                    fm.corus.android.ui.screens.live.LiveRoomSearchRow(entry.room, entry.previews, true) {
+                        liveSearch.openActive(entry.room)
+                    }
+                }
+            }
+            items(liveSearch.past.rooms.take(2), key = { "live-past-${it.room.id}" }) { entry ->
+                Box(Modifier.padding(horizontal = CorusSpacing.lg)) {
+                    fm.corus.android.ui.screens.live.LiveRoomSearchRow(entry.room, entry.previews, false) {
+                        liveSearch.openPast(entry.room)
+                    }
+                }
+            }
+            if (liveSearch.failed) item {
+                TextButton(onClick = liveSearch.retry, modifier = Modifier.padding(horizontal = CorusSpacing.lg)) {
+                    Text(stringResource(fm.corus.android.localization.CorusStrings.live_browse_error))
+                }
+            }
+            item { Spacer(Modifier.height(CorusSpacing.sm)) }
         }
 
         // ── Hashtags ──

@@ -163,12 +163,13 @@ fun MainTabScreen(
         discoveryPeopleCounts = liveState.discovery.mapNotNull { room -> liveState.discoveryPeople(room)?.let { room.id to it } }.toMap(),
         trendingRoom = liveState.trendingRoom(liveTrendingMinPeople),
         showGoLive = liveState.uid != null && (liveShowGoLiveOnLaunch || liveState.cachedMenuAccess),
-        canOpenSetup = liveState.setup == null && liveState.progress == null && (liveState.room == null || liveState.hosting),
+        canOpenSetup = liveState.setup == null && liveState.progress == null && liveState.playbackExitEndsShow == null,
         mixedSaves = liveState.mixedSaves,
         mixedSavesLoading = liveState.mixedSavesLoading,
         mixedSavesHasMore = liveState.mixedSavesHasMore,
         mixedSavesFailed = liveState.mixedSavesFailed,
         ownPrivateRoomPreview = liveViewModel.ownPrivateRoomPreview(),
+        currentRoom = liveState.room,
     )
     val showLiveMini = liveState.miniPlayerRoom != null
     val showMilestonePaywall by viewModel.showMilestonePaywall.collectAsState()
@@ -1195,7 +1196,7 @@ fun MainTabScreen(
             CymbalClubOfferSheet(
                 source = clubOfferSource,
                 onPurchaseSuccess = {
-                    if (clubOfferSource == PaywallSource.LIVE_HOST) liveViewModel.refreshSetupHostingAccess()
+                    if (clubOfferSource == PaywallSource.LIVE_HOST) liveViewModel.refreshSetupHostingAccess(resumeEntry = true)
                 },
                 onDismiss = { showClubOffer = false },
             )
@@ -1208,7 +1209,10 @@ fun MainTabScreen(
         parkInsetPx = if (citySheetOpen) 0f else tabBarHeightPx,
         showMini = !citySheetOpen,
         profileDetails = { uid, close ->
-            LiveProfileSheet(userId = uid, initialProfile = liveViewModel.profilePreview(uid), mainTabViewModel = viewModel, onDismiss = close)
+            // This overlay is outside the tab content's Live navigation provider.
+            CompositionLocalProvider(LocalLiveNavigation provides liveNavigation) {
+                LiveProfileSheet(userId = uid, initialProfile = liveViewModel.profilePreview(uid), mainTabViewModel = viewModel, onDismiss = close)
+            }
         },
         openSong = { track -> navControllers[selectedTab]?.navigate(track.toSongDetailRoute()) },
         setlistNavController = navControllers[selectedTab],

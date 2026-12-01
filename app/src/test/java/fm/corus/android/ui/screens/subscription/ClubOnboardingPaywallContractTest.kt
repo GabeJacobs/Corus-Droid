@@ -43,7 +43,7 @@ class ClubOnboardingPaywallContractTest {
     @Test fun `onboarding benefits show the same three perks in order`() {
         assertEquals(
             listOf(
-                fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms,
+                fm.corus.android.localization.CorusStrings.club_host_live_listening_rooms,
                 R.string.club_feature_unlock_all_taste_matches,
                 R.string.club_onboarding_customize_profile,
             ),
@@ -51,10 +51,17 @@ class ClubOnboardingPaywallContractTest {
         )
     }
 
+    @Test fun `free private hosting flag names the public upgrade specifically`() {
+        assertEquals(fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms,
+            ClubOnboardingPaywallContract.benefitStringResources(true).first())
+        assertEquals(fm.corus.android.localization.CorusStrings.club_host_live_listening_rooms,
+            ClubOnboardingPaywallContract.benefitStringResources(false).first())
+    }
+
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun `localized benefits fit narrow screens at default and enlarged text sizes`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
-        val benefits = ClubOnboardingPaywallContract.benefitStringResources
+        val benefits = (ClubOnboardingPaywallContract.benefitStringResources + ClubOnboardingPaywallContract.benefitStringResources(true)).distinct()
         val localeTags = listOf("en", "pt-BR", "es", "ja", "zh-Hans", "de", "fr", "ko", "it")
         val language = mutableStateOf(localeTags.first())
         val fontScale = mutableStateOf(1f)

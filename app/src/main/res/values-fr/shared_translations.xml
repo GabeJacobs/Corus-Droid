@@ -374,7 +374,7 @@
     <string name="corus_live_live">"EN DIRECT"</string>
     <string name="corus_live_live_now">"Salons en direct"</string>
     <string name="corus_live_live_room_ended">"Le salon en direct est terminé"</string>
-    <string name="corus_live_live_setlist">"Setlist du live"</string>
+    <string name="corus_live_live_setlist">"Setlist"</string>
     <string name="corus_live_mic_is_on">"Micro activé"</string>
     <string name="corus_live_minimize_room">"Réduire le salon"</string>
     <string name="corus_live_mute_audio">"Couper le son"</string>
@@ -724,4 +724,17 @@
     <string name="corus_club_host_public_listening_rooms">"Animez un salon musical public"</string>
     <string name="corus_club_live_host_public_subtitle">"Animez des salons d’écoute publics. Tout le monde peut écouter gratuitement."</string>
     <string name="corus_club_onboarding_heading">"Rejoignez Corus Club"</string>
+    <string name="corus_live_resuming_music">"Reprise de la musique…"</string>
+    <string name="corus_live_setlist_export_to_service">"Exporter vers %1$s"</string>
+    <string name="corus_live_setlist_playlist_description">"Un set en direct sur Corus"</string>
+    <string name="corus_club_host_live_listening_rooms">"Animez des salons en direct"</string>
+    <string name="corus_club_live_host_subtitle">"Animez des salons en direct. Tout le monde peut écouter gratuitement."</string>
+    <string name="live_blocked_join_anyway">"Rejoindre quand même"</string>
+    <string name="live_blocked_join_body">"Voulez-vous quand même rejoindre le salon ?"</string>
+    <string name="live_blocked_join_show_who">"Voir qui"</string>
+    <string name="live_blocked_join_title">"Personne bloquée dans ce salon"</string>
+    <string name="live_blocked_join_title_plural">"Personnes bloquées dans ce salon"</string>
+    <string name="live_blocked_join_unknown_user">"Personne bloquée"</string>
+    <string name="live_leave_and_continue">"Quitter et continuer"</string>
+    <string name="live_leave_to_host_message">"Quittez cette salle pour créer la vôtre."</string>
 </resources>

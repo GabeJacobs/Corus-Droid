@@ -15,6 +15,9 @@ import io.ktor.client.request.post
 import io.ktor.http.HttpStatusCode
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
@@ -120,6 +123,40 @@ class AppleMusicPlayback @Inject constructor(
             parameter("ids[songs]", songId)
         }
         check(response.status == HttpStatusCode.Accepted) { "Apple Music library request failed (${response.status.value})." }
+    }
+
+    // Reuse only fully written exports, scoped to the signed-in account and exact set.
+    internal suspend fun exportPlaylist(slot: String, name: String, description: String, tracks: List<QueuedTrack>): String {
+        val userId = checkNotNull(auth.currentUser?.uid)
+        check(isConnected() || connect())
+        val authorization = checkNotNull(savedAuthorization(userId))
+        fun stillAuthorized() = auth.currentUser?.uid == userId && savedAuthorization(userId) == authorization
+        val songs = coroutineScope {
+            tracks.chunked(4).flatMap { batch ->
+                check(stillAuthorized())
+                batch.map { track ->
+                    async { cloudFunctions.resolveAppleMusicSong(track, authorization.storefront) }
+                }.awaitAll().filterNotNull()
+            }
+        }.distinct()
+        check(songs.isNotEmpty())
+        val signature = java.security.MessageDigest.getInstance("SHA-256")
+            .digest((name + "\n" + description + "\n" + songs.joinToString(",")).toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val key = "playlist.$userId.$slot"
+        val token = developerToken().token
+        val writer = AppleMusicPlaylistWriter(http)
+        check(stillAuthorized())
+        val id = prefs.getString("$key.id", null)?.takeIf { prefs.getString("$key.signature", null) == signature }
+            ?: writer.create(name, description, songs, token, authorization.userToken, ::stillAuthorized).also {
+                check(stillAuthorized())
+                prefs.edit().putString("$key.id", it).putString("$key.signature", signature).apply()
+            }
+        check(stillAuthorized())
+        val url = writer.catalogUrl(id, token, authorization.userToken)
+            ?: "https://music.apple.com/library/playlist/$id"
+        check(stillAuthorized())
+        return url
     }
 
     fun isConnected(): Boolean = auth.currentUser?.uid?.let(::savedAuthorization) != null

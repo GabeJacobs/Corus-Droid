@@ -488,6 +488,7 @@ fun SkeletonProfileWithAvatar(
     avatarURL: String?,
     avatarThumbURL: String? = null,
     reserveCityLine: Boolean = false,
+    avatar: (@Composable () -> Unit)? = null,
 ) {
     val headerHPad = CorusSpacing.lg
     val headerAvatarSize = 88.dp
@@ -502,11 +503,15 @@ fun SkeletonProfileWithAvatar(
                 .padding(top = CorusSpacing.sm),
             verticalAlignment = if (reserveCityLine) Alignment.Top else Alignment.CenterVertically,
         ) {
-            UserAvatarView(
-                avatarURL = avatarURL,
-                avatarThumbURL = avatarThumbURL,
-                size = headerAvatarSize,
-            )
+            if (avatar != null) {
+                avatar()
+            } else {
+                UserAvatarView(
+                    avatarURL = avatarURL,
+                    avatarThumbURL = avatarThumbURL,
+                    size = headerAvatarSize,
+                )
+            }
 
             Spacer(modifier = Modifier.width(CorusSpacing.profileAvatarTextGap))
 

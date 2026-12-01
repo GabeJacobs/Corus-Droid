@@ -53,6 +53,7 @@ fun MarqueeText(
     pointsPerSecond: Float = 18f,
     endpointPauseMs: Long = 2_500L,
     fadeWidth: Dp = 2.dp,
+    fillWidth: Boolean = true,
 ) {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
@@ -140,7 +141,7 @@ fun MarqueeText(
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
+            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .onSizeChanged { containerWidthPx = it.width.toFloat() }
             .then(edgeFadeModifier),
     ) {

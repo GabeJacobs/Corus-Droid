@@ -374,7 +374,7 @@
     <string name="corus_live_live">"ライブ"</string>
     <string name="corus_live_live_now">"ライブルーム"</string>
     <string name="corus_live_live_room_ended">"ライブルームが終了しました"</string>
-    <string name="corus_live_live_setlist">"ライブのセットリスト"</string>
+    <string name="corus_live_live_setlist">"セットリスト"</string>
     <string name="corus_live_mic_is_on">"マイクオン"</string>
     <string name="corus_live_minimize_room">"ルームを最小化"</string>
     <string name="corus_live_mute_audio">"音声をミュート"</string>
@@ -724,4 +724,17 @@
     <string name="corus_club_host_public_listening_rooms">"公開ルームで音楽を配信"</string>
     <string name="corus_club_live_host_public_subtitle">"公開ルームで音楽を配信。誰でも無料で聴けます。"</string>
     <string name="corus_club_onboarding_heading">"Corus Clubに参加"</string>
+    <string name="corus_live_resuming_music">"音楽を再開中…"</string>
+    <string name="corus_live_setlist_export_to_service">"%1$sにエクスポート"</string>
+    <string name="corus_live_setlist_playlist_description">"Corusでのライブセット"</string>
+    <string name="corus_club_host_live_listening_rooms">"ライブリスニングルームを開催"</string>
+    <string name="corus_club_live_host_subtitle">"ライブリスニングルームを開催。誰でも無料で聴けます。"</string>
+    <string name="live_blocked_join_anyway">"このまま参加"</string>
+    <string name="live_blocked_join_body">"それでも参加しますか？"</string>
+    <string name="live_blocked_join_show_who">"ユーザーを確認"</string>
+    <string name="live_blocked_join_title">"ブロック中のユーザーがいます"</string>
+    <string name="live_blocked_join_title_plural">"ブロック中のユーザーがいます"</string>
+    <string name="live_blocked_join_unknown_user">"ブロックしたユーザー"</string>
+    <string name="live_leave_and_continue">"退出して続ける"</string>
+    <string name="live_leave_to_host_message">"自分のルームを始めるには、今のルームから退出してください。"</string>
 </resources>

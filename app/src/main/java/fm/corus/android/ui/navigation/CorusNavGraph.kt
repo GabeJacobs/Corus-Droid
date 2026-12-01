@@ -255,27 +255,29 @@ fun SearchNavGraph(
         popExitTransition = { slideOutHorizontally(tween(400), targetOffsetX = { it }) },
     ) {
         composable<SearchTabRoute> {
-            SearchScreen(
-                onPostMusic = { mainTabViewModel.requestMusicCompose() },
-                onNavigateToConcerts = { navController.navigate(ConcertsRoute) },
-                onNavigateToConcert = { eventId -> navController.navigate(ConcertDetailRoute(eventId)) },
-                onNavigateToMap = { navController.navigate(MapExploreRoute()) },
-                scrollToTopTrigger = scrollToTopTrigger,
-                onNavigateToUser = { user ->
-                    navController.navigate(
-                        user.toOtherProfileRoute(isFollowing = userRepository.isFollowing(user.id)),
-                    )
-                },
-                onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
-                onNavigateToFilm = { route -> navController.navigate(route) },
-                onNavigateToSuggestedUsers = { title, useRowLayout, source -> navController.navigate(SuggestedUsersListRoute(title, useRowLayout, source)) },
-                onNavigateToContactFriends = { navController.navigate(ContactFriendsListRoute) },
-                onNavigateToHashtag = { hashtag -> navController.navigate(HashtagFeedRoute(hashtag)) },
-                onNavigateToArtist = { route -> navController.navigate(route) },
-                onNavigateToAlbum = { route -> navController.navigate(route) },
-                onNavigateToDirector = { route -> navController.navigate(route) },
-                onNavigateToTrending = { kind -> navController.navigate(TrendingListRoute(kind)) },
-            )
+            SearchTransitionSurface {
+                SearchScreen(
+                    onPostMusic = { mainTabViewModel.requestMusicCompose() },
+                    onNavigateToConcerts = { navController.navigate(ConcertsRoute) },
+                    onNavigateToConcert = { eventId -> navController.navigate(ConcertDetailRoute(eventId)) },
+                    onNavigateToMap = { navController.navigate(MapExploreRoute()) },
+                    scrollToTopTrigger = scrollToTopTrigger,
+                    onNavigateToUser = { user ->
+                        navController.navigate(
+                            user.toOtherProfileRoute(isFollowing = userRepository.isFollowing(user.id)),
+                        )
+                    },
+                    onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+                    onNavigateToFilm = { route -> navController.navigate(route) },
+                    onNavigateToSuggestedUsers = { title, useRowLayout, source -> navController.navigate(SuggestedUsersListRoute(title, useRowLayout, source)) },
+                    onNavigateToContactFriends = { navController.navigate(ContactFriendsListRoute) },
+                    onNavigateToHashtag = { hashtag -> navController.navigate(HashtagFeedRoute(hashtag)) },
+                    onNavigateToArtist = { route -> navController.navigate(route) },
+                    onNavigateToAlbum = { route -> navController.navigate(route) },
+                    onNavigateToDirector = { route -> navController.navigate(route) },
+                    onNavigateToTrending = { kind -> navController.navigate(TrendingListRoute(kind)) },
+                )
+            }
         }
         sharedDestinations(navController, mainTabViewModel, navigateToUserByUsername = navigateToUserByUsername, onShowComments = onShowComments, onShowPhoto = onShowPhoto, onShowLikes = { likesPostId = it }, onShowReposters = { repostersPostId = it }, isContainingTabSelected = isContainingTabSelected, artistPagesEnabled = artistPagesEnabled)
     }
@@ -704,6 +706,16 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
                 suppressMapCityNavigation = navController.hasMapExploreInBackStack(),
             )
         }
+    }
+
+    composable<LiveSetlistRoute> { entry ->
+        val live = fm.corus.android.ui.screens.live.LocalLiveNavigation.current
+        if (live != null) fm.corus.android.ui.screens.live.LiveSavedSetlistScreen(
+            roomId = entry.toRoute<LiveSetlistRoute>().roomId,
+            vm = live.viewModel,
+            navController = navController,
+            close = { navController.safePopBackStack() },
+        )
     }
 
     composable<SongDetailRoute> { backStackEntry ->

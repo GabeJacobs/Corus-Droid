@@ -228,6 +228,14 @@ fun OtherProfileScreen(
     val isShareSearching by viewModel.isShareSearching.collectAsState()
     val isLoadingShareContacts by viewModel.isLoadingShareContacts.collectAsState()
     var showAvatarFullScreen by remember { mutableStateOf(false) }
+    val headerAvatar = rememberProfileAvatarContent(
+        userId = userId,
+        avatarURL = profile?.avatarURL ?: initialAvatarURL,
+        avatarThumbURL = profile?.avatarThumbURL ?: initialAvatarThumbURL,
+        displayName = profile?.displayName ?: initialDisplayName,
+        size = headerAvatarSize,
+        showPhoto = { showAvatarFullScreen = true },
+    )
     var showClubOffer by remember { mutableStateOf(false) }
     var clubOfferSource by remember {
         mutableStateOf(fm.corus.android.ui.screens.subscription.PaywallSource.PLAYLIST_LIMIT)
@@ -690,12 +698,7 @@ fun OtherProfileScreen(
                                     .padding(top = CorusSpacing.sm),
                                 verticalAlignment = if (reserveCityLine) Alignment.Top else Alignment.CenterVertically,
                             ) {
-                                UserAvatarView(
-                                    avatarURL = initialAvatarURL,
-                                    avatarThumbURL = initialAvatarThumbURL,
-                                    displayName = initialDisplayName,
-                                    size = headerAvatarSize,
-                                )
+                                headerAvatar()
 
                                 Spacer(modifier = Modifier.width(CorusSpacing.profileAvatarTextGap))
 
@@ -876,6 +879,7 @@ fun OtherProfileScreen(
                         avatarURL = initialAvatarURL,
                         avatarThumbURL = initialAvatarThumbURL,
                         reserveCityLine = reserveCityLine,
+                        avatar = headerAvatar,
                     )
                 } else {
                     SkeletonProfileView(
@@ -962,13 +966,7 @@ fun OtherProfileScreen(
                             .padding(top = CorusSpacing.sm),
                         verticalAlignment = if (hasCity) Alignment.Top else Alignment.CenterVertically,
                     ) {
-                        fm.corus.android.ui.screens.live.LiveProfileAvatar(currentProfile.id, showPhoto = { showAvatarFullScreen = true }) {
-                            UserAvatarView(
-                                avatarURL = currentProfile.avatarURL,
-                                displayName = currentProfile.displayName,
-                                size = headerAvatarSize,
-                            )
-                        }
+                        headerAvatar()
 
                         Spacer(modifier = Modifier.width(CorusSpacing.profileAvatarTextGap))
 
@@ -1570,7 +1568,7 @@ fun OtherProfileScreen(
 
     // Full-screen avatar overlay (outside Scaffold to cover entire screen)
     FullScreenAvatarOverlay(
-        avatarURL = profile?.avatarURL,
+        avatarURL = profile?.avatarURL ?: initialAvatarURL ?: initialAvatarThumbURL,
         visible = showAvatarFullScreen,
         onDismiss = { showAvatarFullScreen = false },
     )

@@ -118,6 +118,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -353,16 +354,16 @@ internal fun LiveRoomScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RoomIconButton(Icons.Default.KeyboardArrowDown, stringResource(CorusStrings.corus_live_minimize_room), vm::minimize)
+                    LiveIconButton(Icons.Default.KeyboardArrowDown, stringResource(CorusStrings.corus_live_minimize_room), vm::minimize, modifier = Modifier.offset(x = (-4).dp), tint = CorusColors.Text, touchSize = 48.dp, glyphSize = 24.dp)
                     Column(
-                        Modifier.weight(1f).then(if (state.hosting) Modifier else Modifier.clickable { visitProfile(room.host.uid) }),
+                        Modifier.weight(1f).offset(x = (-4).dp).then(if (state.hosting) Modifier else Modifier.clickable { visitProfile(room.host.uid) }),
                     ) {
                         if (state.hosting) {
-                            LiveText(room.title, CorusFont.songTitle, modifier = Modifier.padding(start = 4.dp), lines = 2)
+                            LiveText(room.title, CorusFont.songTitle.copy(fontSize = 17.sp), modifier = Modifier.padding(start = 4.dp), lines = 2)
                         } else {
                             val username = room.host.username.removePrefix("@")
-                            LiveText(username, CorusFont.usernameLarge, lines = 1)
-                            if (room.title != username) LiveText(room.title, CorusFont.caption, CorusColors.Secondary, lines = 1)
+                            LiveText(room.title, CorusFont.usernameLarge.copy(fontSize = 13.sp), lines = 1)
+                            if (room.title != username) LiveText(username, CorusFont.caption, CorusColors.Secondary, lines = 1)
                         }
                     }
                     RoomIconButton(Icons.Default.Share, stringResource(CorusStrings.corus_live_share_room), { if (canControl && room.collaborative) show(RoomPanel.INVITE) else share() })
@@ -428,7 +429,7 @@ internal fun LiveRoomScreen(
                                     state.muted -> R.string.live_audio_muted
                                     state.voiceFailed -> R.string.live_couldnt_connect_to_live_voice
                                     micOn -> CorusStrings.corus_live_mic_is_on
-                                    state.micEnabled -> R.string.live_connecting_microphone
+                                    state.micEnabled || state.hostTalkStarting -> CorusStrings.live_connecting_audio
                                     else -> R.string.live_listening_live
                                 }),
                                 CorusFont.captionMedium,
@@ -1161,7 +1162,7 @@ internal fun RoomLineup(
                     LiveAvatar(
                         person, 48.dp,
                         ring = talking || showLiveBadge || showNextBadge,
-                        ringWidth = 2.5.dp,
+                        ringWidth = LiveAvatarRingStyle.RegularWidth,
                         ringColor = if (showLiveBadge || micUnmuted) CorusColors.Accent else CorusColors.Secondary.copy(alpha = .55f),
                     )
                     if (showLiveBadge || showNextBadge) {
@@ -1294,9 +1295,9 @@ internal fun liveTalkStatus(room: LiveRoom, state: LiveUiState, audibleDJs: List
         state.muted -> stringResource(R.string.live_audio_muted)
         state.voiceFailed -> stringResource(R.string.live_couldnt_connect_to_live_voice)
         micOn -> stringResource(CorusStrings.corus_live_mic_is_on)
-        canUseMic && state.micEnabled -> stringResource(R.string.live_connecting_microphone)
+        canUseMic && (state.micEnabled || state.hostTalkStarting) -> stringResource(CorusStrings.live_connecting_audio)
         state.voiceReconnecting || (!state.voiceConnected && !state.hasReceivedRemoteMicrophone) ||
-            (!canUseMic && state.waitingForRemoteMicrophone) -> stringResource(R.string.live_connecting_audio)
+            (!canUseMic && state.waitingForRemoteMicrophone) -> stringResource(CorusStrings.live_connecting_audio)
         speakers.size > 1 -> stringResource(R.string.live_djs_talking)
         speakerHandle != null -> stringResource(R.string.live_dj_is_talking, speakerHandle)
         micMuted -> stringResource(R.string.live_mic_is_muted)
@@ -1320,8 +1321,9 @@ private fun RoomPlayerCard(
             waitingForHost = true
         }
     }
-    val track = room.current
-    val showingTalk = room.voiceMode == "talk" && room.pendingSkip == null
+    val resumingMusic = state.resumingHostMusic
+    val track = if (resumingMusic) room.musicReturnTrack else room.current
+    val showingTalk = room.voiceMode == "talk" && room.pendingSkip == null && !resumingMusic
     val songUnavailable = state.isSpotifySongUnavailable
     if (!state.hosting && !waitingForHost && !showingTalk && track != null && room.status != "waiting" &&
         !songUnavailable && (state.connectingProvider != null || (!state.audioReady && state.audioError != null))
@@ -1346,8 +1348,11 @@ private fun RoomPlayerCard(
                     if (state.hosting) room.talkDeadline?.let { TalkCountdown(it, vm) }
                 }
             }
-            track == null || room.status == "waiting" -> {
-                RoomWaitingTrack(room, vm, waitingForHost = false, countdown = state.hosting)
+            track == null || (room.status == "waiting" && !resumingMusic) -> {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (resumingMusic) LiveText(stringResource(CorusStrings.live_resuming_music), CorusFont.caption, CorusColors.Secondary)
+                    RoomWaitingTrack(room, vm, waitingForHost = false, countdown = state.hosting && !resumingMusic)
+                }
             }
             else -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1358,6 +1363,7 @@ private fun RoomPlayerCard(
                         LiveArtwork(track.song.albumArtURL, 66.dp, neutralPlaceholder = true)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             when {
+                                resumingMusic -> LiveText(stringResource(CorusStrings.live_resuming_music), CorusFont.caption, CorusColors.Secondary, lines = 1)
                                 room.pendingSkip != null -> LiveText(stringResource(R.string.live_switching_songs), CorusFont.caption, CorusColors.Secondary, lines = 1)
                                 songUnavailable -> LiveText(stringResource(CorusStrings.live_not_available_on_spotify), CorusFont.caption, CorusColors.Secondary, lines = 1)
                                 !state.hosting && !state.audioReady -> LiveText(stringResource(CorusStrings.corus_live_tuning_in), CorusFont.caption, CorusColors.Secondary, lines = 1)
@@ -1365,23 +1371,24 @@ private fun RoomPlayerCard(
                                     showSpotify = room.status == "playing" && !track.playsFromSource &&
                                         state.playbackProvider == MusicService.SPOTIFY && (state.hosting || state.audioReady))
                             }
-                            MarqueeText(track.song.name, CorusFont.songTitle, CorusColors.Text)
+                            MarqueeText(track.song.name, CorusFont.songTitle, CorusColors.Text, pointsPerSecond = 21f)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                MarqueeText(track.song.artistName, CorusFont.artistName, CorusColors.Secondary, Modifier.weight(1f, fill = false))
-                                if (room.likes > 0) {
+                                MarqueeText(track.song.artistName, CorusFont.artistName, CorusColors.Secondary,
+                                    Modifier.weight(1f, fill = false), fillWidth = false)
+                                if (!resumingMusic && room.likes > 0) {
                                     LiveText("·", CorusFont.caption, CorusColors.Secondary)
-                                    Icon(Icons.Default.Favorite, null, tint = CorusColors.Secondary, modifier = Modifier.size(11.dp))
+                                    Icon(Icons.Default.Favorite, null, tint = CorusColors.Secondary, modifier = Modifier.size(12.dp))
                                     LiveText(room.likes.toString(), CorusFont.caption, CorusColors.Secondary)
                                 }
-                                if (room.saves > 0) {
+                                if (!resumingMusic && room.saves > 0) {
                                     if (room.likes == 0L) LiveText("·", CorusFont.caption, CorusColors.Secondary)
-                                    Icon(Icons.Default.Bookmark, stringResource(CorusStrings.live_song_save_count, room.saves.toString()), tint = CorusColors.Secondary, modifier = Modifier.size(11.dp))
+                                    Icon(Icons.Default.Bookmark, stringResource(CorusStrings.live_song_save_count, room.saves.toString()), tint = CorusColors.Secondary, modifier = Modifier.size(12.dp))
                                     LiveText(room.saves.toString(), CorusFont.caption, CorusColors.Secondary)
                                 }
                             }
                         }
                     }
-                    if (state.access?.saves == true) RoomIconButton(
+                    if (!resumingMusic && state.access?.saves == true) RoomIconButton(
                         if (LiveViewModel.saveId(track) in state.savedIds) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
                         stringResource(R.string.live_save_song), { vm.save(track) },
                     )
@@ -2148,13 +2155,7 @@ internal fun RoomChat(
                                 stringResource(message.joinNoticeStringRes, handle.orEmpty())
                             }
                             Text(
-                                buildAnnotatedString {
-                                    append(notice)
-                                    if (handle != null) {
-                                        val start = notice.indexOf(handle)
-                                        if (start >= 0) addStyle(SpanStyle(fontWeight = FontWeight.ExtraBold), start, start + handle.length)
-                                    }
-                                },
+                                liveNoticeText(notice, handle, message.isSongLikeNotice),
                                 style = CorusFont.caption,
                                 textAlign = TextAlign.Center,
                                 color = CorusColors.Secondary,
@@ -2551,7 +2552,11 @@ private fun ChatComposer(
                     singleLine = false,
                     minLines = 1,
                     maxLines = 3,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        autoCorrectEnabled = true,
+                        imeAction = ImeAction.Default,
+                    ),
                     onTextLayout = { wrappedLines = it.lineCount },
                     decorationBox = { input ->
                         Box {
@@ -2970,13 +2975,13 @@ private fun LiveNowPlayingCredit(track: LiveTrack, revision: Long, showSpotify: 
     }) {
         // The mark is source attribution within the caption, sharing its entire crossfade.
         Row(Modifier.graphicsLayer { this.alpha = 1f - alpha },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LiveText(nowPlaying, CorusFont.caption, CorusColors.Secondary, Modifier.weight(1f, fill = false), lines = 1)
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            LiveText(nowPlaying, CorusFont.captionMedium, CorusColors.Secondary, Modifier.weight(1f, fill = false), lines = 1)
             if (showSpotify) {
                 // Preserve at least 21 visible display pixels, including the vector's inset.
                 val size = maxOf(14.dp, with(LocalDensity.current) { 23.toDp() })
                 Icon(painterResource(R.drawable.live_spotify_attribution), contentDescription = null,
-                    tint = if (LocalCorusDarkTheme.current) Color.White else Color.Black,
+                    tint = CorusColors.Secondary,
                     modifier = Modifier.width(size).aspectRatio(236.05f / 225.25f))
             }
         }

@@ -23,6 +23,8 @@ const val CATALOG_SCROLL_TO_TRACK_KEY = "catalogScrollToTrack"
 
 // ── Nested Routes ──
 
+@Serializable data class LiveSetlistRoute(val roomId: String)
+
 @Serializable data class PostDetailRoute(val postId: String)
 @Serializable data class ProfileFeedRoute(
     val userId: String,

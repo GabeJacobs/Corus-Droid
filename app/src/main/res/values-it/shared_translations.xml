@@ -374,7 +374,7 @@
     <string name="corus_live_live">"IN DIRETTA"</string>
     <string name="corus_live_live_now">"Stanze in diretta"</string>
     <string name="corus_live_live_room_ended">"La stanza in diretta è terminata"</string>
-    <string name="corus_live_live_setlist">"Scaletta della diretta"</string>
+    <string name="corus_live_live_setlist">"Scaletta"</string>
     <string name="corus_live_mic_is_on">"Microfono attivo"</string>
     <string name="corus_live_minimize_room">"Riduci la stanza"</string>
     <string name="corus_live_mute_audio">"Disattiva audio"</string>
@@ -724,4 +724,17 @@
     <string name="corus_club_host_public_listening_rooms">"Crea sale d’ascolto pubbliche"</string>
     <string name="corus_club_live_host_public_subtitle">"Crea sale d’ascolto pubbliche. Chiunque può ascoltare gratis."</string>
     <string name="corus_club_onboarding_heading">"Entra in Corus Club"</string>
+    <string name="corus_live_resuming_music">"Ripresa della musica…"</string>
+    <string name="corus_live_setlist_export_to_service">"Esporta su %1$s"</string>
+    <string name="corus_live_setlist_playlist_description">"Un set dal vivo su Corus"</string>
+    <string name="corus_club_host_live_listening_rooms">"Ospita stanze musicali live"</string>
+    <string name="corus_club_live_host_subtitle">"Ospita stanze musicali live. Chiunque può ascoltare gratis."</string>
+    <string name="live_blocked_join_anyway">"Entra comunque"</string>
+    <string name="live_blocked_join_body">"Vuoi entrare comunque?"</string>
+    <string name="live_blocked_join_show_who">"Mostra chi"</string>
+    <string name="live_blocked_join_title">"Persona bloccata nella stanza"</string>
+    <string name="live_blocked_join_title_plural">"Persone bloccate nella stanza"</string>
+    <string name="live_blocked_join_unknown_user">"Utente bloccato"</string>
+    <string name="live_leave_and_continue">"Esci e continua"</string>
+    <string name="live_leave_to_host_message">"Esci dalla stanza per avviare la tua."</string>
 </resources>

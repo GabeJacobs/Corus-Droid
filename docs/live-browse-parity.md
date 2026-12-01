@@ -38,3 +38,22 @@ LiveBrowsePreviewActivity is debug-only and renders production cards from local 
 without authentication, room commands or analytics. The normal app on the QA emulator
 is signed out; this preview and native Compose tests provide visual/layout verification,
 not authenticated production-flow or physical-device proof.
+
+## Setlist export service parity
+
+The ended-show and saved-setlist screens load full chronological history before
+export is enabled. Export follows the selected music service: Spotify uses the
+existing server export; Apple Music resolves the complete history in the user's
+storefront and creates a playlist in their authorized library. Unsupported services
+have no export button. Source-only tracks remain visible but are not exported.
+
+Apple Music resolves at most four songs concurrently, removes duplicate catalog
+IDs (matching iOS/web), and appends all matched songs in batches of 100. A batch
+failure is reported as an export failure. Fully written exports are cached per
+account, room, playlist metadata, and resolved song sequence; unchanged exports
+reopen that playlist. Authorization is checked throughout the operation. The
+catalog share link is preferred, with a library playlist link while Apple prepares
+it. Real-account authorization and playlist opening still need device verification.
+
+Tests cover 245-song writes, failed batches, account changes, and routing all 145
+songs to Apple Music rather than Spotify. These changes are local until released.

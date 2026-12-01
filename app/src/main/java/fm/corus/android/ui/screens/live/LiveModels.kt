@@ -99,6 +99,7 @@ internal data class LivePerson(
 }
 
 internal data class LiveRoom(val id: String, private val fields: LiveFields) {
+    val demoAwaitingMusic = fields.flag("demoAwaitingMusic")
     val isPrivate = fields.flag("isPrivate")
     val saves = (fields["saveCounts"].liveFields()?.get(fields.number("revision").toString()) as? Number)?.toInt() ?: 0
     val host = LivePerson(
@@ -136,6 +137,7 @@ internal data class LiveRoom(val id: String, private val fields: LiveFields) {
                 ?: guestPicks.firstOrNull()
         }
     val nextTrack get() = nextPick?.track
+    val musicReturnTrack get() = if (demoAwaitingMusic) current else nextTrack
     val nextDJUid get() = if (djs.isEmpty()) null else nextPick?.djUid
     val playingDJUid get() = (currentDJ?.uid ?: host.uid).takeIf {
         status == "playing" && current != null &&
@@ -283,6 +285,7 @@ internal data class LiveAccess(
     val appleMusicHostEarlyAdvance: Boolean = false,
     val privateRooms: Boolean = false,
     val privacyMetadataSupported: Boolean = false,
+    val freePrivateHosting: Boolean = false,
 )
 
 internal data class LiveSearchPage(val tracks: List<LiveTrack>, val nextOffset: Int?)

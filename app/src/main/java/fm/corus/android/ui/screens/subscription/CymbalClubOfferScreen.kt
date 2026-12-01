@@ -121,8 +121,11 @@ internal object ClubOnboardingPaywallContract {
         contentHeight >= expandedBenefitMinimumContentHeight &&
             !showsReviews(contentHeight)
 
-    val benefitStringResources = listOf(
-        fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms,
+    val benefitStringResources get() = benefitStringResources(false)
+
+    fun benefitStringResources(freePrivateHosting: Boolean) = listOf(
+        if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms
+        else fm.corus.android.localization.CorusStrings.club_host_live_listening_rooms,
         fm.corus.android.localization.CorusStrings.club_feature_unlock_all_taste_matches,
         R.string.club_onboarding_customize_profile,
     )
@@ -267,6 +270,8 @@ fun CymbalClubOfferScreen(
 ) {
     val source = sourceOverride ?: viewModel.source
     val isOnboarding = source == PaywallSource.ONBOARDING
+    val hostingConfigRevision by viewModel.remoteConfig.revision.collectAsState()
+    val freePrivateHosting = remember(hostingConfigRevision) { viewModel.remoteConfig.liveFreePrivateHostingEnabled }
     val packages by viewModel.packages.collectAsState()
     val isPurchasing by viewModel.isPurchasing.collectAsState()
     val purchaseResult by viewModel.purchaseResult.collectAsState()
@@ -429,7 +434,7 @@ fun CymbalClubOfferScreen(
                 Spacer(modifier = Modifier.height(CorusSpacing.sm))
 
                 val subtitleText = when {
-                    source == PaywallSource.LIVE_HOST -> stringResource(fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle)
+                    source == PaywallSource.LIVE_HOST -> stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle else fm.corus.android.localization.CorusStrings.club_live_host_subtitle)
                     source == PaywallSource.POST_LIMIT && trial != null ->
                         context.getString(R.string.club_subtitle_post_limit_trial_format, trial)
                     isOnboarding -> stringResource(fm.corus.android.localization.CorusStrings.club_onboarding_subtitle)
@@ -465,10 +470,12 @@ fun CymbalClubOfferScreen(
                     verticalArrangement = Arrangement.spacedBy(CorusSpacing.md),
                 ) {
                     if (isOnboarding) {
-                        ClubOnboardingPaywallContract.benefitStringResources.forEach { OnboardingBenefitRow(it) }
+                        ClubOnboardingPaywallContract.benefitStringResources(freePrivateHosting).forEach { OnboardingBenefitRow(it) }
+                    } else if (source.isGeneralOffer) {
+                        GeneralClubBenefits(musicService, freePrivateHosting)
                     } else {
                         if (source == PaywallSource.LIVE_HOST) {
-                            FeatureRow(icon = Icons.Filled.GraphicEq, text = stringResource(fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms))
+                            FeatureRow(icon = Icons.Filled.GraphicEq, text = stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms else fm.corus.android.localization.CorusStrings.club_host_live_listening_rooms))
                         }
                         if (tasteMatchesEnabled) {
                             FeatureRow(text = stringResource(fm.corus.android.localization.CorusStrings.parity_f035d9bdea71)) {
@@ -709,6 +716,8 @@ fun CymbalClubOfferSheet(
     val isLiveHost = source == PaywallSource.LIVE_HOST
     val giftConfigRevision by viewModel.remoteConfig.revision.collectAsState()
     val giftRefillPeriod = remember(giftConfigRevision) { viewModel.remoteConfig.giftRefillPeriod }
+    val hostingConfigRevision by viewModel.remoteConfig.revision.collectAsState()
+    val freePrivateHosting = remember(hostingConfigRevision) { viewModel.remoteConfig.liveFreePrivateHostingEnabled }
     val packages by viewModel.packages.collectAsState()
     val isPurchasing by viewModel.isPurchasing.collectAsState()
     val purchaseResult by viewModel.purchaseResult.collectAsState()
@@ -788,7 +797,7 @@ fun CymbalClubOfferSheet(
     var primaryContentHeightPx by remember(source) { mutableIntStateOf(0) }
     var purchaseControlsHeightPx by remember(source) { mutableIntStateOf(0) }
     val disclaimerFits = with(density) {
-        maxSheetHeight.roundToPx() - closeHeightPx - primaryContentHeightPx - purchaseControlsHeightPx - (CorusSpacing.md * 2).roundToPx() >= 80.dp.roundToPx()
+        maxSheetHeight.roundToPx() - closeHeightPx - primaryContentHeightPx - purchaseControlsHeightPx - CorusSpacing.md.roundToPx() >= 80.dp.roundToPx()
     }
     Column(
         modifier = Modifier
@@ -826,7 +835,9 @@ fun CymbalClubOfferSheet(
                 .weight(1f, fill = false)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-            .padding(vertical = CorusSpacing.md),
+                // Move the decorative top padding below the feature list so the
+                // disclaimer has breathing room without growing the sheet.
+                .padding(bottom = CorusSpacing.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
@@ -913,7 +924,7 @@ fun CymbalClubOfferSheet(
             // otherwise the source's default subtitle ("Remove posting limits").
             val trial = trialDurationText(context, selectedPackage)
             val subtitleText = when {
-                isLiveHost -> stringResource(fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle)
+                isLiveHost -> stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle else fm.corus.android.localization.CorusStrings.club_live_host_subtitle)
                 source == PaywallSource.TASTE_DISCOVERY -> stringResource(fm.corus.android.localization.CorusStrings.taste_discovery_subtitle)
                 source == PaywallSource.GIFT -> stringResource(fm.corus.android.localization.CorusStrings.club_subtitle_gift)
                 source == PaywallSource.POST_LIMIT && trial != null ->
@@ -945,47 +956,51 @@ fun CymbalClubOfferSheet(
                 modifier = Modifier.padding(horizontal = CorusSpacing.xl),
                 verticalArrangement = Arrangement.spacedBy(CorusSpacing.sm),
             ) {
-                // Source-specific perk leads when present, since it's the reason the
-                // user opened the paywall (e.g. the favorites cap).
-                if (isLiveHost) {
-                    FeatureRow(icon = Icons.Filled.GraphicEq, text = stringResource(fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms))
-                }
-                if (source == PaywallSource.TASTE_DISCOVERY) {
-                    FeatureRow(text = stringResource(fm.corus.android.localization.CorusStrings.taste_discovery_perk)) {
-                        VennDiagramIcon(size = 20.dp, color = CorusColors.Accent, shadedIntersection = true)
+                if (source.isGeneralOffer) {
+                    GeneralClubBenefits(musicService, freePrivateHosting)
+                } else {
+                    // Source-specific perk leads when present, since it's the reason the
+                    // user opened the paywall (e.g. the favorites cap).
+                    if (isLiveHost) {
+                        FeatureRow(icon = Icons.Filled.GraphicEq, text = stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms else fm.corus.android.localization.CorusStrings.club_host_live_listening_rooms))
                     }
-                }
-                if (source == PaywallSource.FAVORITE_LIMIT) {
-                    FeatureRow(icon = Icons.Filled.Star, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_favorites))
-                }
-                if (source == PaywallSource.GIFT) {
-                    FeatureRow(icon = Icons.Filled.CardGiftcard, text = stringResource(if (giftRefillPeriod == "daily") fm.corus.android.localization.CorusStrings.club_feature_gifts_daily else fm.corus.android.localization.CorusStrings.club_feature_gifts))
-                }
-                if (source != PaywallSource.TASTE_DISCOVERY && tasteMatchesEnabled) {
-                    FeatureRow(text = stringResource(fm.corus.android.localization.CorusStrings.parity_f035d9bdea71)) {
-                        VennDiagramIcon(size = 20.dp, color = CorusColors.Accent, shadedIntersection = true)
+                    if (source == PaywallSource.TASTE_DISCOVERY) {
+                        FeatureRow(text = stringResource(fm.corus.android.localization.CorusStrings.taste_discovery_perk)) {
+                            VennDiagramIcon(size = 20.dp, color = CorusColors.Accent, shadedIntersection = true)
+                        }
                     }
-                }
-                FeatureRow(icon = Icons.Filled.Brush, text = stringResource(fm.corus.android.localization.CorusStrings.parity_8624339e6a12))
-                // Free-tier posting is generous now, so this sits mid-list rather than
-                // leading; it's no longer the main draw.
-                if (source != PaywallSource.FIRST_POST) {
-                    FeatureRow(icon = Icons.Filled.AllInclusive, text = stringResource(fm.corus.android.localization.CorusStrings.parity_29a7a1e058da))
-                }
-                if (musicService != fm.corus.android.data.model.MusicService.YOUTUBE_MUSIC) {
-                    FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.parity_3a03d227b2f2))
-                }
-                if (!isLiveHost) {
-                    FeatureRow(icon = Icons.Filled.Favorite, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_support))
-                }
-                // Drop the badge line on the favorites or Taste Matches paywalls
-                // to keep the list compact on phones (room is tight).
-                if (source != PaywallSource.FAVORITE_LIMIT && !tasteMatchesEnabled) {
-                    FeatureRow(icon = Icons.Filled.Verified, text = stringResource(fm.corus.android.localization.CorusStrings.parity_5c419b5daae2))
+                    if (source == PaywallSource.FAVORITE_LIMIT) {
+                        FeatureRow(icon = Icons.Filled.Star, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_favorites))
+                    }
+                    if (source == PaywallSource.GIFT) {
+                        FeatureRow(icon = Icons.Filled.CardGiftcard, text = stringResource(if (giftRefillPeriod == "daily") fm.corus.android.localization.CorusStrings.club_feature_gifts_daily else fm.corus.android.localization.CorusStrings.club_feature_gifts))
+                    }
+                    if (source != PaywallSource.TASTE_DISCOVERY && tasteMatchesEnabled) {
+                        FeatureRow(text = stringResource(fm.corus.android.localization.CorusStrings.parity_f035d9bdea71)) {
+                            VennDiagramIcon(size = 20.dp, color = CorusColors.Accent, shadedIntersection = true)
+                        }
+                    }
+                    FeatureRow(icon = Icons.Filled.Brush, text = stringResource(fm.corus.android.localization.CorusStrings.parity_8624339e6a12))
+                    // Free-tier posting is generous now, so this sits mid-list rather than
+                    // leading; it's no longer the main draw.
+                    if (source != PaywallSource.FIRST_POST) {
+                        FeatureRow(icon = Icons.Filled.AllInclusive, text = stringResource(fm.corus.android.localization.CorusStrings.parity_29a7a1e058da))
+                    }
+                    if (musicService != fm.corus.android.data.model.MusicService.YOUTUBE_MUSIC) {
+                        FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.parity_3a03d227b2f2))
+                    }
+                    if (!isLiveHost) {
+                        FeatureRow(icon = Icons.Filled.Favorite, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_support))
+                    }
+                    // Drop the badge line on the favorites or Taste Matches paywalls
+                    // to keep the list compact on phones (room is tight).
+                    if (source != PaywallSource.FAVORITE_LIMIT && !tasteMatchesEnabled) {
+                        FeatureRow(icon = Icons.Filled.Verified, text = stringResource(fm.corus.android.localization.CorusStrings.parity_5c419b5daae2))
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(CorusSpacing.sm))
+            Spacer(modifier = Modifier.height(CorusSpacing.xl))
             }
 
             if (source != PaywallSource.ONBOARDING && disclaimerFits) {
@@ -1202,6 +1217,19 @@ private fun OnboardingPlayStoreReviews() {
     }
 }
 
+private val PaywallSource.isGeneralOffer: Boolean
+    get() = this in setOf(PaywallSource.DEFAULT, PaywallSource.SETTINGS,
+        PaywallSource.FIRST_POST, PaywallSource.THIRD_POST, PaywallSource.TENTH_POST)
+
+@Composable
+private fun GeneralClubBenefits(musicService: MusicService, freePrivateHosting: Boolean) {
+    ClubOnboardingPaywallContract.benefitStringResources(freePrivateHosting).forEach { OnboardingBenefitRow(it) }
+    if (musicService != MusicService.YOUTUBE_MUSIC) {
+        FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.parity_3a03d227b2f2))
+    }
+    FeatureRow(icon = Icons.Filled.Favorite, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_support))
+}
+
 @Composable
 internal fun OnboardingBenefitRow(stringRes: Int) {
     val text = stringResource(stringRes)
@@ -1209,7 +1237,8 @@ internal fun OnboardingBenefitRow(stringRes: Int) {
         fm.corus.android.localization.CorusStrings.club_feature_unlock_all_taste_matches -> FeatureRow(text = text) {
             VennDiagramIcon(size = 20.dp, color = CorusColors.Accent, shadedIntersection = true)
         }
-        fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms -> FeatureRow(icon = Icons.Filled.GraphicEq, text = text)
+        fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms,
+        fm.corus.android.localization.CorusStrings.club_host_live_listening_rooms -> FeatureRow(icon = Icons.Filled.GraphicEq, text = text)
         R.string.club_onboarding_customize_profile -> FeatureRow(icon = Icons.Filled.Brush, text = text)
     }
 }

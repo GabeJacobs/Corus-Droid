@@ -221,7 +221,7 @@
     <string name="corus_live_live">"LIVE"</string>
     <string name="corus_live_live_now">"Live Rooms"</string>
     <string name="corus_live_live_room_ended">"Live room ended"</string>
-    <string name="corus_live_live_setlist">"Live setlist"</string>
+    <string name="corus_live_live_setlist">"Setlist"</string>
     <string name="corus_live_mic_is_on">"Mic is on"</string>
     <string name="corus_live_minimize_room">"Minimize room"</string>
     <string name="corus_live_mute_audio">"Mute audio"</string>
@@ -466,5 +466,18 @@
     <string name="live_setlist_dj_prefix">"DJ:"</string>
     <string name="corus_club_host_public_listening_rooms">"Host public listening rooms"</string>
     <string name="corus_club_live_host_public_subtitle">"Host public listening rooms. Anyone can tune in for free."</string>
-    <string name="corus_club_onboarding_heading">"Join Corus Club"</string>
+    <string name="corus_club_onboarding_heading">"Join the Corus Club"</string>
+    <string name="corus_live_resuming_music">"Resuming music…"</string>
+    <string name="corus_live_setlist_export_to_service">"Export to %1$s"</string>
+    <string name="corus_live_setlist_playlist_description">"A live set on Corus"</string>
+    <string name="corus_club_host_live_listening_rooms">"Host live listening rooms"</string>
+    <string name="corus_club_live_host_subtitle">"Host live listening rooms. Anyone can tune in for free."</string>
+    <string name="live_blocked_join_anyway">"Join anyway"</string>
+    <string name="live_blocked_join_body">"Would you still like to join?"</string>
+    <string name="live_blocked_join_show_who">"Show who"</string>
+    <string name="live_blocked_join_title">"Blocked person in this room"</string>
+    <string name="live_blocked_join_title_plural">"Blocked people in this room"</string>
+    <string name="live_blocked_join_unknown_user">"Blocked user"</string>
+    <string name="live_leave_and_continue">"Leave and continue"</string>
+    <string name="live_leave_to_host_message">"Leave the room to start your own."</string>
 </resources>

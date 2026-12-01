@@ -1,0 +1,95 @@
+package fm.corus.android.ui.screens.live
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.navigation.NavHostController
+import kotlinx.coroutines.CancellationException
+import fm.corus.android.R
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import fm.corus.android.localization.CorusStrings
+import fm.corus.android.ui.components.CorusHeaderIconButton
+import fm.corus.android.ui.components.blockTouchPassthrough
+import fm.corus.android.ui.theme.CorusColors
+import fm.corus.android.ui.theme.CorusFont
+
+/** Full-page setlist presentation; song/profile navigation retains the page's list state. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LiveSetlistPage(
+    close: () -> Unit,
+    headerActions: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize().background(CorusColors.Background).blockTouchPassthrough(),
+        containerColor = CorusColors.Background,
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(CorusStrings.corus_live_live_setlist), style = CorusFont.screenTitle) },
+                navigationIcon = {
+                    CorusHeaderIconButton(
+                        onClick = close,
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(CorusStrings.common_back),
+                    )
+                },
+                actions = { headerActions() },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = CorusColors.Background),
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+internal class LiveSetlistPageState : androidx.lifecycle.ViewModel() {
+    var tracks by mutableStateOf<List<LiveTrack>?>(null)
+    var historyComplete by mutableStateOf<Boolean?>(null)
+}
+
+/** A regular tab destination; the NavHost owns pushes, Back, and saved list state. */
+@Composable
+internal fun LiveSavedSetlistScreen(
+    roomId: String,
+    vm: LiveViewModel,
+    navController: NavHostController,
+    close: () -> Unit,
+) {
+    var room by remember(vm, roomId) { mutableStateOf(vm.cachedSetlistRoom(roomId)) }
+    var loading by remember(roomId) { mutableStateOf(room == null) }
+    var retry by remember(roomId) { mutableIntStateOf(0) }
+    LaunchedEffect(vm, roomId, retry) {
+        if (room == null) {
+            loading = true
+            try {
+                room = vm.loadSetlistRoom(roomId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the back button and a retry available for restored routes.
+            } finally {
+                loading = false
+            }
+        }
+    }
+    val selectedRoom = room
+    if (selectedRoom != null) LiveSavedSetlistPage(selectedRoom, vm, navController, close)
+    else LiveSetlistPage(close = close, headerActions = {}) {
+        if (loading) CircularProgressIndicator()
+        else {
+            Text(stringResource(R.string.live_couldnt_load_this_set), color = CorusColors.Secondary)
+            TextButton(onClick = { retry++ }) { Text(stringResource(CorusStrings.common_retry)) }
+        }
+    }
+}

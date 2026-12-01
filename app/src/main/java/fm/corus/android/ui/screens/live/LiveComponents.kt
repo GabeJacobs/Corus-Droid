@@ -55,6 +55,7 @@ private fun LiveHeader(
     sheetToolbar: Boolean = false,
     modifier: Modifier = Modifier,
     close: (() -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
 ) {
     val height = if (done != null || sheetToolbar || close != null) 56.dp else 48.dp
     val focus = LocalFocusManager.current
@@ -72,6 +73,8 @@ private fun LiveHeader(
             ) {
                 LiveText(stringResource(CorusStrings.corus_live_done), CorusFont.button, CorusColors.Secondary)
             }
+        } else if (actions != null) {
+            Box(Modifier.align(Alignment.CenterEnd)) { actions() }
         } else if (close != null) {
             IconButton(onClick = close, modifier = Modifier.align(Alignment.CenterEnd)) {
                 Box(Modifier.size(44.dp).background(CorusColors.CardBackground, CircleShape), contentAlignment = Alignment.Center) {
@@ -181,13 +184,19 @@ internal fun LiveArtwork(
     }
 }
 
+internal object LiveAvatarRingStyle {
+    val RegularWidth = 3.dp
+    val CompactWidth = 2.dp
+    val MiniWidth = 1.5.dp
+}
+
 @Composable
 internal fun LiveAvatar(
     person: LivePerson,
     size: Dp,
     ring: Boolean = false,
     ringPadding: Dp = 4.dp,
-    ringWidth: Dp = 2.dp,
+    ringWidth: Dp = LiveAvatarRingStyle.CompactWidth,
     modifier: Modifier = Modifier,
     ringColor: Color = CorusColors.Accent,
 ) {
@@ -216,6 +225,7 @@ internal fun LiveSheet(
     allowSwipeDismiss: Boolean = true,
     guardDismissGestures: Boolean = false,
     onHeaderPull: (() -> Unit)? = null,
+    headerActions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val largeHeightFraction = when {
@@ -257,6 +267,7 @@ internal fun LiveSheet(
             if (title != null) {
                 LiveHeader(
                     title, done, sheetToolbar,
+                    actions = headerActions,
                     close = if (showCloseButton) ({ if (canDismiss) close() }) else null,
                     modifier = if (onHeaderPull != null) Modifier.closeSheetOnHeaderPull(onHeaderPull)
                         else if (dismissKeyboardFromHeader) Modifier.dismissKeyboardOnDownwardDrag() else Modifier,

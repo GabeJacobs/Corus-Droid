@@ -29,6 +29,7 @@ class LiveBrowseSetlistHeaderTest {
         "createdAt" to 100000L, "endedAt" to 200000L))
     private fun vm(uid: String): LiveViewModel = mock<LiveViewModel>().also {
         whenever(it.state).thenReturn(MutableStateFlow(LiveUiState(uid = uid)))
+        kotlinx.coroutines.runBlocking { whenever(it.listenerProfiles(any())).thenReturn(emptyMap()) }
     }
 
     private fun djTrack(uid: String, username: String) = LiveTrack(
@@ -47,19 +48,28 @@ class LiveBrowseSetlistHeaderTest {
 
     @Test fun multipleDJsStillOpenTheListBeforeAProfile() {
         val vm = vm("viewer")
+        val profile = fm.corus.android.data.model.CymbalUser(
+            id = "solo", username = "arielle", displayName = "Arielle", isClubMember = true,
+            profileFlair = "checkmark",
+        )
+        kotlinx.coroutines.runBlocking {
+            whenever(vm.listenerProfiles(any())).thenReturn(mapOf("solo" to LivePerson("solo", "arielle", null, profile)))
+        }
         var opened: String? = null
         compose.setContent { Column { LiveBrowseSetlistHeader(room(), listOf(djTrack("solo", "arielle"), djTrack("second", "gabe")), vm, {}, { opened = it }) } }
         compose.onNodeWithText("2 DJs").performClick()
         compose.onNodeWithText("DJs").assertIsDisplayed()
+        compose.onNodeWithText("Arielle").assertIsDisplayed()
+        compose.onNodeWithContentDescription(profile.flairStyle.displayName).assertIsDisplayed()
         assertEquals(null, opened)
-        compose.onNodeWithText("@arielle").performClick()
+        compose.onNodeWithText("arielle").performClick()
         assertEquals("solo", opened)
     }
 
     @Test fun creatorCanCancelDeletionWithoutSendingDelete() {
         val vm = vm("creator")
         val room = room()
-        compose.setContent { Column { LiveBrowseSetlistHeader(room, emptyList(), vm, {}, {}) } }
+        compose.setContent { Column { LiveSetlistHeaderActions(room, vm, {}) } }
         compose.onNodeWithContentDescription("See more").performClick()
         compose.onNodeWithText("Delete room").performClick()
         compose.onNodeWithText("Delete room?").assertIsDisplayed()
@@ -71,7 +81,7 @@ class LiveBrowseSetlistHeaderTest {
 
     @Test fun transferredHostCannotSeeCreatorsDeleteMenu() {
         val vm = vm("new-host")
-        compose.setContent { Column { LiveBrowseSetlistHeader(room(), emptyList(), vm, {}, {}) } }
+        compose.setContent { Column { LiveSetlistHeaderActions(room(), vm, {}) } }
         compose.onNodeWithContentDescription("See more").assertDoesNotExist()
     }
 

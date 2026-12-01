@@ -374,7 +374,7 @@
     <string name="corus_live_live">"直播中"</string>
     <string name="corus_live_live_now">"直播房间"</string>
     <string name="corus_live_live_room_ended">"直播已结束"</string>
-    <string name="corus_live_live_setlist">"直播歌单"</string>
+    <string name="corus_live_live_setlist">"歌单"</string>
     <string name="corus_live_mic_is_on">"麦克风已开启"</string>
     <string name="corus_live_minimize_room">"最小化直播间"</string>
     <string name="corus_live_mute_audio">"静音"</string>
@@ -724,4 +724,17 @@
     <string name="corus_club_host_public_listening_rooms">"创建公开听歌房"</string>
     <string name="corus_club_live_host_public_subtitle">"创建公开听歌房，任何人都能免费收听。"</string>
     <string name="corus_club_onboarding_heading">"加入 Corus Club"</string>
+    <string name="corus_live_resuming_music">"正在恢复音乐…"</string>
+    <string name="corus_live_setlist_export_to_service">"导出到%1$s"</string>
+    <string name="corus_live_setlist_playlist_description">"Corus 上的现场歌单"</string>
+    <string name="corus_club_host_live_listening_rooms">"主持实时听歌房"</string>
+    <string name="corus_club_live_host_subtitle">"主持实时听歌房，任何人都能免费收听。"</string>
+    <string name="live_blocked_join_anyway">"仍然加入"</string>
+    <string name="live_blocked_join_body">"你仍要加入吗？"</string>
+    <string name="live_blocked_join_show_who">"查看是谁"</string>
+    <string name="live_blocked_join_title">"房间内有已屏蔽的用户"</string>
+    <string name="live_blocked_join_title_plural">"房间内有已屏蔽的用户"</string>
+    <string name="live_blocked_join_unknown_user">"已屏蔽的用户"</string>
+    <string name="live_leave_and_continue">"离开并继续"</string>
+    <string name="live_leave_to_host_message">"离开当前房间，创建自己的房间。"</string>
 </resources>

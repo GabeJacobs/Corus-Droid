@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -489,12 +488,13 @@ fun SongDetailScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    CorusHeaderIconButton(
-                        onClick = onBack,
-                        imageVector = if (inSheet) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(if (inSheet) R.string.full_screen_cd_close
-                            else fm.corus.android.localization.CorusStrings.common_back),
-                    )
+                    if (!inSheet) {
+                        CorusHeaderIconButton(
+                            onClick = onBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(fm.corus.android.localization.CorusStrings.common_back),
+                        )
+                    }
                 },
                 actions = {
                     Box {
@@ -1026,6 +1026,7 @@ fun SongDetailScreen(
                                 TextButton(
                                     onClick = { showLikeAllConfirmation = true },
                                     enabled = !isLikingAll,
+                                    colors = ButtonDefaults.textButtonColors(contentColor = CorusColors.Secondary),
                                     contentPadding = PaddingValues(horizontal = 0.dp),
                                 ) {
                                     Icon(

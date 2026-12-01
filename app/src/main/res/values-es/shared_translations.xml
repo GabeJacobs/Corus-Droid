@@ -374,7 +374,7 @@
     <string name="corus_live_live">"EN DIRECTO"</string>
     <string name="corus_live_live_now">"Salas en directo"</string>
     <string name="corus_live_live_room_ended">"La sala en directo ha terminado"</string>
-    <string name="corus_live_live_setlist">"Lista de la sesión"</string>
+    <string name="corus_live_live_setlist">"Lista de canciones"</string>
     <string name="corus_live_mic_is_on">"Micrófono activado"</string>
     <string name="corus_live_minimize_room">"Minimizar sala"</string>
     <string name="corus_live_mute_audio">"Silenciar audio"</string>
@@ -724,4 +724,17 @@
     <string name="corus_club_host_public_listening_rooms">"Crea salas públicas de música"</string>
     <string name="corus_club_live_host_public_subtitle">"Crea salas públicas de música. Cualquiera puede escuchar gratis."</string>
     <string name="corus_club_onboarding_heading">"Únete a Corus Club"</string>
+    <string name="corus_live_resuming_music">"Reanudando la música…"</string>
+    <string name="corus_live_setlist_export_to_service">"Exportar a %1$s"</string>
+    <string name="corus_live_setlist_playlist_description">"Una sesión en vivo en Corus"</string>
+    <string name="corus_club_host_live_listening_rooms">"Crea salas de música en vivo"</string>
+    <string name="corus_club_live_host_subtitle">"Crea salas de música en vivo. Cualquiera puede escuchar gratis."</string>
+    <string name="live_blocked_join_anyway">"Entrar de todos modos"</string>
+    <string name="live_blocked_join_body">"¿Quieres entrar de todos modos?"</string>
+    <string name="live_blocked_join_show_who">"Ver quién es"</string>
+    <string name="live_blocked_join_title">"Persona bloqueada en la sala"</string>
+    <string name="live_blocked_join_title_plural">"Personas bloqueadas en la sala"</string>
+    <string name="live_blocked_join_unknown_user">"Usuario bloqueado"</string>
+    <string name="live_leave_and_continue">"Salir y continuar"</string>
+    <string name="live_leave_to_host_message">"Sal de esta sala para crear la tuya."</string>
 </resources>

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -89,16 +90,17 @@ internal class LiveBrowsePageState {
 }
 
 @Composable
-internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive: Boolean, refreshID: Int = 0) {
+internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive: Boolean, refreshID: Int = 0, searchResults: Boolean = false) {
     val live = LocalLiveNavigation.current ?: return
     val vm = live.viewModel
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     val ui by vm.state.collectAsState()
     val normalized = query.trim()
-    var mine by remember(ui.uid) { mutableStateOf(false) }
+    // Restore the scope alongside the grid when Back recreates the browse page.
+    var mine by rememberSaveable(ui.uid) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    val scope = if (mine) "mine" else "past"
+    val scope = if (mine && !searchResults) "mine" else "past"
     val model = remember(ui.uid, scope, normalized) { vm.browseModel(ui.uid, scope, normalized) }
     val activeSnapshot = remember(ui.uid, normalized) { vm.discoverySnapshotModel(ui.uid, normalized) }
     val coroutine = rememberCoroutineScope()
@@ -140,12 +142,6 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
             }
         }
     }
-    // A successful delete closes the setlist. Refresh history when returning.
-    var wasOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(ui.openSavedSetlist?.id) {
-        if (wasOpen && ui.openSavedSetlist == null) model.load(vm, scope, normalized, reset = true)
-        wasOpen = ui.openSavedSetlist != null
-    }
     if (live.state.access == null) {
         if (ui.accessResolved) LiveText(stringResource(CorusStrings.live_browse_unavailable), modifier = Modifier.padding(20.dp))
         else Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { repeat(3) { LiveBrowseSkeleton() } }
@@ -153,16 +149,37 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
     }
     val completeSnapshot = activeSnapshot.snapshot
     val active = completeSnapshot?.rooms.orEmpty()
+    if (searchResults) {
+        LiveRoomSearchResults(model, activeSnapshot, listState,
+            onOpenActive = { room ->
+                vm.event("browse_room_opened", source = "live_search", roomId = room.id)
+                vm.join(room.id)
+            },
+            onOpenPast = { vm.openPastRoom(it) },
+            onRetryActive = { coroutine.launch { activeSnapshot.load(vm, normalized) } },
+            onRetryPast = { coroutine.launch { model.load(vm, "past", normalized) } },
+            onLoadMore = { model.load(vm, "past", normalized) })
+        return
+    }
     LazyVerticalGrid(columns = GridCells.Fixed(columns), state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp,
-            top = if (completeSnapshot?.rooms?.isEmpty() == true) 12.dp else 16.dp),
+            top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (active.isNotEmpty() || completeSnapshot == null) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "live-actions", span = { GridItemSpan(maxLineSpan) }) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (active.isNotEmpty() || completeSnapshot == null) {
                     LiveBrowseDot(isActive)
                     LiveText(stringResource(CorusStrings.live_browse_now).uppercase(), CorusFont.sectionHeader, CorusColors.Secondary)
+                }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = { vm.event("browse_go_live", source = "live_browse"); vm.openSetup() }, enabled = live.state.canOpenSetup,
+                    modifier = Modifier.minimumInteractiveComponentSize().height(32.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CorusColors.Accent, contentColor = Color.White),
+                    shape = RoundedCornerShape(50), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)) {
+                    Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
+                    Text(stringResource(CorusStrings.corus_live_go_live), style = CorusFont.captionMedium)
                 }
             }
         }
@@ -200,12 +217,7 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
                         }
                     }
                 }
-                Button(onClick = { vm.event("browse_go_live", source = "live_browse"); vm.openSetup() }, enabled = live.state.canOpenSetup,
-                    colors = ButtonDefaults.buttonColors(containerColor = CorusColors.Accent, contentColor = Color.White),
-                    shape = RoundedCornerShape(50), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-                    Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
-                    Text(stringResource(CorusStrings.corus_live_go_live), style = CorusFont.captionMedium)
-                }
+
             }
         }
         items(model.rooms, key = { "past-${it.room.id}" }) { entry ->
@@ -287,6 +299,7 @@ internal fun LiveBrowseActiveCard(room: LiveRoom, people: Int?, previews: List<L
                 LiveText(stringResource(if (room.current != null && room.voiceMode != "talk") R.string.corus_live_djing_now else CorusStrings.live_dj_label), CorusFont.caption, CorusColors.Secondary)
             }
         }
+        Spacer(Modifier.height(6.dp))
         LiveText(stringResource(CorusStrings.live_room_created_by, "@${(room.creator ?: room.host).username.trimStart('@')}"), CorusFont.caption, CorusColors.Secondary, lines = 1)
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CorusColors.CardBackground).clickable(onClick = open).padding(12.dp)) {

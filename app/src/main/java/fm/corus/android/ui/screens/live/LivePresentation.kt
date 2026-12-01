@@ -65,9 +65,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
+import fm.corus.android.ui.navigation.LiveSetlistRoute
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.currentBackStackEntryAsState
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import androidx.compose.ui.text.SpanStyle
@@ -124,6 +124,7 @@ internal data class LiveNavigationState(
     val mixedSavesHasMore: Boolean,
     val mixedSavesFailed: Boolean,
     val ownPrivateRoomPreview: LiveRoom? = null,
+    val currentRoom: LiveRoom? = null,
 )
 
 internal val LocalLiveNavigation = compositionLocalOf<LiveNavigation?> { null }
@@ -296,7 +297,7 @@ internal fun LiveDiscoveryPill(room: LiveRoom, peopleCount: Int?, showDJNames: B
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         LiveBadgedArtwork(showBadge = room.roomImageURL != null) {
-            if (room.roomImageURL != null) LiveAvatar(room.host.copy(avatar = room.roomImageURL), 28.dp, ring = true, ringPadding = 2.dp, ringWidth = 1.5.dp)
+            if (room.roomImageURL != null) LiveAvatar(room.host.copy(avatar = room.roomImageURL), 28.dp, ring = true, ringPadding = 2.dp, ringWidth = LiveAvatarRingStyle.MiniWidth)
             else LiveMiniAvatarStack(room)
         }
         Row(
@@ -399,7 +400,7 @@ private fun LiveMiniAvatarStack(room: LiveRoom) {
         people.forEachIndexed { index, person ->
             Box(Modifier.zIndex((people.size - index).toFloat())) {
                 LiveBadgedArtwork(showBadge = person.uid == current.uid) {
-                    LiveAvatar(person, 28.dp, ring = true, ringPadding = 2.dp, ringWidth = 1.5.dp)
+                    LiveAvatar(person, 28.dp, ring = true, ringPadding = 2.dp, ringWidth = LiveAvatarRingStyle.MiniWidth)
                 }
             }
         }
@@ -409,7 +410,13 @@ private fun LiveMiniAvatarStack(room: LiveRoom) {
 @Composable
 internal fun LiveProfileAvatar(uid: String, showPhoto: () -> Unit, avatar: @Composable () -> Unit) {
     val live = LocalLiveNavigation.current
-    val room = live?.state?.discovery?.firstOrNull { it.host.uid == uid || it.djs.any { dj -> dj.text("uid") == uid } }
+    fun matches(room: LiveRoom) = uid.isNotBlank() && room.status != "ended" &&
+        (room.host.uid == uid || room.djs.any { it.text("uid") == uid })
+    // The joined room is authoritative, including private rooms and DJ changes
+    // that have not reached discovery yet.
+    val currentRoom = live?.state?.currentRoom
+    val room = currentRoom?.takeIf(::matches)
+        ?: live?.state?.discovery?.firstOrNull(::matches)
     if (room == null || live == null) {
         Box(Modifier.clickable(onClick = showPhoto)) { avatar() }
         return
@@ -418,12 +425,17 @@ internal fun LiveProfileAvatar(uid: String, showPhoto: () -> Unit, avatar: @Comp
         Modifier.drawBehind {
             // iOS strokes an 8-point larger circle inside its bounds, without
             // changing the profile photo's size or the header's layout.
-            val stroke = 2.5.dp.toPx()
+            val stroke = LiveAvatarRingStyle.RegularWidth.toPx()
             drawCircle(CorusColors.Accent, radius = size.minDimension / 2 + 4.dp.toPx() - stroke / 2,
                 style = Stroke(stroke))
-        }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.live_join_room)) {
-            live.viewModel.event("discovery_opened", source = "profile_avatar")
-            live.viewModel.join(room.id)
+        }.clickable(role = Role.Button,
+            onClickLabel = if (room.id == currentRoom?.id) null else stringResource(R.string.live_join_room)) {
+            if (room.id == currentRoom?.id) {
+                showPhoto()
+            } else {
+                live.viewModel.event("discovery_opened", source = "profile_avatar")
+                live.viewModel.join(room.id)
+            }
         },
     ) {
         avatar()
@@ -716,6 +728,8 @@ internal fun BoxScope.LivePresentation(
     showMini: Boolean = true,
 ) {
     val profile by vm.profile.collectAsState()
+    val setlistOpen = setlistNavController?.currentBackStack?.collectAsState()?.value.orEmpty()
+        .any { it.destination.hasRoute<LiveSetlistRoute>() }
     val context = LocalContext.current
     val visibleRoom = state.presentedRoom
     val expandedRoom = visibleRoom?.takeUnless { state.minimized }
@@ -765,11 +779,17 @@ internal fun BoxScope.LivePresentation(
         nowPlayingDetails(track) { nowPlayingSong = null }
     }
     state.ended?.takeIf { nowPlayingSong == null }?.let { ended ->
-        key(ended.id) { LiveEndedSheets(ended, vm, setlistNavController, vm::clearEnded) }
+        key(ended.id) {
+            LiveEndedSheets(ended, vm, setlistNavController, vm::clearEnded)
+        }
     }
     state.openSavedSetlist?.let { savedRoom ->
-        key(savedRoom.id) {
-            LiveEndedSheets(savedRoom, vm, setlistNavController, vm::closeSavedSetlist, startInSetlist = true)
+        LaunchedEffect(savedRoom, setlistNavController) {
+            if (setlistNavController != null) {
+                vm.cacheSetlistRoom(savedRoom)
+                setlistNavController.navigate(fm.corus.android.ui.navigation.LiveSetlistRoute(savedRoom.id))
+                vm.closeSavedSetlist()
+            }
         }
     }
     state.playbackExitEndsShow?.let { endsRoom ->
@@ -787,18 +807,23 @@ internal fun BoxScope.LivePresentation(
         } else {
         LiveConfirmation(
             if (endsRoom) stringResource(CorusStrings.corus_live_end_live) else stringResource(CorusStrings.corus_live_leave_live_room),
-            if (state.roomSwitchConfirmation) stringResource(CorusStrings.corus_live_switch_room_ends_show)
+            if (state.goLiveExitConfirmation) stringResource(R.string.live_leave_to_host_message)
+            else if (state.roomSwitchConfirmation) stringResource(CorusStrings.corus_live_switch_room_ends_show)
             else if (endsRoom) stringResource(CorusStrings.corus_live_this_will_end_the_room_for_everyone) else stringResource(CorusStrings.corus_live_leave_the_room_to_play_this_song),
-            if (state.roomSwitchConfirmation) stringResource(CorusStrings.corus_live_end_and_join)
+            if (state.goLiveExitConfirmation) stringResource(R.string.live_leave_and_continue)
+            else if (state.roomSwitchConfirmation) stringResource(CorusStrings.corus_live_end_and_join)
             else if (endsRoom) stringResource(R.string.live_end_and_play) else stringResource(CorusStrings.corus_live_leave_and_play),
             { vm.confirmPlaybackExit(false) }, { vm.confirmPlaybackExit(true) },
         )
         }
     }
     LiveDJInvitation(state, vm)
+    if (state.blockedJoinPeople.isNotEmpty()) {
+        LiveBlockedJoinSheet(state.blockedJoinPeople, vm::answerBlockedJoin)
+    }
     state.roomJoinPrompt?.takeIf {
         state.shownInvite == null && state.progress == null && state.setup == null &&
-            state.ended == null && state.openSavedSetlist == null
+            state.ended == null && state.openSavedSetlist == null && !setlistOpen
     }?.let { prompt ->
         val discoveredRoom = state.discovery.firstOrNull { it.id == prompt.roomId }
         val room by produceState(discoveredRoom, prompt.roomId, discoveredRoom) {
@@ -864,6 +889,16 @@ private fun LiveConfirmation(title: String, message: String, confirm: String, ca
 }
 
 @Composable
+internal fun LiveSavedSetlistPage(
+    room: LiveRoom,
+    vm: LiveViewModel,
+    navController: NavHostController? = null,
+    close: () -> Unit,
+) {
+    LiveEndedSheets(room, vm, navController, close, startInSetlist = true)
+}
+
+@Composable
 private fun LiveEndedSheets(
     room: LiveRoom,
     vm: LiveViewModel,
@@ -871,21 +906,29 @@ private fun LiveEndedSheets(
     close: () -> Unit,
     startInSetlist: Boolean = false,
 ) {
-    var showSetlist by remember(room.id, startInSetlist) { mutableStateOf(startInSetlist) }
+    val exportState by vm.state.collectAsState()
+    val exportProvider = exportState.setlistExportProvider
+    val supportsExport = exportProvider == fm.corus.android.data.model.MusicService.SPOTIFY ||
+        exportProvider == fm.corus.android.data.model.MusicService.APPLE_MUSIC
+    val showSetlist = startInSetlist
     var exporting by remember(room.id) { mutableStateOf(false) }
     var error by remember(room.id) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var fullTracks by remember(room.id) { mutableStateOf<List<LiveTrack>?>(null) }
-    var fullHistoryComplete by remember(room.id) { mutableStateOf<Boolean?>(null) }
+    val pageState = if (startInSetlist) {
+        androidx.lifecycle.viewmodel.compose.viewModel<LiveSetlistPageState>(key = "live-setlist-${room.id}")
+    } else remember(room.id) { LiveSetlistPageState() }
+    val fullTracks = pageState.tracks
+    val fullHistoryComplete = pageState.historyComplete
     var historyFailed by remember(room.id) { mutableStateOf(false) }
     var retryHistory by remember(room.id) { mutableIntStateOf(0) }
     LaunchedEffect(room.id, retryHistory) {
+        if (pageState.tracks != null && retryHistory == 0) return@LaunchedEffect
         historyFailed = false
         try {
             val result = vm.fullSetlist(room.id)
-            fullTracks = result.first
-            fullHistoryComplete = result.second
+            pageState.tracks = result.first
+            pageState.historyComplete = result.second
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -894,20 +937,8 @@ private fun LiveEndedSheets(
     }
     val tracks = if (showSetlist) fullTracks.orEmpty() else fullTracks ?: room.setlist
     val listState = rememberLazyListState()
-    var returnEntry by remember { mutableStateOf<NavBackStackEntry?>(null) }
-    val origin = returnEntry
-    val currentEntry = key(navController) { navController?.currentBackStackEntryAsState()?.value }
-
     if (showSetlist) {
         LaunchedEffect(room.id) { vm.event("setlist_viewed", source = "setlist", roomId = room.id) }
-    }
-    if (origin != null) {
-        val originLifecycle by origin.lifecycle.currentStateAsState()
-        LaunchedEffect(originLifecycle) {
-            if (originLifecycle == Lifecycle.State.DESTROYED) close()
-        }
-        // Keep the setlist state while the song (or a page opened from it) is above its origin.
-        if (currentEntry != origin) return
     }
 
     if (!showSetlist) {
@@ -925,17 +956,17 @@ private fun LiveEndedSheets(
                 if (tracks.isEmpty()) stringResource(CorusStrings.corus_live_no_songs_played_yet) else pluralStringResource(R.plurals.live_songs_played, tracks.size, tracks.size),
                 CorusFont.caption, CorusColors.Secondary, Modifier.align(Alignment.CenterHorizontally),
             )
-            if (tracks.isNotEmpty()) LivePrimary(stringResource(CorusStrings.corus_live_view_setlist)) { showSetlist = true }
+            if (tracks.isNotEmpty()) LivePrimary(stringResource(CorusStrings.corus_live_view_setlist)) { vm.openPastRoom(room); close() }
         }
-    } else LiveSheet(stringResource(CorusStrings.corus_live_live_setlist), close, large = true) {
+    } else LiveSetlistPage(
+        close = close,
+        headerActions = { LiveSetlistHeaderActions(room, vm, close) },
+    ) {
         val djs = tracks.mapNotNull { it.playedBy }.distinctBy { it.uid }
         LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "room-${room.id}") {
                 LiveBrowseSetlistHeader(room, tracks, vm, close, onProfile = { uid ->
-                    navController?.currentBackStackEntry?.let { entry ->
-                        returnEntry = entry
-                        navController.navigate(fm.corus.android.ui.navigation.OtherProfileRoute(uid))
-                    }
+                    navController?.navigate(fm.corus.android.ui.navigation.OtherProfileRoute(uid))
                 }, loading = fullTracks == null && !historyFailed)
             }
             item(key = "export") {
@@ -953,7 +984,7 @@ private fun LiveEndedSheets(
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(CorusStrings.voice_note_cd_play), style = CorusFont.caption.copy(fontWeight = FontWeight.Bold))
                     }
-                    Button(
+                    if (supportsExport) Button(
                         enabled = !exporting && fullTracks != null && tracks.isNotEmpty(),
                         shape = CircleShape,
                         modifier = Modifier.heightIn(min = 36.dp),
@@ -987,7 +1018,9 @@ private fun LiveEndedSheets(
                         if (exporting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = CorusColors.Accent)
                         else Icon(Icons.AutoMirrored.Filled.QueueMusic, null, Modifier.size(16.dp), tint = CorusColors.Accent)
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(if (exporting) R.string.live_exporting else CorusStrings.corus_live_export_playlist),
+                        Text(if (exporting) stringResource(R.string.live_exporting) else stringResource(
+                            CorusStrings.live_setlist_export_to_service,
+                            if (exportProvider == fm.corus.android.data.model.MusicService.APPLE_MUSIC) "Apple Music" else "Spotify"),
                             style = CorusFont.caption.copy(fontWeight = FontWeight.Bold), color = CorusColors.Accent)
                     }
                 }
@@ -1004,12 +1037,8 @@ private fun LiveEndedSheets(
                 LiveTrackRow(track, showLikes = true, saveCount = room.savesFor(track.playRevision),
                     handle = if (djs.size > 1 && track.playedBy != null) ({ LiveAvatar(track.playedBy, 24.dp) }) else null,
                     onTrack = {
-                    val entry = navController?.currentBackStackEntry
-                    if (entry != null && entry == currentEntry) {
-                        vm.event("setlist_song_opened", source = "setlist", roomId = room.id)
-                        returnEntry = entry
-                        navController.navigate(track.song.withLiveDisplayArtwork().toSongDetailRoute())
-                    }
+                    vm.event("setlist_song_opened", source = "setlist", roomId = room.id)
+                    navController?.navigate(track.song.withLiveDisplayArtwork().toSongDetailRoute())
                 })
             }
         }
@@ -1188,6 +1217,34 @@ private fun LiveInviteMessage(message: String, name: String) {
         color = CorusColors.Secondary,
         textAlign = TextAlign.Center,
     )
+}
+
+@Composable
+private fun LiveBlockedJoinSheet(people: List<LivePerson>, answer: (Boolean) -> Unit) {
+    var revealed by remember(people.map { it.uid }) { mutableStateOf(false) }
+    LiveSheet(
+        title = stringResource(if (people.size == 1) CorusStrings.live_blocked_join_title else CorusStrings.live_blocked_join_title_plural),
+        close = { answer(false) },
+    ) {
+        LiveText(stringResource(CorusStrings.live_blocked_join_body), color = CorusColors.Secondary)
+        if (revealed) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                people.forEach { person ->
+                    LiveText(person.username.takeIf { it.isNotBlank() }?.let { "@${it.removePrefix("@")}" }
+                        ?: stringResource(CorusStrings.live_blocked_join_unknown_user), CorusFont.body.copy(fontWeight = FontWeight.Bold))
+                }
+            }
+        } else {
+            TextButton(onClick = { revealed = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                LiveText(stringResource(CorusStrings.live_blocked_join_show_who), color = CorusColors.Accent)
+            }
+        }
+        LivePrimary(stringResource(CorusStrings.live_blocked_join_anyway)) { answer(true) }
+        TextButton(onClick = { answer(false) }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+            LiveText(stringResource(CorusStrings.common_cancel))
+        }
+    }
 }
 
 @Composable

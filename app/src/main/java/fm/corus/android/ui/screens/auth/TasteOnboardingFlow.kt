@@ -311,7 +311,7 @@ private fun TasteIntroScreen(
         Text(
             stringResource(fm.corus.android.localization.CorusStrings.onboarding_taste_intro_duration),
             style = CorusFont.caption,
-            color = CorusColors.Tertiary,
+            color = CorusColors.Secondary,
             textAlign = TextAlign.Center,
         )
 
@@ -334,7 +334,7 @@ private fun TasteIntroScreen(
             Text(
                 stringResource(fm.corus.android.localization.CorusStrings.onboarding_taste_do_it_later),
                 style = CorusFont.caption,
-                color = CorusColors.Tertiary,
+                color = CorusColors.Secondary,
             )
         }
 
@@ -588,7 +588,7 @@ private fun TasteQuizScreen(
                 Text(
                     stringResource(fm.corus.android.localization.CorusStrings.onboarding_taste_do_it_later),
                     style = CorusFont.caption,
-                    color = CorusColors.Tertiary,
+                    color = CorusColors.Secondary,
                 )
             }
             Spacer(modifier = Modifier.height(CorusSpacing.lg))

@@ -25,6 +25,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fm.corus.android.ui.screens.feed.CorusUserListRow
+import fm.corus.android.data.model.CymbalUser
 import fm.corus.android.R
 import fm.corus.android.localization.CorusStrings
 import fm.corus.android.ui.components.rememberReducedMotion
@@ -35,30 +37,25 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun LiveBrowseSetlistHeader(room: LiveRoom, tracks: List<LiveTrack>, vm: LiveViewModel, close: () -> Unit, onProfile: (String) -> Unit, loading: Boolean = false) {
-    val state by vm.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    var menu by remember(room.id) { mutableStateOf(false) }
-    var delete by remember(room.id) { mutableStateOf(false) }
-    var deleting by remember(room.id) { mutableStateOf(false) }
-    var deleteFailed by remember(room.id) { mutableStateOf(false) }
     var showDJs by remember(room.id) { mutableStateOf(false) }
     val djs = tracks.mapNotNull { it.playedBy }.distinctBy { it.uid }
-    val creator = room.creator ?: room.host
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth()) {
-        if (room.status == "ended" && creator.uid == state.uid) Box(Modifier.align(Alignment.TopEnd)) {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreHoriz, stringResource(CorusStrings.parity_see_more), tint = CorusColors.Accent) }
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.corus_live_delete_past_room_action), color = CorusColors.Error) },
-                    leadingIcon = { Icon(Icons.Default.Delete, null, tint = CorusColors.Error) }, onClick = {
-                        menu = false; delete = true
-                        vm.event("past_room_delete_prompted", source = "setlist", roomId = room.id)
-                    })
+    var djProfiles by remember(room.id) { mutableStateOf<Map<String, LivePerson>>(emptyMap()) }
+    LaunchedEffect(showDJs, djs.map { it.uid }) {
+        if (showDJs) {
+            val missing = djs.filter { it.profile == null && djProfiles[it.uid]?.profile == null }.map { it.uid }
+            if (missing.isNotEmpty()) try {
+                djProfiles = djProfiles + vm.listenerProfiles(missing)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the archived identities available if profile loading fails.
             }
         }
+    }
+    val creator = room.creator ?: room.host
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LiveArtwork(room.roomImageURL ?: room.setlist.firstOrNull()?.song?.liveDisplayArtwork ?: tracks.firstOrNull()?.song?.liveDisplayArtwork,
-            120.dp, Modifier.align(Alignment.Center).clip(RoundedCornerShape(16.dp)))
-        }
+            120.dp, Modifier.clip(RoundedCornerShape(16.dp)))
         LiveText(room.title, CorusFont.songTitleLarge.copy(fontSize = 22.sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
         LiveText(stringResource(CorusStrings.live_room_created_by, "@${creator.username.trimStart('@')}"), CorusFont.bodyMedium, CorusColors.Secondary)
         val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(room.endedAt))
@@ -103,14 +100,42 @@ internal fun LiveBrowseSetlistHeader(room: LiveRoom, tracks: List<LiveTrack>, vm
     }
     if (showDJs) LiveSheet(stringResource(CorusStrings.corus_live_djs), { showDJs = false }) {
         djs.forEach { person ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
-                showDJs = false
-                vm.event("setlist_dj_opened", source = "setlist", roomId = room.id)
-                onProfile(person.uid)
-            }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LiveAvatar(person, 36.dp)
-                LiveText("@${person.username.trimStart('@')}", CorusFont.bodyMedium)
-            }
+            val user = djProfiles[person.uid]?.profile ?: person.profile ?: CymbalUser(
+                id = person.uid, username = person.username.trimStart('@'), displayName = "", avatarURL = person.avatar,
+            )
+            CorusUserListRow(
+                user = user,
+                isFollowing = false,
+                isFollower = false,
+                onFollowTap = null,
+                contentPadding = PaddingValues(vertical = 8.dp),
+                onUserTap = {
+                    showDJs = false
+                    vm.event("setlist_dj_opened", source = "setlist", roomId = room.id)
+                    onProfile(person.uid)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun LiveSetlistHeaderActions(room: LiveRoom, vm: LiveViewModel, close: () -> Unit) {
+    val state by vm.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var menu by remember(room.id) { mutableStateOf(false) }
+    var delete by remember(room.id) { mutableStateOf(false) }
+    var deleting by remember(room.id) { mutableStateOf(false) }
+    var deleteFailed by remember(room.id) { mutableStateOf(false) }
+    val creator = room.creator ?: room.host
+    if (room.status == "ended" && creator.uid == state.uid) Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreHoriz, stringResource(CorusStrings.parity_see_more), tint = CorusColors.Accent) }
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.corus_live_delete_past_room_action), color = CorusColors.Error) },
+                leadingIcon = { Icon(Icons.Default.Delete, null, tint = CorusColors.Error) }, onClick = {
+                    menu = false; delete = true
+                    vm.event("past_room_delete_prompted", source = "setlist", roomId = room.id)
+                })
         }
     }
     if (delete) LiveSheet(stringResource(R.string.corus_live_delete_past_room_title), { if (!deleting) delete = false }, dismissEnabled = !deleting) {

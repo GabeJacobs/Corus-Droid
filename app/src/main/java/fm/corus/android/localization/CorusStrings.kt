@@ -98,8 +98,10 @@ object CorusStrings {
     @StringRes val club_feature_unlimited_playlists: Int = R.string.club_feature_unlimited_playlists
     @StringRes val club_feature_unlock_all_taste_matches: Int = R.string.club_feature_unlock_all_taste_matches
     @StringRes val club_gift_subscription_notice: Int = R.string.corus_club_gift_subscription_notice
+    @StringRes val club_host_live_listening_rooms: Int = R.string.corus_club_host_live_listening_rooms
     @StringRes val club_host_public_listening_rooms: Int = R.string.corus_club_host_public_listening_rooms
     @StringRes val club_live_host_public_subtitle: Int = R.string.corus_club_live_host_public_subtitle
+    @StringRes val club_live_host_subtitle: Int = R.string.corus_club_live_host_subtitle
     @StringRes val club_monthly_detail_billed_format: Int = R.string.club_monthly_detail_billed_format
     @StringRes val club_monthly_detail_trial_format: Int = R.string.club_monthly_detail_trial_format
     @StringRes val club_onboarding_customize_profile: Int = R.string.club_onboarding_customize_profile
@@ -1010,6 +1012,12 @@ object CorusStrings {
     @StringRes val likes_title: Int = R.string.parity_e9f009d9df80
     @StringRes val live_add_anyway: Int = R.string.corus_live_add_anyway
     @StringRes val live_apple_music_listeners_may_hear: Int = R.string.corus_live_apple_music_listeners_may_hear
+    @StringRes val live_blocked_join_anyway: Int = R.string.live_blocked_join_anyway
+    @StringRes val live_blocked_join_body: Int = R.string.live_blocked_join_body
+    @StringRes val live_blocked_join_show_who: Int = R.string.live_blocked_join_show_who
+    @StringRes val live_blocked_join_title: Int = R.string.live_blocked_join_title
+    @StringRes val live_blocked_join_title_plural: Int = R.string.live_blocked_join_title_plural
+    @StringRes val live_blocked_join_unknown_user: Int = R.string.live_blocked_join_unknown_user
     @StringRes val live_browse_error: Int = R.string.corus_live_browse_error
     @StringRes val live_browse_no_matches: Int = R.string.corus_live_browse_no_matches
     @StringRes val live_browse_no_past: Int = R.string.corus_live_browse_no_past
@@ -1029,6 +1037,7 @@ object CorusStrings {
     @StringRes val live_chat_new_messages: Int = R.string.corus_live_chat_new_messages
     @StringRes val live_chat_retry: Int = R.string.corus_live_chat_retry
     @StringRes val live_confirm_delete_message: Int = R.string.corus_live_confirm_delete_message
+    @StringRes val live_connecting_audio: Int = R.string.live_connecting_audio
     @StringRes val live_continue_anyway: Int = R.string.corus_live_continue_anyway
     @StringRes val live_current_host: Int = R.string.corus_live_current_host
     @StringRes val live_delete_message_confirmation_body: Int = R.string.corus_live_delete_message_confirmation_body
@@ -1061,6 +1070,8 @@ object CorusStrings {
     @StringRes val live_host_exit_working: Int = R.string.corus_live_host_exit_working
     @StringRes val live_keep_in_queue: Int = R.string.corus_live_keep_in_queue
     @StringRes val live_keep_request: Int = R.string.corus_live_keep_request
+    @StringRes val live_leave_and_continue: Int = R.string.live_leave_and_continue
+    @StringRes val live_leave_to_host_message: Int = R.string.live_leave_to_host_message
     @StringRes val live_not_available_on_spotify: Int = R.string.corus_live_not_available_on_spotify
     @StringRes val live_original_host: Int = R.string.corus_live_original_host
     @StringRes val live_people_in_room: Int = R.string.corus_live_people_in_room
@@ -1073,6 +1084,7 @@ object CorusStrings {
     @StringRes val live_queue_song_actions: Int = R.string.corus_live_queue_song_actions
     @StringRes val live_remove_from_queue: Int = R.string.corus_live_remove_from_queue
     @StringRes val live_requested_by: Int = R.string.corus_live_requested_by
+    @StringRes val live_resuming_music: Int = R.string.corus_live_resuming_music
     @StringRes val live_room_created_by: Int = R.string.corus_live_room_created_by
     @StringRes val live_room_hosted_by: Int = R.string.corus_live_room_hosted_by
     @StringRes val live_room_image: Int = R.string.corus_live_room_image
@@ -1098,8 +1110,10 @@ object CorusStrings {
     @StringRes val live_room_other_dj_one: Int = R.string.corus_live_room_other_dj_one
     @StringRes val live_setlist_dj_count: Int = R.string.live_setlist_dj_count
     @StringRes val live_setlist_dj_prefix: Int = R.string.live_setlist_dj_prefix
+    @StringRes val live_setlist_export_to_service: Int = R.string.corus_live_setlist_export_to_service
     @StringRes val live_setlist_no_exportable_songs: Int = R.string.live_setlist_no_exportable_songs
     @StringRes val live_setlist_one_dj: Int = R.string.live_setlist_one_dj
+    @StringRes val live_setlist_playlist_description: Int = R.string.corus_live_setlist_playlist_description
     @StringRes val live_skip_to_talk: Int = R.string.live_skip_to_talk
     @StringRes val live_song_save_count: Int = R.string.corus_live_song_save_count
     @StringRes val live_song_saved_by: Int = R.string.corus_live_song_saved_by

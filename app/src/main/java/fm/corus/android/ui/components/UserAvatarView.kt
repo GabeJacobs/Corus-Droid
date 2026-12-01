@@ -1,5 +1,8 @@
 package fm.corus.android.ui.components
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -29,6 +32,8 @@ fun UserAvatarView(
     localAvatarOverride: Any? = null,
     /** Solid grey circle instead of shimmer — needed on frosted full-player surfaces. */
     usesSolidLoadingPlaceholder: Boolean = false,
+    /** Painter owned by a parent that keeps the avatar visible across header layouts. */
+    imagePainter: Painter? = null,
 ) {
     // Use thumbnail for small avatars (feed circles, likes, comments), full res for larger displays
     val resolvedURL = if (size <= 36.dp && !avatarThumbURL.isNullOrBlank()) avatarThumbURL else avatarURL
@@ -62,6 +67,13 @@ fun UserAvatarView(
                 fontWeight = FontWeight.Bold,
             )
         }
+    } else if (imagePainter != null) {
+        Image(
+            painter = imagePainter,
+            contentDescription = stringResource(fm.corus.android.localization.CorusStrings.user_avatar_cd),
+            contentScale = ContentScale.Crop,
+            modifier = modifier.size(size).clip(CircleShape).background(CorusColors.Skeleton),
+        )
     } else {
         ShimmerAsyncImage(
             model = resolvedModel,

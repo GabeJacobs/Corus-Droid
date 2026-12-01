@@ -306,7 +306,7 @@
     <string name="corus_live_live">"AO VIVO"</string>
     <string name="corus_live_live_now">"Salas ao vivo"</string>
     <string name="corus_live_live_room_ended">"A sala ao vivo terminou"</string>
-    <string name="corus_live_live_setlist">"Setlist ao vivo"</string>
+    <string name="corus_live_live_setlist">"Setlist"</string>
     <string name="corus_live_mic_is_on">"Microfone ligado"</string>
     <string name="corus_live_minimize_room">"Minimizar sala"</string>
     <string name="corus_live_mute_audio">"Silenciar áudio"</string>
@@ -655,4 +655,17 @@
     <string name="corus_club_host_public_listening_rooms">"Crie salas públicas de música"</string>
     <string name="corus_club_live_host_public_subtitle">"Crie salas públicas de música. Qualquer pessoa pode ouvir de graça."</string>
     <string name="corus_club_onboarding_heading">"Entre para o Corus Club"</string>
+    <string name="corus_live_resuming_music">"Retomando a música…"</string>
+    <string name="corus_live_setlist_export_to_service">"Exportar para %1$s"</string>
+    <string name="corus_live_setlist_playlist_description">"Um set ao vivo no Corus"</string>
+    <string name="corus_club_host_live_listening_rooms">"Crie salas de música ao vivo"</string>
+    <string name="corus_club_live_host_subtitle">"Crie salas de música ao vivo. Qualquer pessoa pode ouvir de graça."</string>
+    <string name="live_blocked_join_anyway">"Entrar mesmo assim"</string>
+    <string name="live_blocked_join_body">"Quer entrar mesmo assim?"</string>
+    <string name="live_blocked_join_show_who">"Mostrar quem é"</string>
+    <string name="live_blocked_join_title">"Pessoa bloqueada na sala"</string>
+    <string name="live_blocked_join_title_plural">"Pessoas bloqueadas na sala"</string>
+    <string name="live_blocked_join_unknown_user">"Pessoa bloqueada"</string>
+    <string name="live_leave_and_continue">"Sair e continuar"</string>
+    <string name="live_leave_to_host_message">"Saia desta sala para criar a sua."</string>
 </resources>
