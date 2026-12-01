@@ -1,0 +1,30 @@
+{
+  "verified_at": "2026-12-01T02:10:46.811085+00:00",
+  "version_name": "1.7.1",
+  "version_code": 160,
+  "production": {
+    "track": "production",
+    "releases": [
+      {
+        "name": "1.7.1",
+        "versionCodes": [
+          "160"
+        ],
+        "releaseNotes": [
+          {
+            "language": "pt-BR",
+            "text": "O Corus Live está ainda melhor: navegação mais fluida pelas salas, listas completas das músicas tocadas, melhorias na reprodução e nas conexões de voz e traduções atualizadas.\n"
+          },
+          {
+            "language": "en-US",
+            "text": "Corus Live is getting better: smoother room browsing, complete setlists, improved playback and Talk connections, and updated translations.\n"
+          }
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "console_state": "Changes in review; Running quick checks for commonly found issues. Changes will be sent for review once checks pass.",
+  "managed_publishing": false,
+  "rollout_fraction": 1.0
+}

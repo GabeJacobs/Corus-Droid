@@ -1,0 +1,13 @@
+{
+  "version": "1.7.1",
+  "build": "160",
+  "feature_source_commit": "c9ccdc030fd839a6e6df3b79e82dd01cd6dd5a37",
+  "new_access_policy_tests": "passed",
+  "translations": "all nine locales generated and checked",
+  "full_android_lint": "76 preexisting errors; new access and export code introduces no error locations",
+  "device_behavior": "Development build 1.7.1 (160) installed and launched on connected Android phone; app data retained. Feature-specific taps not manually verified.",
+  "focused_tests": "LiveSetlistAccessTest and LiveSetlistExportTest passed on final source",
+  "release_vital_lint": "passed",
+  "release_build": "bundleRelease and assembleRelease passed",
+  "device_build_type": "debug"
+}
