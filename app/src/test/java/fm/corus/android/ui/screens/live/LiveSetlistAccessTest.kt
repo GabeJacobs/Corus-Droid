@@ -11,6 +11,7 @@ class LiveSetlistAccessTest {
                 LiveSetlistAccess.canView(club, flag, "viewer", if (own) "viewer" else "host", null, ended))
             assertEquals(club, LiveSetlistAccess.canExport(club))
         }
+        assertTrue(LiveSetlistAccess.canView(false, false, "viewer", "host", null, roomEnded = false))
         assertTrue(LiveSetlistAccess.canView(false, false, "creator", "new-host", "creator"))
         assertFalse(LiveSetlistAccess.canView(true, true, null, "host", null, true))
     }

@@ -2284,7 +2284,8 @@ internal class LiveViewModel @Inject constructor(
     fun canViewPastRoom(room: LiveRoom): Boolean {
         val uid = state.value.uid ?: return false
         return LiveSetlistAccess.canView(subscriptions.hasFullAccess, repository.pastRoomsFreeAccessEnabled,
-            uid, room.host.uid, room.creator?.uid, (uid to room.id) in endedSetlistAccess)
+            uid, room.host.uid, room.creator?.uid, (uid to room.id) in endedSetlistAccess,
+            roomEnded = room.status != "playing" && room.status != "waiting")
     }
 
     fun requestSetlistPaywall(export: Boolean = false) = update {
