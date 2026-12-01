@@ -1,0 +1,24 @@
+{
+  "releases": [
+    {
+      "releaseName": "1.7.2",
+      "activeArtifacts": [
+        {
+          "versionCode": 162
+        }
+      ],
+      "releaseLifecycleState": "RELEASE_LIFECYCLE_STATE_IN_REVIEW",
+      "track": "production"
+    },
+    {
+      "releaseName": "1.7.1",
+      "activeArtifacts": [
+        {
+          "versionCode": 161
+        }
+      ],
+      "releaseLifecycleState": "RELEASE_LIFECYCLE_STATE_PUBLISHED",
+      "track": "production"
+    }
+  ]
+}

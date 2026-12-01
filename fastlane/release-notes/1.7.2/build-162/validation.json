@@ -3,5 +3,6 @@
   "signature": "jarsigner verified",
   "version_name": "1.7.2",
   "version_code": 162,
-  "publishing_overview": "Not inspected: Mac locked. Production API edit committed and independently read back."
+  "publishing_overview": "Not inspected: Mac locked. Production API edit committed and independently read back.",
+  "review_status": "Verified via applications.tracks.releases.list: build 162 RELEASE_LIFECYCLE_STATE_IN_REVIEW"
 }
