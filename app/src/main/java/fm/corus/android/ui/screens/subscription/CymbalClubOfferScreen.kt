@@ -474,7 +474,7 @@ fun CymbalClubOfferScreen(
                     if (isOnboarding) {
                         ClubOnboardingPaywallContract.benefitStringResources(freePrivateHosting).forEach { OnboardingBenefitRow(it) }
                     } else if (source.isGeneralOffer) {
-                        GeneralClubBenefits(musicService, freePrivateHosting)
+                        GeneralClubBenefits(musicService, freePrivateHosting, pastRoomsFirst = source.isLiveSetlistOffer)
                     } else {
                         if (source == PaywallSource.LIVE_HOST) {
                             FeatureRow(icon = Icons.Filled.GraphicEq, text = stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms else fm.corus.android.localization.CorusStrings.club_host_live_listening_rooms))
@@ -959,7 +959,7 @@ fun CymbalClubOfferSheet(
                 verticalArrangement = Arrangement.spacedBy(CorusSpacing.sm),
             ) {
                 if (source.isGeneralOffer) {
-                    GeneralClubBenefits(musicService, freePrivateHosting)
+                    GeneralClubBenefits(musicService, freePrivateHosting, pastRoomsFirst = source.isLiveSetlistOffer)
                 } else {
                     // Source-specific perk leads when present, since it's the reason the
                     // user opened the paywall (e.g. the favorites cap).
@@ -1217,14 +1217,22 @@ private fun OnboardingPlayStoreReviews() {
     }
 }
 
+private val PaywallSource.isLiveSetlistOffer: Boolean
+    get() = this == PaywallSource.LIVE_HISTORY || this == PaywallSource.LIVE_EXPORT
+
 private val PaywallSource.isGeneralOffer: Boolean
-    get() = this in setOf(PaywallSource.DEFAULT, PaywallSource.SETTINGS,
+    get() = isLiveSetlistOffer || this in setOf(PaywallSource.DEFAULT, PaywallSource.SETTINGS,
         PaywallSource.FIRST_POST, PaywallSource.THIRD_POST, PaywallSource.TENTH_POST)
 
 @Composable
-private fun GeneralClubBenefits(musicService: MusicService, freePrivateHosting: Boolean) {
+private fun GeneralClubBenefits(musicService: MusicService, freePrivateHosting: Boolean, pastRoomsFirst: Boolean = false) {
+    if (pastRoomsFirst) {
+        FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_past_live_rooms))
+    }
     ClubOnboardingPaywallContract.benefitStringResources(freePrivateHosting).forEach { OnboardingBenefitRow(it) }
-    FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_past_live_rooms))
+    if (!pastRoomsFirst) {
+        FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_past_live_rooms))
+    }
     FeatureRow(icon = Icons.Filled.Favorite, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_support))
 }
 
