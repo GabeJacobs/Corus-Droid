@@ -1,0 +1,55 @@
+{
+  "verified_at": "2026-12-01T00:45:11.581556+00:00",
+  "version_name": "1.7.1",
+  "version_code": 158,
+  "tracks": [
+    {
+      "track": "production",
+      "releases": [
+        {
+          "name": "1.7.1",
+          "versionCodes": [
+            "158"
+          ],
+          "releaseNotes": [
+            {
+              "language": "en-US",
+              "text": "Corus Live is getting better: smoother room browsing, complete setlists, improved playback and Talk connections, and updated translations.\n"
+            },
+            {
+              "language": "pt-BR",
+              "text": "O Corus Live está ainda melhor: navegação mais fluida pelas salas, listas completas das músicas tocadas, melhorias na reprodução e nas conexões de voz e traduções atualizadas.\n"
+            }
+          ],
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "track": "internal",
+      "releases": [
+        {
+          "name": "1.7.1",
+          "versionCodes": [
+            "158"
+          ],
+          "releaseNotes": [
+            {
+              "language": "en-US",
+              "text": "Corus Live is getting better: smoother room browsing, complete setlists, improved playback and Talk connections, and updated translations.\n"
+            },
+            {
+              "language": "pt-BR",
+              "text": "O Corus Live está ainda melhor: navegação mais fluida pelas salas, listas completas das músicas tocadas, melhorias na reprodução e nas conexões de voz e traduções atualizadas.\n"
+            }
+          ],
+          "status": "completed"
+        }
+      ]
+    }
+  ],
+  "rollout_fraction": 1.0,
+  "console_state": "Changes in review; Running quick checks for commonly found issues; Production 1.7.1 Start full rollout",
+  "managed_publishing": false,
+  "validation": "Signed release bundle build, release lint, signature and upload checksum verified. Unit test suite had multiple failures and was stopped; two Python test harnesses failed compilation."
+}
