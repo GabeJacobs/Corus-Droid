@@ -1,0 +1,33 @@
+{
+  "verified_at": "2026-12-01T03:30:31.893091+00:00",
+  "version_name": "1.7.1",
+  "version_code": 161,
+  "track": {
+    "track": "internal",
+    "releases": [
+      {
+        "name": "1.7.1",
+        "versionCodes": [
+          "161"
+        ],
+        "releaseNotes": [
+          {
+            "language": "pt-BR",
+            "text": "Telas do Corus Club atualizadas para acessar salas Live anteriores e exportar playlists.\n"
+          },
+          {
+            "language": "en-US",
+            "text": "Updated Club paywalls for past Live rooms and playlist exports.\n"
+          }
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "bundle": {
+    "versionCode": 161,
+    "sha1": "389ae448b4d6f7fb471c53b799806b00e705efc7",
+    "sha256": "a6a5f4db5a1636ceb916102c7c72c401253af30376cc42c2395069e9e86f70f1"
+  },
+  "archive_sha256_matches": true
+}

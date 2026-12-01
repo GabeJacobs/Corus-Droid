@@ -1,0 +1,17 @@
+{
+  "version_name": "1.7.1",
+  "version_code": 161,
+  "sha256": "a6a5f4db5a1636ceb916102c7c72c401253af30376cc42c2395069e9e86f70f1",
+  "size_bytes": 99093051,
+  "archive_path": "/Users/gabejacobs/Apps/Corus/Corus-Droid/app/release/1.7.1-161/Corus-1.7.1-161.aab",
+  "source_commit": "4c2301a944d1297bce4684920dbdb9e458a4d823",
+  "additional_uncommitted_source_paths": [
+    "app/src/main/java/fm/corus/android/ui/navigation/MainTabScreen.kt",
+    "app/src/main/java/fm/corus/android/ui/screens/feed/CommentsSheet.kt",
+    "app/src/main/java/fm/corus/android/ui/screens/feed/CommentsViewModel.kt",
+    "app/src/main/java/fm/corus/android/ui/screens/live/LivePresentation.kt",
+    "app/src/test/java/fm/corus/android/ui/screens/feed/CommentsViewModelLikePreloadTest.kt",
+    "app/src/test/java/fm/corus/android/ui/screens/live/LiveMiniPlayerControlsTest.kt"
+  ],
+  "additional_source_diff_sha256": "10be92621c30e96241d94ac887a7e950881f636c8bf82308ce738611085dc164"
+}

@@ -1,0 +1,33 @@
+{
+  "version_name": "1.7.1",
+  "version_code": 161,
+  "release_build": "bundleRelease passed",
+  "release_critical_lint": "lintVitalRelease passed",
+  "signature_verification": "jarsigner: jar verified",
+  "focused_tests": [
+    {
+      "name": "fm.corus.android.ui.screens.live.LiveSetlistAccessTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "fm.corus.android.ui.screens.live.LiveSetlistNavigationTest",
+      "tests": "8",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "fm.corus.android.ui.screens.live.LiveSetlistExportTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ],
+  "test_fixture_correction": "LiveSetlistNavigationTest now supplies the existing fullClubAccess StateFlow; observed missing-mock NPE before correction; all three suites pass afterward. No application code changed for this test fix.",
+  "full_lint": "Not rerun; prior release had 76 preexisting lint errors.",
+  "device_verification": "Not repeated for the paywall list correction; Android compile and prior iOS visual preview passed."
+}

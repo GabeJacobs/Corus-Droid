@@ -81,6 +81,7 @@ class LiveSetlistNavigationTest {
             onBlocking { fullSetlist("saved-room") } doSuspendableAnswer { emptyList<LiveTrack>() to true }
         }
         whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        whenever(vm.fullClubAccess).thenReturn(MutableStateFlow(true))
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState()))
         val room = LiveRoom("saved-room", mapOf("title" to "Saved show", "status" to "ended"))
         compose.setContent {
@@ -101,6 +102,7 @@ class LiveSetlistNavigationTest {
             onBlocking { fullSetlist("play-room") } doSuspendableAnswer { tracks to true }
         }
         whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        whenever(vm.fullClubAccess).thenReturn(MutableStateFlow(true))
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState()))
         val room = LiveRoom("play-room", mapOf("title" to "Full show", "status" to "ended"))
         compose.setContent {
@@ -121,6 +123,7 @@ class LiveSetlistNavigationTest {
             onBlocking { exportSetlist("apple-room") } doSuspendableAnswer { "https://music.apple.com/library/playlists" }
         }
         whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        whenever(vm.fullClubAccess).thenReturn(MutableStateFlow(true))
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(
             setlistExportProvider = fm.corus.android.data.model.MusicService.APPLE_MUSIC)))
         val room = LiveRoom("apple-room", mapOf("title" to "Full show", "status" to "ended"))
@@ -144,6 +147,7 @@ class LiveSetlistNavigationTest {
             onBlocking { fullSetlist("source-room") } doSuspendableAnswer { listOf(track) to true }
         }
         whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        whenever(vm.fullClubAccess).thenReturn(MutableStateFlow(true))
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState()))
         val room = LiveRoom("source-room", mapOf("title" to "Source set", "status" to "ended"))
         compose.setContent {
@@ -164,6 +168,7 @@ class LiveSetlistNavigationTest {
             onBlocking { fullSetlist("cold-room") } doSuspendableAnswer { history.await() }
         }
         whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        whenever(vm.fullClubAccess).thenReturn(MutableStateFlow(true))
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState()))
         val room = LiveRoom("cold-room", mapOf("title" to "Selected room", "recent" to listOf(
             mapOf("id" to "recent", "title" to "Recent window song", "durationMs" to 180000),
@@ -185,6 +190,7 @@ class LiveSetlistNavigationTest {
     fun songPushKeepsSetlistUnderneathAndBackRestoresScrollPosition() {
         val vm = mock<LiveViewModel>()
         whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        whenever(vm.fullClubAccess).thenReturn(MutableStateFlow(true))
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState()))
         val room = LiveRoom("room", mapOf(
             "title" to "Test Live Set",
