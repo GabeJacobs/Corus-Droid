@@ -5,21 +5,25 @@ root = Path(__file__).resolve().parents[1]
 relative = 'app/src/main/java/fm/corus/android/ui/screens/live/LiveVoice.kt'
 source = subprocess.check_output(['git', '-C', str(root), 'show', 'HEAD:' + relative], text=True) if '--baseline' in sys.argv else (root / relative).read_text()
 loops = source[source.index('        // Independent deadline:'):source.index('    fun isConnected(')]
+release = source[source.index('    private fun releaseIfReady('):source.index('    private fun timing(')]
 gate = (root / 'app/src/main/java/fm/corus/android/ui/screens/live/LiveVoiceReadiness.kt').read_text().split('internal data class', 1)[1]
 harness = '''import kotlinx.coroutines.*
 import java.util.UUID
 internal data class''' + gate + '''
-object SystemClock { fun elapsedRealtime() = System.nanoTime() / 1000000 }
+object SystemClock {
+ var offset = 0L
+ fun elapsedRealtime() = System.nanoTime() / 1000000 + offset
+}
 object Track { enum class Source { MICROPHONE } }
 class Publication(val source: Track.Source, val sid: String)
 class Local { val trackPublications = emptyMap<String, Publication>(); suspend fun setMicrophoneEnabled(value: Boolean) {} }
 class Identity(val value: String)
-class Remote(val identity: Identity?, val isMicrophoneEnabled: Boolean)
+class Remote(val identity: Identity?, val isMicrophoneEnabled: Boolean, val attributes: Map<String, String> = emptyMap())
 class Room {
  enum class State { CONNECTED, RECONNECTING }
  var state = State.CONNECTED
  val localParticipant = Local()
- val remoteParticipants = emptyMap<String, Remote>()
+ val remoteParticipants = mutableMapOf<String, Remote>()
 }
 class Probe(val sid: String, val seconds: Double)
 class Repository {
@@ -31,8 +35,9 @@ internal class Harness {
  var room: Room? = Room()
  val repository = Repository()
  var readinessGate: LiveVoiceReadinessGate? = LiveVoiceReadinessGate("s", "t", setOf("listener"))
- var readinessStartedAt = 0L
+ var readinessStartedAt = SystemClock.elapsedRealtime()
  var prepareNow: (() -> Unit)? = null
+ var microphoneDesired = true
  var readinessFailed = false
  var speechAllowed = false
  var requested = false
@@ -41,7 +46,10 @@ internal class Harness {
  val probes = mutableMapOf<String, Probe>()
  val legacySubscriptions = mutableSetOf<String>()
  var sent = 0
- fun releaseIfReady() { speechAllowed = readinessGate?.ready == true }
+ var measuredNonce: String? = null
+ val timings = mutableListOf<String>()
+ fun timing(stage: String, started: Long) { timings.add(stage) }
+''' + release + '''
  fun start(scope: CoroutineScope, connection: Room, roomId: String = "room", session: String = "s") {
   suspend fun send(message: LiveVoiceReadinessMessage, topic: String, uid: String? = null) { sent++ }
   suspend fun acknowledge(uid: String, message: LiveVoiceReadinessMessage) {}
@@ -57,12 +65,40 @@ fun main() = runBlocking {
  check(voice.sent > before) { "slow audience refresh blocked readiness probes" }
  check(voice.repository.calls == 1) { "refresh requests must not overlap" }
  val replacement = LiveVoiceReadinessGate("s", "t", setOf("listener"))
+ voice.readinessStartedAt = SystemClock.elapsedRealtime()
  voice.readinessGate = replacement
  voice.repository.result.complete(mapOf("readinessProtocol" to 1, "audienceIDs" to emptyList<String>()))
  delay(100)
  check(!replacement.ready) { "stale refresh released new microphone attempt" }
+ delay(250)
+ voice.room!!.remoteParticipants["listener"] = Remote(Identity("listener"), false)
+ SystemClock.offset = 5_000
+ delay(250)
+ check(!voice.speechAllowed) { "A connected listener still gets the six-second readiness window" }
+ SystemClock.offset = 6_000
+ withTimeout(1_000) { while (!voice.speechAllowed) delay(20) }
+ check(voice.timings == listOf("listener_readiness_timeout"))
+ SystemClock.offset = 10_001
+ delay(250)
+ check(!voice.readinessFailed) { "A connected listener's missing acknowledgment must not cause an error" }
  scope.cancel()
- println("PASS: Android probes continue during slow refresh; stale results ignored")
+
+ SystemClock.offset = 0
+ val noListener = Harness()
+ val fallbackScope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+ noListener.start(fallbackScope, noListener.room!!)
+ delay(250)
+ check(!noListener.speechAllowed) { "Microphone opened during the connection grace period" }
+ SystemClock.offset = 5_000
+ withTimeout(1_000) { while (!noListener.speechAllowed) delay(20) }
+ check(noListener.timings == listOf("listener_connect_timeout"))
+ SystemClock.offset = 10_001
+ delay(250)
+ check(!noListener.readinessFailed) { "An unconnected listener must not cause a microphone error" }
+ fallbackScope.cancel()
+
+ println("PASS: Talk opens at five seconds without a listener or at six seconds without acknowledgment")
+
 }
 '''
 with tempfile.TemporaryDirectory() as folder:

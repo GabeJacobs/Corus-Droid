@@ -143,13 +143,25 @@ internal class LiveVoice @Inject constructor(
     fun checkReadiness() { check(!readinessFailed) { "Live voice is unavailable." } }
 
     private fun releaseIfReady() {
+        val gate = readinessGate ?: return
         val people = room?.remoteParticipants?.values.orEmpty()
-        readinessGate?.allowLegacy(people.map { it.identity?.value.orEmpty() }.toSet(),
+        val connected = people.mapNotNull { it.identity?.value }.toSet()
+        gate.allowLegacy(connected,
             people.filter { it.attributes["corus.voiceReadiness"] == "1" }.map { it.identity?.value.orEmpty() }.toSet())
-        speechAllowed = microphoneDesired && readinessGate?.ready == true
-        readinessGate?.takeIf { it.ready && it.message.nonce != measuredNonce }?.let {
-            measuredNonce = it.message.nonce
-            timing("listener_ready", readinessStartedAt)
+        var outcome = "listener_ready"
+        if (microphoneDesired && !readinessFailed && room?.state == Room.State.CONNECTED && !gate.ready) {
+            val elapsed = SystemClock.elapsedRealtime() - readinessStartedAt
+            if (elapsed >= 5_000 && gate.allowWithoutConnectedAudience(connected)) {
+                outcome = "listener_connect_timeout"
+            } else if (elapsed >= 6_000) {
+                gate.allowAfterReadinessTimeout()
+                outcome = "listener_readiness_timeout"
+            }
+        }
+        speechAllowed = microphoneDesired && !readinessFailed && gate.ready
+        if (speechAllowed && gate.message.nonce != measuredNonce) {
+            measuredNonce = gate.message.nonce
+            timing(outcome, readinessStartedAt)
         }
     }
 
@@ -250,20 +262,26 @@ internal class LiveVoice @Inject constructor(
         }
         // Independent deadline: a slow membership refresh must not hold capture indefinitely.
         scope.launch {
-            var nonce: String? = null
-            var started = 0L
             while (isActive && room === connection) {
                 val gate = readinessGate
-                val now = SystemClock.elapsedRealtime()
-                if (gate != null && !gate.ready) {
-                    if (nonce != gate.message.nonce) { nonce = gate.message.nonce; started = now }
-                    if (now - started >= 10_000) {
-                        readinessFailed = true; speechAllowed = false
+                var nextCheck = 200L
+                if (microphoneDesired && !readinessFailed && gate != null && !gate.ready) {
+                    val elapsed = SystemClock.elapsedRealtime() - readinessStartedAt
+                    if (elapsed >= 5_000) releaseIfReady()
+                    val nextDeadline = when {
+                        elapsed < 5_000 -> 5_000L
+                        elapsed < 6_000 -> 6_000L
+                        else -> 10_000L
+                    }
+                    if (elapsed < nextDeadline) nextCheck = minOf(nextCheck, nextDeadline - elapsed)
+                    if (elapsed >= 10_000 && !gate.ready) {
+                        readinessFailed = true
+                        speechAllowed = false
                         connection.localParticipant.setMicrophoneEnabled(false)
                         return@launch
                     }
                 }
-                delay(200)
+                delay(nextCheck)
             }
         }
         // Refresh membership independently; HTTP must not pause prepare probes/acks.
@@ -279,12 +297,10 @@ internal class LiveVoice @Inject constructor(
                     gate.updateAudience(audience)
                     releaseIfReady()
                 } catch (error: CancellationException) { throw error }
-                catch (_: Exception) { /* The independent deadline still fails closed. */ }
+                catch (_: Exception) { /* The independent deadline can still check LiveKit presence. */ }
             }
         }
         scope.launch {
-            var nonce: String? = null
-            var started = 0L
             var wasReconnecting = false
             while (isActive && room === connection) {
                 val now = SystemClock.elapsedRealtime()
@@ -307,13 +323,7 @@ internal class LiveVoice @Inject constructor(
                     prepareNow?.invoke()
                 }
                 val gate = readinessGate
-                if (gate != null && !gate.ready) {
-                    if (nonce != gate.message.nonce) { nonce = gate.message.nonce; started = now }
-                    if (now - started >= 10_000) {
-                        readinessFailed = true; speechAllowed = false
-                        connection.localParticipant.setMicrophoneEnabled(false)
-                        return@launch
-                    }
+                if (!readinessFailed && gate != null && !gate.ready) {
                     try {
                         releaseIfReady()
                         if (!gate.ready) send(gate.message, "corus.voice.prepare.v1")

@@ -15,6 +15,12 @@ internal class LiveVoiceReadinessGate(session: String, track: String, audience: 
     fun acknowledge(from: String, value: LiveVoiceReadinessMessage) {
         if (from in audience && value == message) ready = true
     }
+    fun allowWithoutConnectedAudience(connected: Set<String>): Boolean {
+        if (ready || audience.any { it in connected }) return false
+        ready = true
+        return true
+    }
+    fun allowAfterReadinessTimeout() { ready = true }
     fun allowLegacy(connected: Set<String>, capable: Set<String>) {
         if (legacySubscribed && audience.intersect(capable).isEmpty() && audience.intersect(connected - capable).isNotEmpty()) ready = true
     }
