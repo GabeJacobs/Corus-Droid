@@ -174,30 +174,32 @@ fun FeedNavGraph(
         popExitTransition = { slideOutHorizontally(tween(400), targetOffsetX = { it }) },
     ) {
         composable<FeedTabRoute> {
-            FeedScreen(
-                scrollToTopTrigger = scrollToTopTrigger,
-                selectTasteMatchesTrigger = selectTasteMatchesTrigger,
-                isAtRoot = isFeedTabSelected,
-                onNavigateToPost = { postId -> navController.navigate(PostDetailRoute(postId)) },
-                onNavigateToUser = { user ->
-                    navController.navigate(
-                        user.toOtherProfileRoute(isFollowing = userRepository.isFollowing(user.id)),
-                    )
-                },
-                onNavigateToUserById = { userId -> navController.navigate(OtherProfileRoute(userId)) },
-                onNavigateToUserByUsername = navigateToUserByUsername,
-                onNavigateToComments = onShowComments,
-                onNavigateToLikes = { postId -> likesPostId = postId },
-                onNavigateToHashtag = { hashtag -> navController.navigate(HashtagFeedRoute(hashtag)) },
-                onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
-                onNavigateToFilm = { movieId -> navController.navigate(FilmDetailRoute(movieId)) },
-                onRepost = { post -> mainTabViewModel.setRepostOriginalPost(post) },
-                onShowReposters = { repostersPostId = it },
-                onNavigateToCompose = onNavigateToCompose,
-                onNavigateToArtist = if (artistPagesEnabled) { { route -> navController.navigate(route) } } else null,
-                onNavigateToDirector = if (artistPagesEnabled) { { route -> navController.navigate(route) } } else null,
-                onNavigateToAlbum = if (artistPagesEnabled) { { route -> navController.navigate(route) } } else null,
-            )
+            NavigationTransitionSurface(awaitContentDraw = true) {
+                FeedScreen(
+                    scrollToTopTrigger = scrollToTopTrigger,
+                    selectTasteMatchesTrigger = selectTasteMatchesTrigger,
+                    isAtRoot = isFeedTabSelected,
+                    onNavigateToPost = { postId -> navController.navigate(PostDetailRoute(postId)) },
+                    onNavigateToUser = { user ->
+                        navController.navigate(
+                            user.toOtherProfileRoute(isFollowing = userRepository.isFollowing(user.id)),
+                        )
+                    },
+                    onNavigateToUserById = { userId -> navController.navigate(OtherProfileRoute(userId)) },
+                    onNavigateToUserByUsername = navigateToUserByUsername,
+                    onNavigateToComments = onShowComments,
+                    onNavigateToLikes = { postId -> likesPostId = postId },
+                    onNavigateToHashtag = { hashtag -> navController.navigate(HashtagFeedRoute(hashtag)) },
+                    onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+                    onNavigateToFilm = { movieId -> navController.navigate(FilmDetailRoute(movieId)) },
+                    onRepost = { post -> mainTabViewModel.setRepostOriginalPost(post) },
+                    onShowReposters = { repostersPostId = it },
+                    onNavigateToCompose = onNavigateToCompose,
+                    onNavigateToArtist = if (artistPagesEnabled) { { route -> navController.navigate(route) } } else null,
+                    onNavigateToDirector = if (artistPagesEnabled) { { route -> navController.navigate(route) } } else null,
+                    onNavigateToAlbum = if (artistPagesEnabled) { { route -> navController.navigate(route) } } else null,
+                )
+            }
         }
         sharedDestinations(navController, mainTabViewModel, navigateToUserByUsername = navigateToUserByUsername, onShowComments = onShowComments, onShowPhoto = onShowPhoto, onShowLikes = { likesPostId = it }, onShowReposters = { repostersPostId = it }, isContainingTabSelected = isFeedTabSelected, artistPagesEnabled = artistPagesEnabled)
     }
@@ -255,7 +257,7 @@ fun SearchNavGraph(
         popExitTransition = { slideOutHorizontally(tween(400), targetOffsetX = { it }) },
     ) {
         composable<SearchTabRoute> {
-            SearchTransitionSurface {
+            NavigationTransitionSurface {
                 SearchScreen(
                     onPostMusic = { mainTabViewModel.requestMusicCompose() },
                     onNavigateToConcerts = { navController.navigate(ConcertsRoute) },
@@ -335,33 +337,33 @@ fun NotificationsNavGraph(
         popExitTransition = { slideOutHorizontally(tween(400), targetOffsetX = { it }) },
     ) {
         composable<NotificationsTabRoute> {
-            val bannerDismissed by mainTabViewModel.notificationReaskController.dismissedBanner.collectAsState()
-            val hasRequestedPush by mainTabViewModel.notificationReaskController.hasRequestedPushPermission.collectAsState()
-            NotificationsScreen(
-                scrollToTopTrigger = scrollToTopTrigger,
-                tabActivationTrigger = tabActivationTrigger,
-                onNavigateToPost = { postId -> navController.navigate(PostDetailRoute(postId)) },
-                onNavigateToConcert = { eventId -> navController.navigate(ConcertDetailRoute(eventId)) },
-                onNavigateToDiscovery = { type, id ->
-                    if (type == "concert_list") navController.navigate(ConcertAnnouncementRoute(id))
-                    else navController.navigate(EntityLinkRoute(type, id))
-                },
-                onNavigateToUser = { userId -> navController.navigate(OtherProfileRoute(userId)) },
-                hasRequestedPushPermission = hasRequestedPush,
-                onMarkPushPermissionRequested = {
-                    mainTabViewModel.notificationReaskController.markPushPermissionRequested()
-                },
-                onLogBannerEnable = { openedSettings ->
-                    mainTabViewModel.notificationReaskController.logBannerEnable(openedSettings)
-                },
-                disabledBannerDismissed = bannerDismissed,
-                onDismissDisabledBanner = {
-                    mainTabViewModel.notificationReaskController.dismissBanner()
-                },
-                onNavigateToPostComments = { postId, commentId ->
-                    navController.navigate(SinglePostCommentsRoute(postId, commentId))
-                },
-            )
+            NavigationTransitionSurface(awaitContentDraw = true) {
+                val bannerDismissed by mainTabViewModel.notificationReaskController.dismissedBanner.collectAsState()
+                val hasRequestedPush by mainTabViewModel.notificationReaskController.hasRequestedPushPermission.collectAsState()
+                NotificationsScreen(
+                    scrollToTopTrigger = scrollToTopTrigger,
+                    tabActivationTrigger = tabActivationTrigger,
+                    onNavigateToPost = { postId -> navController.navigate(PostDetailRoute(postId)) },
+                    onNavigateToConcert = { eventId -> navController.navigate(ConcertDetailRoute(eventId)) },
+                    onNavigateToDiscovery = { type, id -> navController.navigate(EntityLinkRoute(type, id)) },
+                    onNavigateToUser = { userId -> navController.navigate(OtherProfileRoute(userId)) },
+                    hasRequestedPushPermission = hasRequestedPush,
+                    onMarkPushPermissionRequested = {
+                        mainTabViewModel.notificationReaskController.markPushPermissionRequested()
+                    },
+                    onLogBannerEnable = { openedSettings ->
+                        mainTabViewModel.notificationReaskController.logBannerEnable(openedSettings)
+                    },
+                    disabledBannerDismissed = bannerDismissed,
+                    onDismissDisabledBanner = {
+                        mainTabViewModel.notificationReaskController.dismissBanner()
+                    },
+                    onNavigateToPostComments = { postId, commentId ->
+                        navController.navigate(SinglePostCommentsRoute(postId, commentId))
+                    },
+                )
+
+            }
         }
         sharedDestinations(navController, mainTabViewModel, navigateToUserByUsername = navigateToUserByUsername, onShowComments = onShowComments, onShowPhoto = onShowPhoto, onShowLikes = { likesPostId = it }, onShowReposters = { repostersPostId = it }, isContainingTabSelected = isContainingTabSelected, artistPagesEnabled = artistPagesEnabled)
     }
@@ -1110,12 +1112,6 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onBack = { navController.safePopBackStack() },
             onConcert = { navController.navigate(ConcertDetailRoute(it)) },
         )
-    }
-    composable<ConcertAnnouncementRoute> { entry ->
-        val route = entry.toRoute<ConcertAnnouncementRoute>()
-        fm.corus.android.ui.screens.destination.ConcertAnnouncementScreen(route.notificationId,
-            onBack = { navController.safePopBackStack() },
-            onConcert = { navController.navigate(ConcertDetailRoute(it)) })
     }
     composable<ConcertDetailRoute> { entry ->
         val route = entry.toRoute<ConcertDetailRoute>()

@@ -129,7 +129,7 @@ internal fun LiveListenersSheet(
                 HorizontalDivider(color = CorusColors.Divider, thickness = 0.5.dp)
             }
             LazyColumn(Modifier.weight(1f).padding(top = 4.dp)) {
-                if (visibleListeners.isEmpty()) {
+                if (visibleListeners.isEmpty() && (failed || roster == null || query.isNotEmpty())) {
                     item {
                         Box(
                             Modifier.fillMaxWidth().heightIn(min = 160.dp),
@@ -138,8 +138,7 @@ internal fun LiveListenersSheet(
                             when {
                                 failed -> LiveText(stringResource(CorusStrings.common_error_7104f711), color = CorusColors.Secondary)
                                 roster == null -> CircularProgressIndicator(color = CorusColors.Accent)
-                                query.isNotEmpty() -> LiveText(stringResource(CorusStrings.follow_list_no_results), color = CorusColors.Secondary)
-                                else -> LiveText(stringResource(CorusStrings.corus_live_no_listeners_yet), color = CorusColors.Secondary)
+                                else -> LiveText(stringResource(CorusStrings.follow_list_no_results), color = CorusColors.Secondary)
                             }
                         }
                     }

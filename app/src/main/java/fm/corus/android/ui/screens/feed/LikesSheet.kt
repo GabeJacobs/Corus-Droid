@@ -117,7 +117,7 @@ private fun LikesSheetContent(
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (isLoading && likers.isEmpty()) {
-                items(10) { SkeletonLikerRow() }
+                items(10) { CorusUserListSkeletonRow() }
             } else if (filteredLikers.isEmpty()) {
                 item(key = "empty") {
                     Box(
@@ -305,7 +305,7 @@ internal fun CorusUserListRow(
 }
 
 @Composable
-private fun SkeletonLikerRow() {
+internal fun CorusUserListSkeletonRow() {
     Row(
         modifier = Modifier
             .fillMaxWidth()

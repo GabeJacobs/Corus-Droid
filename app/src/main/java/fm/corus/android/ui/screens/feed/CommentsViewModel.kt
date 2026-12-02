@@ -392,7 +392,7 @@ class CommentsViewModel @Inject constructor(
         _replyingTo.value = comment
     }
 
-    fun loadComments(postId: String) {
+    fun loadComments(postId: String, initialReplyToCommentId: String? = null) {
         val postChanged = this.postId != postId
         this.postId = postId
         _loadedPostId.value = postId
@@ -417,7 +417,7 @@ class CommentsViewModel @Inject constructor(
         attachCommentsListener(postId)
         viewModelScope.launch {
             _isLoading.value = true
-            fetchAndApplyComments(postId)
+            fetchAndApplyComments(postId, initialReplyToCommentId)
             _isLoading.value = false
         }
     }
@@ -427,13 +427,19 @@ class CommentsViewModel @Inject constructor(
      * the initial load (which toggles `isLoading`) and the real-time listener's
      * background reload (which must not flash a spinner over the existing list).
      */
-    private suspend fun fetchAndApplyComments(postId: String) {
+    private suspend fun fetchAndApplyComments(postId: String, initialReplyToCommentId: String? = null) {
         try {
             val allComments = postRepository.getComments(postId)
                 .filter { !userRepository.isUserHidden(it.user.id) }
             val topLevel = allComments.filter { it.parentCommentId == null }
             val replies = allComments.filter { it.parentCommentId != null }
                 .groupBy { it.parentCommentId!! }
+
+            // Resolve the player's reply only after this post's comments arrive. Background
+            // listener reloads don't carry this intent, so cancelling a reply stays cancelled.
+            if (this.postId == postId && initialReplyToCommentId != null && _replyingTo.value == null) {
+                _replyingTo.value = allComments.firstOrNull { it.id == initialReplyToCommentId }
+            }
 
             // Heart state must land in the SAME state update as the comments so
             // already-liked hearts paint filled on first frame instead of

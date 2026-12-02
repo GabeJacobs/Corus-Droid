@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_preview_title">방에 있는 사람</string>
+    <string name="live_preview_listening">듣는 중</string>
+    <string name="live_preview_person_listening">%1$s 님이 듣는 중</string>
+    <string name="live_preview_error">리스너를 불러오지 못했습니다.</string>
+    <string name="live_preview_load_more">더 보기</string>
+</resources>

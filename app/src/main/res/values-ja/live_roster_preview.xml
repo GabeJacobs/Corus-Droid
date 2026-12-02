@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_preview_title">ルームにいる人</string>
+    <string name="live_preview_listening">リスニング中</string>
+    <string name="live_preview_person_listening">%1$sがリスニング中</string>
+    <string name="live_preview_error">リスナーを読み込めませんでした。</string>
+    <string name="live_preview_load_more">もっと見る</string>
+</resources>

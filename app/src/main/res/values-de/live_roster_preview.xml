@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_preview_title">Im Raum</string>
+    <string name="live_preview_listening">Hört zu</string>
+    <string name="live_preview_person_listening">%1$s hört zu</string>
+    <string name="live_preview_error">Zuhörer konnten nicht geladen werden.</string>
+    <string name="live_preview_load_more">Mehr laden</string>
+</resources>

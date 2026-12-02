@@ -24,6 +24,8 @@ import javax.inject.Inject
 import kotlin.math.ceil
 import kotlin.math.log10
 
+internal class LiveVoiceReadinessTimeout : IllegalStateException("Live voice is unavailable.")
+
 internal data class LiveRecording(val bytes: ByteArray, val seconds: Double)
 
 internal const val LiveVoiceMeterSegmentCount = 8
@@ -44,6 +46,7 @@ internal class LiveVoice @Inject constructor(
     private var room: Room? = null
     private var session: String? = null
     private var receivedRemoteMicrophone = false
+    private val seenRemoteMicrophoneIDs = mutableSetOf<String>()
     private var scope: CoroutineScope? = null
     private var readinessEnabled = false
     private var audience = emptySet<String>()
@@ -101,7 +104,7 @@ internal class LiveVoice @Inject constructor(
             }
         }
         val participant = room?.localParticipant ?: return
-        checkReadiness()
+        if (publish) checkReadiness() else readinessFailed = false
         if (requested == publish && participant.isMicrophoneEnabled == publish) {
             if (readinessEnabled) releaseIfReady() else speechAllowed = publish && microphoneDesired
             return
@@ -140,7 +143,9 @@ internal class LiveVoice @Inject constructor(
         }
     }
 
-    fun checkReadiness() { check(!readinessFailed) { "Live voice is unavailable." } }
+    fun checkReadiness() {
+        if (readinessFailed) throw LiveVoiceReadinessTimeout()
+    }
 
     private fun releaseIfReady() {
         val gate = readinessGate ?: return
@@ -277,8 +282,6 @@ internal class LiveVoice @Inject constructor(
                     if (elapsed >= 10_000 && !gate.ready) {
                         readinessFailed = true
                         speechAllowed = false
-                        connection.localParticipant.setMicrophoneEnabled(false)
-                        return@launch
                     }
                 }
                 delay(nextCheck)
@@ -354,7 +357,7 @@ internal class LiveVoice @Inject constructor(
         // Intentionally muted publications are settled, rather than loading.
         if (microphones.any { !it.muted && it.track != null }) receivedRemoteMicrophone = true
         return !receivedRemoteMicrophone &&
-            (microphones.isEmpty() || microphones.any { !it.muted })
+            (seenRemoteMicrophoneIDs.isEmpty() || microphones.any { !it.muted })
     }
 
     fun holdingTalkPresentation(session: String): Boolean {
@@ -376,6 +379,21 @@ internal class LiveVoice @Inject constructor(
         }.toMap()
     }
 
+    fun mutedRemoteMicrophoneIDs(session: String): Set<String> {
+        val connection = room ?: return emptySet()
+        if (!isConnected(session)) return emptySet()
+        val microphones = connection.remoteParticipants.values.mapNotNull { participant ->
+            val uid = participant.identity?.value ?: return@mapNotNull null
+            uid to participant.getTrackPublication(Track.Source.MICROPHONE)
+        }
+        // Readiness-aware publishers remove the muted track but stay in the voice room.
+        seenRemoteMicrophoneIDs.retainAll(microphones.map { it.first }.toSet())
+        return microphones.filter { (uid, microphone) ->
+            if (microphone != null) seenRemoteMicrophoneIDs.add(uid)
+            uid in seenRemoteMicrophoneIDs && microphone?.muted != false
+        }.map { it.first }.toSet()
+    }
+
     fun unmutedMicrophoneIDs(session: String): Set<String> {
         val connection = room ?: return emptySet()
         if (this.session != session || connection.state != Room.State.CONNECTED) return emptySet()
@@ -393,6 +411,7 @@ internal class LiveVoice @Inject constructor(
         for (probe in probes.values) probe.track.removeSink(probe.sink)
         probes.clear(); challenges.clear(); legacySubscriptions.clear(); audience = emptySet()
         receivedRemoteMicrophone = false
+        seenRemoteMicrophoneIDs.clear()
         room?.disconnect()
         room?.release()
         room = null

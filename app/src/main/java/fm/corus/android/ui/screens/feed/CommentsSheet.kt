@@ -121,6 +121,7 @@ fun CommentsBottomSheet(
     onNavigateToDirector: ((CommentAttachedDirector) -> Unit)? = null,
     /** When true, focus the composer on open (full-player "Add a comment"). */
     autoFocusInput: Boolean = false,
+    initialReplyToCommentId: String? = null,
 ) {
     val viewModel: CommentsViewModel = hiltViewModel()
     // Custom two-detent sheet (see CorusDraggableSheet): opens at the half-height
@@ -159,6 +160,7 @@ fun CommentsBottomSheet(
             onNavigateToAlbum = onNavigateToAlbum?.let { cb -> { album -> navigateClosing { cb(album) } } },
             onNavigateToDirector = onNavigateToDirector?.let { cb -> { director -> navigateClosing { cb(director) } } },
             autoFocusInput = autoFocusInput,
+            initialReplyToCommentId = initialReplyToCommentId,
         )
     }
 }
@@ -216,6 +218,7 @@ private fun CommentsSheetContent(
     onNavigateToAlbum: ((CommentAttachedAlbum) -> Unit)? = null,
     onNavigateToDirector: ((CommentAttachedDirector) -> Unit)? = null,
     autoFocusInput: Boolean = false,
+    initialReplyToCommentId: String? = null,
 ) {
     val comments by viewModel.comments.collectAsState()
     val repliesByParent by viewModel.repliesByParent.collectAsState()
@@ -302,7 +305,7 @@ private fun CommentsSheetContent(
     }
 
     LaunchedEffect(postId) {
-        viewModel.loadComments(postId)
+        viewModel.loadComments(postId, initialReplyToCommentId)
         viewModel.loadPost(postId)
     }
 
@@ -345,10 +348,11 @@ private fun CommentsSheetContent(
     // the top of the list area rather than centering, so it stays visible above the keyboard
     // that opens at the same time. Index mirrors the LazyColumn's flattened order below:
     // an optional header (voice note / caption) row, then each comment followed by its replies.
-    LaunchedEffect(replyingTo?.id) {
+    val hasCommentHeader = !post?.voiceNoteURL.isNullOrEmpty() || !post?.caption.isNullOrEmpty()
+    LaunchedEffect(replyingTo?.id, hasCommentHeader, isLoadingNow, showSkeleton) {
+        if (isLoadingNow || showSkeleton) return@LaunchedEffect
         val targetId = replyingTo?.id ?: return@LaunchedEffect
-        val hasHeader = !post?.voiceNoteURL.isNullOrEmpty() || !post?.caption.isNullOrEmpty()
-        var index = if (hasHeader) 1 else 0
+        var index = if (hasCommentHeader) 1 else 0
         var found = -1
         run {
             comments.forEach { comment ->
@@ -377,7 +381,7 @@ private fun CommentsSheetContent(
     // Re-key on blockReason: if the post hasn't loaded yet we don't know whether
     // the composer will render, so wait until the gate resolves before grabbing
     // focus (otherwise requestFocus throws on a detached FocusRequester).
-    if (autoFocusInput) {
+    if (autoFocusInput && initialReplyToCommentId == null) {
         LaunchedEffect(blockReason) {
             if (blockReason == null) focusRequester.requestFocus()
         }

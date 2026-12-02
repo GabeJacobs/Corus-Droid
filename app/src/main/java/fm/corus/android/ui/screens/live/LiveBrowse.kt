@@ -6,6 +6,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -38,6 +39,7 @@ import fm.corus.android.ui.components.LocalSkipImageRevealWhenCached
 import fm.corus.android.ui.components.ShimmerAsyncImage
 import com.valentinilk.shimmer.shimmer
 import fm.corus.android.R
+import fm.corus.android.data.model.CymbalUser
 import fm.corus.android.localization.CorusStrings
 import fm.corus.android.ui.components.rememberReducedMotion
 import fm.corus.android.ui.theme.LocalCorusDarkTheme
@@ -90,7 +92,10 @@ internal class LiveBrowsePageState {
 }
 
 @Composable
-internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive: Boolean, refreshID: Int = 0, searchResults: Boolean = false) {
+internal fun LiveBrowseScreen(
+    query: String, listState: LazyGridState, isActive: Boolean, refreshID: Int = 0, searchResults: Boolean = false,
+    onProfile: (CymbalUser) -> Unit = {},
+) {
     val live = LocalLiveNavigation.current ?: return
     val vm = live.viewModel
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -100,6 +105,7 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
     // Restore the scope alongside the grid when Back recreates the browse page.
     var mine by rememberSaveable(ui.uid) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var rosterRoom by remember(ui.uid) { mutableStateOf<LiveDiscoverySnapshotEntry?>(null) }
     val scope = if (mine && !searchResults) "mine" else "past"
     val model = remember(ui.uid, scope, normalized) { vm.browseModel(ui.uid, scope, normalized) }
     val activeSnapshot = remember(ui.uid, normalized) { vm.discoverySnapshotModel(ui.uid, normalized) }
@@ -115,7 +121,7 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
         if (refreshID > 0 && isActive) {
             vm.event("browse_refreshed", source = scope)
             launch { model.load(vm, scope, normalized, reset = true) }
-            launch { activeSnapshot.load(vm, normalized) }
+            launch { activeSnapshot.load(vm, normalized, refreshRanking = true) }
         }
     }
     LaunchedEffect(activeSnapshot, isActive, resumed, live.state.access != null) {
@@ -161,6 +167,19 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
             onLoadMore = { model.load(vm, "past", normalized) })
         return
     }
+    fun openRoom(room: LiveRoom) {
+        vm.event("browse_room_opened", source = "live_browse", roomId = room.id)
+        vm.join(room.id)
+    }
+    rosterRoom?.let { entry ->
+        key(entry.room.id) {
+            LiveRosterPreview(
+                entry = entry, vm = vm, close = { rosterRoom = null },
+                onJoin = { rosterRoom = null; openRoom(entry.room) },
+                onProfile = { person -> rosterRoom = null; onProfile(person) },
+            )
+        }
+    }
     val hasConfirmedNoLiveRooms = completeSnapshot != null && active.isEmpty()
     val goLiveButton: @Composable () -> Unit = {
         Button(onClick = { vm.event("browse_go_live", source = "live_browse"); vm.openSetup() }, enabled = live.state.canOpenSetup,
@@ -168,7 +187,7 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
             colors = ButtonDefaults.buttonColors(containerColor = CorusColors.Accent, contentColor = Color.White),
             shape = RoundedCornerShape(50), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)) {
             Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
-            Text(stringResource(CorusStrings.corus_live_go_live), style = CorusFont.captionMedium)
+            Text(stringResource(CorusStrings.corus_live_go_live), style = CorusFont.captionMedium, fontWeight = FontWeight.SemiBold)
         }
     }
     LazyVerticalGrid(columns = GridCells.Fixed(columns), state = listState,
@@ -190,10 +209,10 @@ internal fun LiveBrowseScreen(query: String, listState: LazyGridState, isActive:
         if (active.isNotEmpty()) {
             items(active, key = { "active-${it.room.id}" }, span = { GridItemSpan(maxLineSpan) }) { entry ->
                 val room = entry.room
-                LiveBrowseActiveCard(room, entry.peopleCount, previews = entry.previews) {
-                    vm.event("browse_room_opened", source = "live_browse", roomId = room.id)
-                    vm.join(room.id)
-                }
+                LiveBrowseActiveCard(
+                    room, entry.peopleCount, previews = entry.previews, listeningFriend = entry.listeningFriend,
+                    previewPeople = if (entry.rosterPreviewAvailable) ({ if (rosterRoom == null) rosterRoom = entry }) else null,
+                ) { openRoom(room) }
             }
         } else if (completeSnapshot == null && !activeSnapshot.failed) {
             item(key = "active-loading", span = { GridItemSpan(maxLineSpan) }) { LiveBrowseActiveSkeleton() }
@@ -261,23 +280,50 @@ private fun LiveBrowseDot(active: Boolean) {
 }
 
 @Composable
-internal fun LiveBrowseActiveCard(room: LiveRoom, people: Int?, previews: List<LiveTrack>? = null, open: () -> Unit) {
+internal fun LiveBrowseActiveCard(
+    room: LiveRoom, people: Int?, previews: List<LiveTrack>? = null, listeningFriend: LivePerson? = null,
+    previewPeople: (() -> Unit)? = null, open: () -> Unit,
+) {
     val large = LocalConfiguration.current.fontScale > 1.3f
     val artworkTracks = previews ?: (listOfNotNull(room.current) + room.recent)
     val peopleLabel = stringResource(R.string.search_trending_people)
     val loadingLabel = stringResource(CorusStrings.common_loading)
+    val rosterLabel = stringResource(R.string.live_preview_title)
     val dark = LocalCorusDarkTheme.current
     val countForeground = if (dark) Color(0xFFB0B0B6) else Color(0xFF74747C)
     val details: @Composable ColumnScope.() -> Unit = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Text(room.title, Modifier.weight(1f), color = CorusColors.Text,
-                style = CorusFont.songTitle.copy(fontSize = 16.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                style = CorusFont.songTitle.copy(fontSize = 15.sp, lineHeight = 20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.background(CorusColors.Accent.copy(alpha = if (dark) .16f else .09f), RoundedCornerShape(50))
-                .padding(horizontal = 5.dp, vertical = 2.dp).widthIn(min = 26.dp).clearAndSetSemantics { contentDescription = people?.let { "${java.text.NumberFormat.getIntegerInstance().format(it)} $peopleLabel" } ?: loadingLabel }) {
-                Icon(Icons.Default.Person, null, tint = countForeground, modifier = Modifier.size(12.dp))
-                if (people != null) Text(java.text.NumberFormat.getIntegerInstance().format(people), style = CorusFont.caption.copy(fontWeight = FontWeight.Medium), color = countForeground)
-                else Box(Modifier.size(12.dp, 10.dp).background(CorusColors.Skeleton, RoundedCornerShape(3.dp)))
+            val localizedCount = people?.let { java.text.NumberFormat.getIntegerInstance().format(it) }
+            val countContent: @Composable () -> Unit = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.background(
+                        CorusColors.Accent.copy(alpha = if (dark) .16f else .09f), RoundedCornerShape(50),
+                    ).padding(horizontal = 6.dp, vertical = 2.dp).widthIn(min = 26.dp),
+                ) {
+                    Icon(Icons.Default.Person, null, tint = countForeground, modifier = Modifier.size(12.dp))
+                    if (localizedCount != null) Text(localizedCount, style = CorusFont.captionMedium, color = countForeground)
+                    else Box(Modifier.size(12.dp, 10.dp).background(CorusColors.Skeleton, RoundedCornerShape(3.dp)))
+                    if (previewPeople != null) Icon(Icons.Default.ExpandMore, null, tint = countForeground, modifier = Modifier.size(12.dp))
+                }
+            }
+            if (previewPeople != null) {
+                Box(
+                    Modifier.clickable(role = Role.Button, onClick = previewPeople)
+                        .semantics { contentDescription = listOfNotNull(rosterLabel, localizedCount).joinToString(", ") }
+                        .widthIn(min = 48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.clearAndSetSemantics {}) { countContent() }
+                }
+            } else {
+                Box(Modifier.clearAndSetSemantics { contentDescription = localizedCount?.let { "$it $peopleLabel" } ?: loadingLabel }) {
+                    countContent()
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -300,11 +346,28 @@ internal fun LiveBrowseActiveCard(room: LiveRoom, people: Int?, previews: List<L
             }
             Column {
                 Text("@${dj.username.trimStart('@')}", style = CorusFont.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = CorusColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                LiveText(stringResource(if (room.current != null && room.voiceMode != "talk") R.string.corus_live_djing_now else CorusStrings.live_dj_label), CorusFont.caption, CorusColors.Secondary)
+                val talking = room.voiceMode == "talk"
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (talking) Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(12.dp), tint = CorusColors.Accent)
+                    LiveText(stringResource(when {
+                        talking -> CorusStrings.live_browse_talking
+                        room.current != null -> R.string.corus_live_djing_now
+                        else -> CorusStrings.live_dj_label
+                    }), CorusFont.caption, if (talking) CorusColors.Accent else CorusColors.Secondary)
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
-        LiveText(stringResource(CorusStrings.live_room_created_by, "@${(room.creator ?: room.host).username.trimStart('@')}"), CorusFont.caption, CorusColors.Secondary, lines = 1)
+        if (listeningFriend != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                LiveAvatar(listeningFriend, 15.dp)
+                LiveText(stringResource(R.string.live_preview_person_listening, "@${listeningFriend.username.trimStart('@')}"),
+                    CorusFont.caption, CorusColors.Secondary, lines = 1)
+            }
+        } else {
+            LiveText(stringResource(CorusStrings.live_room_created_by, "@${(room.creator ?: room.host).username.trimStart('@')}"),
+                CorusFont.caption, CorusColors.Secondary, lines = 1)
+        }
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CorusColors.CardBackground).clickable(onClick = open).padding(12.dp)) {
         if (large) { LiveBrowseArtwork(room, artworkTracks, Modifier.size(96.dp)); Spacer(Modifier.height(10.dp)); details() }
@@ -348,8 +411,11 @@ internal fun LiveBrowseArtwork(room: LiveRoom, tracks: List<LiveTrack>, modifier
             }
             urls.isNotEmpty() -> {
                 LiveBrowseRemoteArtwork(urls.first(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                Row(Modifier.align(Alignment.BottomEnd).padding(3.dp)) {
-                    urls.drop(1).forEach { LiveBrowseRemoteArtwork(it, null, Modifier.size(30.dp).background(CorusColors.CardBackground).padding(1.dp), contentScale = ContentScale.Fit) }
+                Row(Modifier.align(Alignment.BottomEnd).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    urls.drop(1).forEach { LiveBrowseRemoteArtwork(it, null,
+                        Modifier.size(30.dp).clip(RoundedCornerShape(4.dp))
+                            .border(2.dp, CorusColors.CardBackground, RoundedCornerShape(4.dp)),
+                        contentScale = ContentScale.Fit) }
                 }
             }
             else -> Icon(Icons.Default.MusicNote, null, Modifier.size(28.dp).align(Alignment.Center), tint = CorusColors.Accent)

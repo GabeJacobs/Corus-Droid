@@ -739,4 +739,9 @@
     <string name="corus_club_feature_past_live_rooms">"지난 Live 방 이용"</string>
     <string name="corus_club_live_export_subtitle">"Corus Club으로 Live 세트리스트를 플레이리스트로 내보내세요."</string>
     <string name="corus_club_live_history_subtitle">"지난 모든 Live 방의 세트리스트를 확인하고 플레이리스트로 내보내세요."</string>
+    <string name="corus_live_song_liked_by_pair">"%1$s님과 %2$s님이 이 곡을 좋아합니다"</string>
+    <string name="corus_live_song_liked_by_pair_many">"%1$s님, %2$s님 외 %3$s명이 이 곡을 좋아합니다"</string>
+    <string name="corus_live_song_liked_by_pair_one_other">"%1$s님, %2$s님 외 1명이 이 곡을 좋아합니다"</string>
+    <string name="corus_live_browse_talking">"이야기 중"</string>
+    <string name="corus_live_host_is_muted">"%1$s 님이 마이크를 음소거했어요"</string>
 </resources>

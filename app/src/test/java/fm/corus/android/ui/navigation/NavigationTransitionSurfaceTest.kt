@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class)
-class SearchTransitionSurfaceTest {
+class NavigationTransitionSurfaceTest {
     @get:Rule val compose = createComposeRule()
 
     private class Owner : LifecycleOwner {
@@ -30,14 +30,33 @@ class SearchTransitionSurfaceTest {
         override val lifecycle: Lifecycle get() = registry
     }
 
+    @Test fun openingMoreRoutesEvictsTheOldestSnapshot() {
+        val oldest = NavigationTransitionFrame().apply { image = ImageBitmap(4, 4) }
+        val middle = NavigationTransitionFrame().apply { image = ImageBitmap(4, 4) }
+        val newest = NavigationTransitionFrame().apply { image = ImageBitmap(4, 4) }
+        org.junit.Assert.assertNull(oldest.image)
+        org.junit.Assert.assertNotNull(middle.image)
+        org.junit.Assert.assertNotNull(newest.image)
+        middle.image = null
+        newest.image = null
+    }
+
+    @Test fun removingTheRouteReleasesItsSnapshot() {
+        val store = androidx.lifecycle.ViewModelStore()
+        val frame = NavigationTransitionFrame().apply { image = ImageBitmap(4, 4) }
+        store.put("navigation-frame", frame)
+        store.clear()
+        org.junit.Assert.assertNull(frame.image)
+    }
+
     @Test fun cachedFrameDefersLiveContentUntilBackHasFinished() {
         val owner = Owner()
-        val frame = SearchTransitionFrame().apply { image = ImageBitmap(4, 4) }
+        val frame = NavigationTransitionFrame().apply { image = ImageBitmap(4, 4) }
         compose.setContent {
             val configuration = LocalConfiguration.current
             frame.configuration = Triple(configuration.screenWidthDp, configuration.screenHeightDp, configuration.uiMode)
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                SearchTransitionSurface(frame) { Text("Live Search") }
+                NavigationTransitionSurface(frame) { Text("Live Search") }
             }
         }
         compose.onNodeWithText("Live Search").assertDoesNotExist()
@@ -46,11 +65,32 @@ class SearchTransitionSurfaceTest {
         org.junit.Assert.assertNull(frame.image)
     }
 
+    @Test fun restoredFeedSkipsCachedArtworkRevealAfterBack() {
+        val owner = Owner()
+        val frame = NavigationTransitionFrame().apply { image = ImageBitmap(4, 4) }
+        var skipsReveal = false
+        compose.setContent {
+            val configuration = LocalConfiguration.current
+            frame.configuration = Triple(configuration.screenWidthDp, configuration.screenHeightDp, configuration.uiMode)
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                NavigationTransitionSurface(frame, awaitContentDraw = true) {
+                    skipsReveal = fm.corus.android.ui.components.LocalSkipImageRevealWhenCached.current
+                    Text("Live Feed")
+                }
+            }
+        }
+        compose.onNodeWithText("Live Feed").assertDoesNotExist()
+        compose.runOnIdle { owner.registry.currentState = Lifecycle.State.RESUMED }
+        compose.onNodeWithText("Live Feed").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(64)
+        compose.runOnIdle { org.junit.Assert.assertTrue(skipsReveal) }
+    }
+
     @Test fun restoredRouteWithoutAFrameRendersLiveContent() {
         val owner = Owner()
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                SearchTransitionSurface(SearchTransitionFrame()) { Text("Live Search") }
+                NavigationTransitionSurface(NavigationTransitionFrame()) { Text("Live Search") }
             }
         }
         compose.onNodeWithText("Live Search").assertIsDisplayed()
@@ -58,12 +98,12 @@ class SearchTransitionSurfaceTest {
 
     @Test fun changedWindowConfigurationDiscardsTheOldFrame() {
         val owner = Owner()
-        val frame = SearchTransitionFrame().apply { image = ImageBitmap(4, 4) }
+        val frame = NavigationTransitionFrame().apply { image = ImageBitmap(4, 4) }
         compose.setContent {
             val configuration = LocalConfiguration.current
             frame.configuration = Triple(configuration.screenWidthDp + 1, configuration.screenHeightDp, configuration.uiMode)
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                SearchTransitionSurface(frame) { Text("Live Search") }
+                NavigationTransitionSurface(frame) { Text("Live Search") }
             }
         }
         compose.onNodeWithText("Live Search").assertIsDisplayed()

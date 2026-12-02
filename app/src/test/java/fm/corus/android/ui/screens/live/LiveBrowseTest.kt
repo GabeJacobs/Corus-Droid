@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.*
@@ -53,7 +54,7 @@ class LiveBrowseTest {
         whenever(vm.browseModel("viewer", "past", "")).thenReturn(model)
         whenever(vm.browseModel("viewer", "active", "")).thenReturn(LiveBrowsePageState())
         val nav = LiveNavigation(LiveNavigationState(access, false, (1..10).map { room(it.toString()) },
-            emptyMap(), trendingRoom = null, showGoLive = true, canOpenSetup = true,
+            emptyMap(), trendingRooms = emptyList(), showGoLive = true, canOpenSetup = true,
             mixedSaves = null, mixedSavesLoading = false, mixedSavesHasMore = false, mixedSavesFailed = false), vm, {})
         whenever(vm.discoverySnapshotModel("viewer", "")).thenReturn(LiveDiscoverySnapshotState().apply {
             snapshot = LiveDiscoverySnapshot(nav.state.discovery.map { LiveDiscoverySnapshotEntry(it, emptyList(), 3, 3 + 1 + it.djs.size) }, 0)
@@ -76,7 +77,7 @@ class LiveBrowseTest {
         whenever(vm.browseModel("viewer", "past", "")).thenReturn(model)
         whenever(vm.browseModel("viewer", "active", "")).thenReturn(LiveBrowsePageState())
         val nav = LiveNavigation(LiveNavigationState(access, false, (1..2).map { room(it.toString()) },
-            emptyMap(), trendingRoom = null, showGoLive = true, canOpenSetup = true,
+            emptyMap(), trendingRooms = emptyList(), showGoLive = true, canOpenSetup = true,
             mixedSaves = null, mixedSavesLoading = false, mixedSavesHasMore = false, mixedSavesFailed = false), vm, {})
         whenever(vm.discoverySnapshotModel("viewer", "")).thenReturn(LiveDiscoverySnapshotState().apply {
             snapshot = LiveDiscoverySnapshot(nav.state.discovery.reversed().map { LiveDiscoverySnapshotEntry(it, emptyList(), if (it.id == "2") 4 else 0, if (it.id == "2") 6 else 2) }, 0)
@@ -87,6 +88,58 @@ class LiveBrowseTest {
         val first = compose.onNodeWithText("Room 1").fetchSemanticsNode().boundsInRoot.top
         val busy = compose.onNodeWithText("Room 2").fetchSemanticsNode().boundsInRoot.top
         assertTrue("The room with seven people must precede the room with three", busy < first)
+    }
+
+    @Test fun audienceChevronRequestsOnlyTheTappedRoomsRoster() {
+        val access = LiveAccess(true, true, false, true, true, true, true)
+        val vm = mock<LiveViewModel> {
+            onBlocking { discoveryRoster("1", null) } doReturn mapOf(
+                "djs" to listOf(mapOf("uid" to "first", "username" to "first_dj")),
+                "followed" to emptyList<Any>(), "listeners" to emptyList<Any>(),
+            )
+        }
+        whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = "viewer", access = access)))
+        whenever(vm.browseModel("viewer", "past", "")).thenReturn(LiveBrowsePageState().apply { loaded = true })
+        whenever(vm.discoverySnapshotModel("viewer", "")).thenReturn(LiveDiscoverySnapshotState().apply {
+            snapshot = LiveDiscoverySnapshot(listOf(
+                LiveDiscoverySnapshotEntry(room("1"), emptyList(), 6, 7, rosterPreviewAvailable = true),
+                LiveDiscoverySnapshotEntry(room("2"), emptyList(), 1, 2, rosterPreviewAvailable = true),
+            ), 0)
+        })
+        val nav = LiveNavigation(LiveNavigationState(access, false, emptyList(), emptyMap(),
+            trendingRooms = emptyList(), showGoLive = true, canOpenSetup = true,
+            mixedSaves = null, mixedSavesLoading = false, mixedSavesHasMore = false, mixedSavesFailed = false), vm, {})
+        compose.setContent { CompositionLocalProvider(LocalLiveNavigation provides nav) {
+            LiveBrowseScreen("", rememberLazyGridState(), true)
+        } }
+
+        compose.onNodeWithContentDescription("In the room, 7").performTouchInput { click() }
+        compose.onNodeWithText("first_dj").assertExists()
+        runBlocking {
+            verify(vm).discoveryRoster("1", null)
+            verify(vm, never()).discoveryRoster(eq("2"), anyOrNull())
+            verify(vm, never()).join("1")
+            verify(vm, never()).join("2")
+        }
+    }
+
+    @Test fun stalledRosterOffersRetryAndShowsTheRetriedPage() {
+        var attempts = 0
+        val vm = mock<LiveViewModel> {
+            onBlocking { discoveryRoster("2", null) } doSuspendableAnswer {
+                if (++attempts == 1) awaitCancellation()
+                mapOf("djs" to listOf(mapOf("uid" to "second", "username" to "second_dj")),
+                    "followed" to emptyList<Any>(), "listeners" to emptyList<Any>())
+            }
+        }
+        val entry = LiveDiscoverySnapshotEntry(room("2"), emptyList(), 1, 2, rosterPreviewAvailable = true)
+        compose.setContent { LiveRosterPreview(entry, vm, close = {}, onJoin = {}, onProfile = {}) }
+
+        compose.waitUntil(timeoutMillis = 11_000) {
+            compose.onAllNodesWithText("Couldn’t load listeners.").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithText("second_dj").assertExists()
     }
 
 }

@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -22,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -225,6 +228,47 @@ class LiveRoomSwipeReleaseTest {
         compose.onNodeWithText("Profile for isa").assertDoesNotExist()
         compose.onNodeWithText("Hello from chat").assertIsDisplayed()
         compose.onNodeWithText("Say something…").assertIsDisplayed()
+        verify(vm, never()).minimize()
+    }
+
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Test
+    fun dismissingReactionProfileReturnsToTheSameEmoji() {
+        state.value = state.value.copy(messages = listOf(LiveMessage("message", mapOf(
+            "uid" to "isa", "displayName" to "Isa", "text" to "Hello from chat",
+            "gifURL" to "https://example.com/chat.gif",
+            "chatReactions" to mapOf("❤️" to listOf("a"), "🔥" to listOf("b")),
+        ))))
+        whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        whenever(vm.cachedChatReactionPeople(any())).thenReturn(mapOf(
+            "a" to LivePerson("a", "alice", null),
+            "b" to LivePerson("b", "bob", null),
+        ))
+        compose.setContent {
+            Box(Modifier.fillMaxSize()) {
+                LivePresentation(
+                    state.value, vm,
+                    profileDetails = { userId, close ->
+                        fm.corus.android.ui.components.CorusModalBottomSheet(onDismissRequest = close) {
+                            androidx.compose.material3.Text("Profile for $userId")
+                            androidx.compose.material3.Button(onClick = close) {
+                                androidx.compose.material3.Text("Close profile")
+                            }
+                        }
+                    },
+                    openSong = {}, nowPlayingDetails = { _, _ -> },
+                    roomExpansion = rememberLiveRoomExpansion(state.value), parkInsetPx = 80f,
+                )
+            }
+        }
+        compose.onNodeWithText("New message").performClick()
+        compose.onNodeWithText("🔥").performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.onNodeWithText("@bob").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Profile for b").assertIsDisplayed()
+        compose.onNodeWithText("Close profile").performClick()
+        compose.onNodeWithText("Profile for b").assertDoesNotExist()
+        compose.onNodeWithText("@bob").assertIsDisplayed()
+        compose.onNodeWithText("@alice").assertDoesNotExist()
         verify(vm, never()).minimize()
     }
 

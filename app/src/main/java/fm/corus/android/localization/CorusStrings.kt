@@ -1033,6 +1033,7 @@ object CorusStrings {
     @StringRes val live_browse_quiet_body: Int = R.string.corus_live_browse_quiet_body
     @StringRes val live_browse_search: Int = R.string.corus_live_browse_search
     @StringRes val live_browse_tab: Int = R.string.corus_live_browse_tab
+    @StringRes val live_browse_talking: Int = R.string.corus_live_browse_talking
     @StringRes val live_browse_unavailable: Int = R.string.corus_live_browse_unavailable
     @StringRes val live_browse_visitors: Int = R.string.corus_live_browse_visitors
     @StringRes val live_browse_yours: Int = R.string.corus_live_browse_yours
@@ -1071,6 +1072,7 @@ object CorusStrings {
     @StringRes val live_host_exit_title: Int = R.string.corus_live_host_exit_title
     @StringRes val live_host_exit_unavailable: Int = R.string.corus_live_host_exit_unavailable
     @StringRes val live_host_exit_working: Int = R.string.corus_live_host_exit_working
+    @StringRes val live_host_is_muted: Int = R.string.corus_live_host_is_muted
     @StringRes val live_keep_in_queue: Int = R.string.corus_live_keep_in_queue
     @StringRes val live_keep_request: Int = R.string.corus_live_keep_request
     @StringRes val live_leave_and_continue: Int = R.string.live_leave_and_continue
@@ -1118,6 +1120,9 @@ object CorusStrings {
     @StringRes val live_setlist_one_dj: Int = R.string.live_setlist_one_dj
     @StringRes val live_setlist_playlist_description: Int = R.string.corus_live_setlist_playlist_description
     @StringRes val live_skip_to_talk: Int = R.string.live_skip_to_talk
+    @StringRes val live_song_liked_by_pair: Int = R.string.corus_live_song_liked_by_pair
+    @StringRes val live_song_liked_by_pair_many: Int = R.string.corus_live_song_liked_by_pair_many
+    @StringRes val live_song_liked_by_pair_one_other: Int = R.string.corus_live_song_liked_by_pair_one_other
     @StringRes val live_song_save_count: Int = R.string.corus_live_song_save_count
     @StringRes val live_song_saved_by: Int = R.string.corus_live_song_saved_by
     @StringRes val live_song_saved_by_many: Int = R.string.corus_live_song_saved_by_many

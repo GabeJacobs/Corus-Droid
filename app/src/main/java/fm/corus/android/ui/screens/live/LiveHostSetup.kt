@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -754,6 +755,7 @@ internal fun LiveTrackRow(
     itemSpacing: Dp = 10.dp,
     showLikes: Boolean = false,
     saveCount: Int = 0,
+    showDJCredit: Boolean = false,
     queueActions: @Composable (() -> Unit)? = null,
 ) {
     Row(
@@ -789,6 +791,11 @@ internal fun LiveTrackRow(
                     tint = CorusColors.Secondary, modifier = Modifier.size(11.dp))
                 LiveText(saveCount.toString(), CorusFont.caption, CorusColors.Secondary)
             }
+        }
+        if (showDJCredit && track.playedBy != null) {
+            val dj = track.playedBy
+            val credit = stringResource(CorusStrings.corus_live_picked_by, "@${dj.username.removePrefix("@")}")
+            LiveAvatar(dj, 24.dp, modifier = Modifier.clearAndSetSemantics { contentDescription = credit })
         }
         if (icon != null || handle != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -174,6 +174,7 @@ internal data class LiveUiState(
     val hostMusicReturnRevision: Long? = null,
     val voiceLevels: Map<String, Float> = emptyMap(),
     val unmutedMicrophoneIDs: Set<String> = emptySet(),
+    val mutedRemoteMicrophoneIDs: Set<String> = emptySet(),
     val needsClub: Boolean = false,
     val setlistPaywall: fm.corus.android.ui.screens.subscription.PaywallSource? = null,
     val spotifyInstallNeeded: Boolean = false,
@@ -203,10 +204,12 @@ internal data class LiveUiState(
     fun discoveryPeople(room: LiveRoom): Int? = livePeopleCount(
         discoveryListenerCounts[room.id], room.djs.size, discoveryPeopleCounts[room.id])
 
-    fun trendingRoom(minPeople: Int): LiveRoom? =
+    fun trendingRooms(minPeople: Int, maxRooms: Int = 3): List<LiveRoom> =
         discovery.asSequence()
             .filter { (discoveryPeople(it) ?: 0) >= minPeople }
-            .minWithOrNull(compareByDescending<LiveRoom> { discoveryPeople(it) }.thenBy { it.id })
+            .sortedWith(compareByDescending<LiveRoom> { discoveryPeople(it) }.thenBy { it.id })
+            .take(if (maxRooms in 1..10) maxRooms else 3)
+            .toList()
 
     val coversFeed get() = room != null && !minimized || progress == LiveProgress.TUNING
     val presentedRoom get() = room?.takeUnless { progress == LiveProgress.TUNING }
@@ -1744,6 +1747,9 @@ internal class LiveViewModel @Inject constructor(
     suspend fun listenerRoster(roomId: String): List<LiveFields> =
         command("listeners", roomId).rows("listeners")
 
+    suspend fun discoveryRoster(roomId: String, cursor: String?): LiveFields =
+        repository.call("discoveryRoster", roomId, cursor?.let { mapOf("cursor" to it) }.orEmpty())
+
     suspend fun listenerProfiles(ids: List<String>): Map<String, LivePerson> =
         repository.chatAuthors(ids)
 
@@ -2259,7 +2265,7 @@ internal class LiveViewModel @Inject constructor(
         if (discoverySnapshots.size >= 16 && key !in discoverySnapshots) discoverySnapshots.remove(discoverySnapshots.keys.first())
         return discoverySnapshots.getOrPut(key) { LiveDiscoverySnapshotState() }
     }
-    suspend fun loadDiscoverySnapshot(query: String): LiveFields = repository.call("discoverySnapshot", fields = mapOf("query" to query))
+    suspend fun loadDiscoverySnapshot(query: String): LiveFields = repository.call("discoverySnapshot", fields = mapOf("query" to query, "rosterPreviewProtocol" to 1))
 
     private val browseModels = linkedMapOf<Triple<String?, String, String>, LiveBrowsePageState>()
     private var browseAccount: String? = null
@@ -3520,31 +3526,47 @@ internal class LiveViewModel @Inject constructor(
         val session = room.voiceSession
         if (room.voiceMode != "talk" || session == null) {
             voice.disconnect()
-            update { copy(micEnabled = false, voiceConnected = false, voiceFailed = false, holdingTalkPresentation = false, lastTalkSpeakerUid = null, voiceLevels = emptyMap(), unmutedMicrophoneIDs = emptySet()) }
+            update { copy(micEnabled = false, voiceConnected = false, voiceFailed = false, holdingTalkPresentation = false, lastTalkSpeakerUid = null, voiceLevels = emptyMap(), unmutedMicrophoneIDs = emptySet(), mutedRemoteMicrophoneIDs = emptySet()) }
             return
         }
         if (state.value.muted || state.value.welcomePlaying) {
             voice.disconnect()
-            update { copy(voiceConnected = false, voiceFailed = false, holdingTalkPresentation = false, lastTalkSpeakerUid = null, voiceLevels = emptyMap(), unmutedMicrophoneIDs = emptySet()) }
+            update { copy(voiceConnected = false, voiceFailed = false, holdingTalkPresentation = false, lastTalkSpeakerUid = null, voiceLevels = emptyMap(), unmutedMicrophoneIDs = emptySet(), mutedRemoteMicrophoneIDs = emptySet()) }
             return
         }
         val publish = state.value.micEnabled && (state.value.hosting || state.value.dj != null)
-        update { copy(voiceConnected = voice.isConnected(session), voiceReconnecting = voice.isReconnecting(session), waitingForRemoteMicrophone = voice.waitingForRemoteMicrophone(session), hasReceivedRemoteMicrophone = voice.hasReceivedRemoteMicrophone(session), voiceFailed = false, unmutedMicrophoneIDs = voice.unmutedMicrophoneIDs(session)) }
+        val mutedMicrophones = voice.mutedRemoteMicrophoneIDs(session)
+        update { copy(voiceConnected = voice.isConnected(session), voiceReconnecting = voice.isReconnecting(session), waitingForRemoteMicrophone = voice.waitingForRemoteMicrophone(session), hasReceivedRemoteMicrophone = voice.hasReceivedRemoteMicrophone(session), voiceFailed = false, unmutedMicrophoneIDs = voice.unmutedMicrophoneIDs(session), mutedRemoteMicrophoneIDs = mutedMicrophones) }
         voiceJob = viewModelScope.launch {
             try {
-                voice.connect(room.id, session, publish)
-                while (state.value.room?.voiceSession == session) {
-                    voice.checkReadiness()
-                    val levels = voice.levels()
-                    val microphones = voice.unmutedMicrophoneIDs(session)
-                    val speaker = levels.entries.filter { it.key != state.value.uid && it.key in microphones && it.value > 0f }
-                        .maxByOrNull { it.value }?.key
-                        ?: room.talkSpeakerUid?.takeIf { it in microphones && it != state.value.uid }
-                        ?: microphones.firstOrNull { it != state.value.uid }
-                    update {
-                        copy(voiceConnected = voice.isConnected(session), voiceReconnecting = voice.isReconnecting(session), waitingForRemoteMicrophone = voice.waitingForRemoteMicrophone(session), hasReceivedRemoteMicrophone = voice.hasReceivedRemoteMicrophone(session), holdingTalkPresentation = voice.holdingTalkPresentation(session), lastTalkSpeakerUid = speaker ?: lastTalkSpeakerUid, voiceLevels = levels, unmutedMicrophoneIDs = microphones)
+                suspend fun monitorVoice() {
+                    voice.connect(room.id, session, publish)
+                    while (state.value.room?.voiceSession == session) {
+                        voice.checkReadiness()
+                        val levels = voice.levels()
+                        val microphones = voice.unmutedMicrophoneIDs(session)
+                        val mutedMicrophones = voice.mutedRemoteMicrophoneIDs(session)
+                        val speaker = levels.entries.filter { it.key != state.value.uid && it.key in microphones && it.value > 0f }
+                            .maxByOrNull { it.value }?.key
+                            ?: room.talkSpeakerUid?.takeIf { it in microphones && it != state.value.uid }
+                            ?: microphones.firstOrNull { it != state.value.uid }
+                        update {
+                            copy(voiceConnected = voice.isConnected(session), voiceReconnecting = voice.isReconnecting(session), waitingForRemoteMicrophone = voice.waitingForRemoteMicrophone(session), hasReceivedRemoteMicrophone = voice.hasReceivedRemoteMicrophone(session), holdingTalkPresentation = voice.holdingTalkPresentation(session), lastTalkSpeakerUid = speaker ?: lastTalkSpeakerUid, voiceLevels = levels, unmutedMicrophoneIDs = microphones, mutedRemoteMicrophoneIDs = mutedMicrophones)
+                        }
+                        delay(100)
                     }
-                    delay(100)
+                }
+                try {
+                    monitorVoice()
+                } catch (_: LiveVoiceReadinessTimeout) {
+                    currentCoroutineContext().ensureActive()
+                    Log.d("LiveVoiceTiming", "stage=listener_readiness_retry")
+                    voice.disconnect()
+                    update {
+                        copy(voiceConnected = false, voiceReconnecting = false, voiceLevels = emptyMap(),
+                            unmutedMicrophoneIDs = emptySet(), mutedRemoteMicrophoneIDs = emptySet())
+                    }
+                    monitorVoice()
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -3552,7 +3574,7 @@ internal class LiveViewModel @Inject constructor(
                 voice.disconnect()
                 update {
                     copy(
-                        micEnabled = false, voiceConnected = false, voiceFailed = true, voiceLevels = emptyMap(), unmutedMicrophoneIDs = emptySet(),
+                        micEnabled = false, voiceConnected = false, voiceFailed = true, voiceLevels = emptyMap(), unmutedMicrophoneIDs = emptySet(), mutedRemoteMicrophoneIDs = emptySet(),
                         audioError = context.getString(R.string.live_couldnt_connect_to_live_voice),
                     )
                 }
@@ -3651,7 +3673,7 @@ internal class LiveViewModel @Inject constructor(
                 audioReady = false, audioError = null, spotifyUnavailableRevision = null,
                 welcomePlaying = false, welcomeProgress = null,
                 micEnabled = false, voiceLevels = emptyMap(),
-                unmutedMicrophoneIDs = emptySet(), membership = emptyMap(),
+                unmutedMicrophoneIDs = emptySet(), mutedRemoteMicrophoneIDs = emptySet(), membership = emptyMap(),
                 incomingHearts = 0, pendingLikeNotice = null, optimisticLikedRevision = null,
                 pendingDJs = emptyList(), djRequests = emptyList(), myDJRequest = emptyMap(), djRequestFeedback = null,
                 mySongRequest = emptyMap(), requestBusy = false, queueUpdating = false, queuePreview = null, queuePreviewVersion = null,

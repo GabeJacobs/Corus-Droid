@@ -2,6 +2,9 @@ package fm.corus.android.data.model
 
 import java.util.Date
 
+internal fun firstAnnouncedConcertId(eventId: String?, eventIds: List<String>, destinationId: String?): String? =
+    listOf(eventId, eventIds.firstOrNull(), destinationId).firstOrNull { !it.isNullOrBlank() }
+
 data class TasteMatchDiscoveryItem(
     val kind: String,
     val name: String,
@@ -42,6 +45,9 @@ data class CymbalNotification(
     val giftId: String? = null,
     val giftThankedAt: Date? = null,
 ) {
+    val announcedConcertId: String?
+        get() = firstAnnouncedConcertId(eventId, eventIds, destinationId)
+
     val canThankGift: Boolean
         get() = type == NotificationType.GIFT && !giftId.isNullOrBlank() &&
             !postId.isNullOrBlank() && giftThankedAt == null

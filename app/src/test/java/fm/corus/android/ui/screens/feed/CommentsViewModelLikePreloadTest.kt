@@ -140,6 +140,49 @@ class CommentsViewModelLikePreloadTest {
             .checkCommentLikesBatch(any(), any(), any())
     }
 
+    @Test
+    fun `player reply resolves the selected comment after loading`() = runTest {
+        val target = comment("c2").copy(likedByViewer = false)
+        whenever(postRepo.getComments("p1")).doReturn(listOf(comment("c1"), target))
+
+        val vm = newViewModel()
+        vm.loadComments("p1", initialReplyToCommentId = "c2")
+        assertEquals(null, vm.replyingTo.value)
+        advanceUntilIdle()
+
+        assertEquals(target, vm.replyingTo.value)
+        assertEquals(listOf("c1", "c2"), vm.comments.value.map { it.id })
+    }
+
+    @Test
+    fun `player can reply to a nested comment and ordinary reopen clears the target`() = runTest {
+        val parent = comment("c1").copy(likedByViewer = false)
+        val reply = comment("r1").copy(parentCommentId = "c1")
+        whenever(postRepo.getComments("p1")).doReturn(listOf(parent, reply))
+
+        val vm = newViewModel()
+        vm.loadComments("p1", initialReplyToCommentId = "r1")
+        advanceUntilIdle()
+        assertEquals(reply, vm.replyingTo.value)
+        assertEquals(listOf(reply), vm.repliesByParent.value["c1"])
+
+        vm.loadComments("p1")
+        advanceUntilIdle()
+        assertEquals(null, vm.replyingTo.value)
+    }
+
+    @Test
+    fun `missing player reply target leaves a normal comment composer`() = runTest {
+        whenever(postRepo.getComments("p1")).doReturn(listOf(comment("c1").copy(likedByViewer = false)))
+
+        val vm = newViewModel()
+        vm.loadComments("p1", initialReplyToCommentId = "deleted")
+        advanceUntilIdle()
+
+        assertEquals(null, vm.replyingTo.value)
+        assertEquals(listOf("c1"), vm.comments.value.map { it.id })
+    }
+
     private fun newViewModel() = CommentsViewModel(
         postRepository = postRepo,
         authRepository = authRepo,

@@ -4,6 +4,11 @@ import os, subprocess, sys, tempfile
 root = Path(__file__).resolve().parents[1]
 relative = 'app/src/main/java/fm/corus/android/ui/screens/live/LiveVoice.kt'
 source = subprocess.check_output(['git', '-C', str(root), 'show', 'HEAD:' + relative], text=True) if '--baseline' in sys.argv else (root / relative).read_text()
+view_model = (root / 'app/src/main/java/fm/corus/android/ui/screens/live/LiveViewModel.kt').read_text()
+assert 'catch (_: LiveVoiceReadinessTimeout)' in view_model, "A readiness timeout must retry the host connection before clearing microphone intent"
+retry_start = view_model.index('                try {\n                    monitorVoice()', view_model.index('    private fun synchronizeVoice('))
+retry_end = view_model.index('            } catch (error: CancellationException)', retry_start)
+retry = view_model[retry_start:retry_end]
 loops = source[source.index('        // Independent deadline:'):source.index('    fun isConnected(')]
 release = source[source.index('    private fun releaseIfReady('):source.index('    private fun timing(')]
 gate = (root / 'app/src/main/java/fm/corus/android/ui/screens/live/LiveVoiceReadiness.kt').read_text().split('internal data class', 1)[1]
@@ -55,6 +60,25 @@ internal class Harness {
   suspend fun acknowledge(uid: String, message: LiveVoiceReadinessMessage) {}
 ''' + loops + '''
 }
+class LiveVoiceReadinessTimeout : IllegalStateException()
+object Log { fun d(tag: String, message: String) {} }
+data class RetryState(
+ val voiceConnected: Boolean = true,
+ val voiceReconnecting: Boolean = false,
+ val voiceLevels: Map<String, Float> = emptyMap(),
+ val unmutedMicrophoneIDs: Set<String> = emptySet(),
+ val mutedRemoteMicrophoneIDs: Set<String> = emptySet(),
+)
+class RetryHarness {
+ var disconnects = 0
+ var state = RetryState()
+ val voice = this
+ fun disconnect() { disconnects++ }
+ fun update(transform: RetryState.() -> RetryState) { state = state.transform() }
+ suspend fun run(monitorVoice: suspend () -> Unit) {
+''' + retry + '''
+ }
+}
 fun main() = runBlocking {
  val voice = Harness()
  val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
@@ -97,8 +121,17 @@ fun main() = runBlocking {
  check(!noListener.readinessFailed) { "An unconnected listener must not cause a microphone error" }
  fallbackScope.cancel()
 
- println("PASS: Talk opens at five seconds without a listener or at six seconds without acknowledgment")
-
+ val recovered = RetryHarness()
+ var attempts = 0
+ recovered.run { if (++attempts == 1) throw LiveVoiceReadinessTimeout() }
+ check(attempts == 2 && recovered.disconnects == 1 && !recovered.state.voiceConnected)
+ val stillUnavailable = RetryHarness()
+ val failure = runCatching { stillUnavailable.run { throw LiveVoiceReadinessTimeout() } }.exceptionOrNull()
+ check(failure is LiveVoiceReadinessTimeout && stillUnavailable.disconnects == 1)
+ val broken = RetryHarness()
+ runCatching { broken.run { error("unrelated connection failure") } }
+ check(broken.disconnects == 0)
+ println("PASS: Talk opens after five seconds for an unconnected audience; readiness retries still work")
 }
 '''
 with tempfile.TemporaryDirectory() as folder:

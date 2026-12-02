@@ -154,6 +154,7 @@ fun MainTabScreen(
     val remoteConfig = viewModel.remoteConfigService
     val remoteConfigRevision by remoteConfig.revision.collectAsState()
     val liveShowGoLiveOnLaunch = remember(remoteConfig, remoteConfigRevision) { remoteConfig.liveShowGoLiveOnLaunch }
+    val liveTrendingMaxRooms = remember(remoteConfig, remoteConfigRevision) { remoteConfig.liveTrendingMaxRooms }
     val liveTrendingMinPeople = remember(remoteConfig, remoteConfigRevision) { remoteConfig.liveTrendingMinPeople }
     val liveNavigationState = LiveNavigationState(
         access = liveState.access,
@@ -161,7 +162,7 @@ fun MainTabScreen(
         discovery = liveState.discovery,
         discoveryListenerCounts = liveState.discoveryListenerCounts,
         discoveryPeopleCounts = liveState.discovery.mapNotNull { room -> liveState.discoveryPeople(room)?.let { room.id to it } }.toMap(),
-        trendingRoom = liveState.trendingRoom(liveTrendingMinPeople),
+        trendingRooms = liveState.trendingRooms(liveTrendingMinPeople, liveTrendingMaxRooms),
         showGoLive = liveState.uid != null && (liveShowGoLiveOnLaunch || liveState.cachedMenuAccess),
         canOpenSetup = liveState.setup == null && liveState.progress == null && liveState.playbackExitEndsShow == null,
         mixedSaves = liveState.mixedSaves,
@@ -335,6 +336,7 @@ fun MainTabScreen(
     var commentPostId by remember { mutableStateOf<String?>(null) }
     var playerLikesPostId by remember { mutableStateOf<String?>(null) }
     var commentSheetAutoFocus by remember { mutableStateOf(false) }
+    var commentReplyToId by remember { mutableStateOf<String?>(null) }
     var commentsRefreshSignal by remember { mutableIntStateOf(0) }
     var showPlayerQueue by remember { mutableStateOf(false) }
     var playerSharePost by remember { mutableStateOf<fm.corus.android.data.model.CymbalPost?>(null) }
@@ -470,7 +472,7 @@ fun MainTabScreen(
         val navController = if (isThread) {
             selectedTab = CorusTab.MESSAGES
             messagesNavController
-        } else if (isMap || notificationDestination is DeepLinkDestination.Concert || notificationDestination is DeepLinkDestination.ConcertAnnouncement) {
+        } else if (isMap || notificationDestination is DeepLinkDestination.Concert) {
             selectedTab = CorusTab.EXPLORE
             searchNavController
         } else {
@@ -504,7 +506,6 @@ fun MainTabScreen(
             is DeepLinkDestination.Map -> navController.navigate(
                 MapExploreRoute(notificationDestination.cityId, notificationDestination.userIds)
             )
-            is DeepLinkDestination.ConcertAnnouncement -> navController.navigate(ConcertAnnouncementRoute(notificationDestination.notificationId))
             is DeepLinkDestination.Concert -> navController.navigate(ConcertDetailRoute(notificationDestination.eventId))
             is DeepLinkDestination.FollowingFeed, is DeepLinkDestination.LiveRoom -> Unit
         }
@@ -723,7 +724,8 @@ fun MainTabScreen(
                         viewModel.logFullPlayerQueueOpened()
                         showPlayerQueue = true
                     },
-                    onOpenComments = { postId, _ ->
+                    onOpenComments = { postId, replyToCommentId ->
+                        commentReplyToId = replyToCommentId
                         commentSheetAutoFocus = true
                         commentPostId = postId
                     },
@@ -1219,7 +1221,12 @@ fun MainTabScreen(
         profileDetails = { uid, close ->
             // This overlay is outside the tab content's Live navigation provider.
             CompositionLocalProvider(LocalLiveNavigation provides liveNavigation) {
-                LiveProfileSheet(userId = uid, initialProfile = liveViewModel.profilePreview(uid), mainTabViewModel = viewModel, onDismiss = close)
+                LiveProfileSheet(
+                    userId = uid,
+                    initialProfile = liveViewModel.profilePreview(uid),
+                    mainTabViewModel = viewModel,
+                    onDismiss = close,
+                )
             }
         },
         openSong = { track -> navControllers[selectedTab]?.navigate(track.toSongDetailRoute()) },
@@ -1349,6 +1356,7 @@ fun MainTabScreen(
                 onDismiss = {
                     commentPostId = null
                     commentSheetAutoFocus = false
+                    commentReplyToId = null
                     commentsRefreshSignal += 1
                 },
                 onNavigateToUser = { userId ->
@@ -1396,6 +1404,7 @@ fun MainTabScreen(
                     }
                 } else null,
                 autoFocusInput = commentSheetAutoFocus,
+                initialReplyToCommentId = commentReplyToId,
             )
         }
     }

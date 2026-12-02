@@ -740,4 +740,9 @@
     <string name="corus_club_feature_past_live_rooms">"Accede a salas Live anteriores"</string>
     <string name="corus_club_live_export_subtitle">"Exporta las listas de canciones de las salas Live como playlists con Corus Club."</string>
     <string name="corus_club_live_history_subtitle">"Consulta las listas de canciones de todas las salas Live anteriores y expórtalas como playlists."</string>
+    <string name="corus_live_song_liked_by_pair">"A %1$s y %2$s les gustó esta canción"</string>
+    <string name="corus_live_song_liked_by_pair_many">"A %1$s, %2$s y %3$s personas más les gustó esta canción"</string>
+    <string name="corus_live_song_liked_by_pair_one_other">"A %1$s, %2$s y 1 persona más les gustó esta canción"</string>
+    <string name="corus_live_browse_talking">"Hablando"</string>
+    <string name="corus_live_host_is_muted">"%1$s tiene el micrófono silenciado"</string>
 </resources>

@@ -427,8 +427,7 @@ fun NotificationsScreen(
                                         showFavoriteInfo = true
                                     } else if (notification.type.isDiscovery) {
                                         if (notification.type == NotificationType.CONCERT_ANNOUNCEMENT) {
-                                            if (notification.eventIds.size > 1) onNavigateToDiscovery("concert_list", notification.id)
-                                            else notification.eventId?.let(onNavigateToConcert)
+                                            notification.announcedConcertId?.let(onNavigateToConcert)
                                         } else if (notification.destinationType != null && notification.destinationId != null) {
                                             onNavigateToDiscovery(notification.destinationType, notification.destinationId)
                                         }

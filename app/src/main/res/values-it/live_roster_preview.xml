@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_preview_title">Nella stanza</string>
+    <string name="live_preview_listening">In ascolto</string>
+    <string name="live_preview_person_listening">%1$s è in ascolto</string>
+    <string name="live_preview_error">Impossibile caricare gli ascoltatori.</string>
+    <string name="live_preview_load_more">Carica altro</string>
+</resources>

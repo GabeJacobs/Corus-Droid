@@ -1,6 +1,7 @@
 package fm.corus.android.ui.screens.live
 
 import android.app.Application
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -17,6 +18,22 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class LiveReactionProfileLoadingTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun resolvedReactorOpensTheirProfile() {
+        var selected: String? = null
+        compose.setContent {
+            LiveChatReactionDetails(
+                groups = mapOf("❤️" to listOf("a")), initialEmoji = "❤️",
+                knownPeople = mapOf("a" to LivePerson("a", "alice", null)),
+                loadPeople = { emptyMap() },
+                onProfile = { selected = it },
+                dismiss = {},
+            )
+        }
+        compose.onNodeWithText("@alice").assertHasClickAction().performClick()
+        compose.runOnIdle { assertEquals("a", selected) }
+    }
 
     @Test
     fun changingEmojiKeepsKnownPeopleVisibleWhileMissingPeopleLoad() {

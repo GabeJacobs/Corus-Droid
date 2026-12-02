@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun LiveBrowseSetlistHeader(room: LiveRoom, tracks: List<LiveTrack>, vm: LiveViewModel, close: () -> Unit, onProfile: (String) -> Unit, loading: Boolean = false) {
     var showDJs by remember(room.id) { mutableStateOf(false) }
-    val djs = tracks.mapNotNull { it.playedBy }.distinctBy { it.uid }
+    val djs = tracks.playedTrackDJs()
     var djProfiles by remember(room.id) { mutableStateOf<Map<String, LivePerson>>(emptyMap()) }
     LaunchedEffect(showDJs, djs.map { it.uid }) {
         if (showDJs) {

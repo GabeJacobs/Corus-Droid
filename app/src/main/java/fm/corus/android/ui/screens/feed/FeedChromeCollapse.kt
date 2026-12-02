@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -320,6 +321,21 @@ class FeedChromeCollapse {
     }
 
     companion object {
+        // Navigation saves the list anchor separately. Restore its matching chrome
+        // and spacer before the first layout, rather than reopening the header.
+        val Saver = listSaver<FeedChromeCollapse, Float>(
+            save = { listOf(it.hiddenPx, it.heightPx, it.frozenPadPx ?: -1f, it.lastScrollY) },
+            restore = { saved ->
+                FeedChromeCollapse().apply {
+                    hiddenPx = saved[0]
+                    heightPx = saved[1]
+                    frozenPadPx = saved[2].takeIf { it >= 0f }
+                    lastScrollY = saved[3]
+                    isRestingAtTop = hiddenPx == 0f
+                }
+            },
+        )
+
         fun nextHiddenPx(
             hiddenPx: Float,
             headerHeight: Float,

@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import fm.corus.android.data.model.MusicService
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
@@ -20,6 +22,36 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class, qualifiers = "en-rUS-w393dp-h800dp")
 class LiveMiniPlayerControlsTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun unavailableSpotifySongDoesNotAskListenerToConnectAProvider() {
+        val vm = mock<LiveViewModel>()
+        whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        whenever(vm.serverTime()).thenReturn(1_000L)
+        val fields = mapOf(
+            "hostId" to "host", "hostUsername" to "host", "status" to "playing", "revision" to 3L,
+            "current" to mapOf("id" to "song", "title" to "Song", "artistName" to "Artist", "durationMs" to 180_000),
+            "startedAt" to 1, "deadline" to 180_001,
+        )
+        val room = LiveRoom("room", fields)
+        val state = mutableStateOf(LiveUiState(
+            uid = "listener", room = room, minimized = true, playbackProvider = MusicService.SPOTIFY,
+            audioReady = false, spotifyUnavailableRevision = 3L,
+        ))
+        compose.setContent { LiveMiniPlayer(state.value, vm) }
+        compose.onNodeWithText("Not available on Spotify").assertIsDisplayed()
+        compose.onNodeWithText("Connect a streaming provider").assertDoesNotExist()
+
+        compose.runOnIdle {
+            state.value = state.value.copy(room = LiveRoom("room", fields + ("revision" to 4L)), audioReady = true)
+        }
+        compose.onNodeWithText("Not available on Spotify").assertDoesNotExist()
+        compose.onNodeWithText("Connect a streaming provider").assertDoesNotExist()
+
+        compose.runOnIdle {
+            state.value = state.value.copy(audioReady = false, playbackProvider = null, spotifyUnavailableRevision = null)
+        }
+        compose.onNodeWithText("Connect a streaming provider").assertIsDisplayed()
+    }
 
     @Test fun controlsStayMountedThroughSkipAndQueueExhaustion() {
         val vm = mock<LiveViewModel>()

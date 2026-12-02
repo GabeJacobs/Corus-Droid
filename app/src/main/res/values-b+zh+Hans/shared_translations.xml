@@ -740,4 +740,9 @@
     <string name="corus_club_feature_past_live_rooms">"访问历史直播房间"</string>
     <string name="corus_club_live_export_subtitle">"加入 Corus Club，即可将直播曲目单导出为歌单。"</string>
     <string name="corus_club_live_history_subtitle">"查看所有历史直播房间的曲目单，并将其导出为歌单。"</string>
+    <string name="corus_live_song_liked_by_pair">"%1$s和%2$s赞了这首歌"</string>
+    <string name="corus_live_song_liked_by_pair_many">"%1$s、%2$s和另外%3$s人赞了这首歌"</string>
+    <string name="corus_live_song_liked_by_pair_one_other">"%1$s、%2$s和另外1人赞了这首歌"</string>
+    <string name="corus_live_browse_talking">"正在讲话"</string>
+    <string name="corus_live_host_is_muted">"%1$s 的麦克风已静音"</string>
 </resources>

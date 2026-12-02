@@ -483,4 +483,9 @@
     <string name="corus_club_feature_past_live_rooms">"Access past Live rooms"</string>
     <string name="corus_club_live_export_subtitle">"Export Live setlists as playlists with Corus Club."</string>
     <string name="corus_club_live_history_subtitle">"View setlists from all past Live rooms and export them as playlists."</string>
+    <string name="corus_live_song_liked_by_pair">"%1$s and %2$s liked this song"</string>
+    <string name="corus_live_song_liked_by_pair_many">"%1$s, %2$s, and %3$s others liked this song"</string>
+    <string name="corus_live_song_liked_by_pair_one_other">"%1$s, %2$s, and 1 other liked this song"</string>
+    <string name="corus_live_browse_talking">"Talking"</string>
+    <string name="corus_live_host_is_muted">"%1$s is muted"</string>
 </resources>

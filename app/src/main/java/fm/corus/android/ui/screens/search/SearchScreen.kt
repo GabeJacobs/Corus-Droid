@@ -683,7 +683,7 @@ fun SearchScreen(
                     ) { page ->
                     when (SearchTab.entries.getOrElse(page) { SearchTab.USERS }) {
                     SearchTab.LIVE -> {
-                        fm.corus.android.ui.screens.live.LiveBrowseScreen(searchQuery, liveListState, isActive = showBrowseTabs && page == browsePagerState.settledPage, refreshID = liveRefreshID)
+                        fm.corus.android.ui.screens.live.LiveBrowseScreen(searchQuery, liveListState, isActive = showBrowseTabs && page == browsePagerState.settledPage, refreshID = liveRefreshID, onProfile = navigateToUser)
                     }
                     SearchTab.USERS -> {
                         SuggestedUsersContent(

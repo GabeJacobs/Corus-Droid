@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,7 +117,7 @@ internal data class LiveNavigationState(
     val discovery: List<LiveRoom>,
     val discoveryListenerCounts: Map<String, Int>,
     val discoveryPeopleCounts: Map<String, Int> = emptyMap(),
-    val trendingRoom: LiveRoom?,
+    val trendingRooms: List<LiveRoom>,
     val showGoLive: Boolean,
     val canOpenSetup: Boolean,
     val mixedSaves: List<LiveSaveItem>?,
@@ -177,6 +178,21 @@ internal fun LiveCreateButton(onDefault: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
+/** Match the retained Feed frame when navigation recreates the room pills. */
+@Composable
+internal fun rememberLiveDiscoveryIdentity(source: String, rotating: Boolean): Boolean {
+    var showDJNames by rememberSaveable(source) { mutableStateOf(false) }
+    LaunchedEffect(rotating) {
+        if (rotating) {
+            while (true) {
+                kotlinx.coroutines.delay(4500)
+                showDJNames = !showDJNames
+            }
+        }
+    }
+    return showDJNames
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LiveDiscovery(
@@ -186,7 +202,7 @@ internal fun LiveDiscovery(
     isActive: Boolean = true,
 ) {
     val live = LocalLiveNavigation.current ?: return
-    val candidates = if (source == "trending") listOfNotNull(live.state.trendingRoom)
+    val candidates = if (source == "trending") live.state.trendingRooms
     else live.state.discovery.filter { it.matchesFollowing(following) }
     val rooms = roomsWithDiscoveryCounts(candidates, live.state.discoveryPeopleCounts) +
         listOfNotNull(live.state.ownPrivateRoomPreview.takeIf { inSearch })
@@ -203,18 +219,9 @@ internal fun LiveDiscovery(
         }
     }
     val reduceMotion = rememberReducedMotion()
-    var showDJNames by remember(source) { mutableStateOf(false) }
     val rotateIdentity = isActive && lifecycle.isAtLeast(Lifecycle.State.RESUMED) &&
         rooms.any { it.customTitle.isNotBlank() }
-    LaunchedEffect(rotateIdentity) {
-        showDJNames = false
-        if (rotateIdentity) {
-            while (true) {
-                kotlinx.coroutines.delay(4500)
-                showDJNames = !showDJNames
-            }
-        }
-    }
+    val showDJNames = rememberLiveDiscoveryIdentity(source, rotateIdentity)
     val duration = if (inSearch || reduceMotion || !isActive) 0 else 250
     // Seed each feed activation with its current visibility. Only changes
     // after activation should expand/collapse; switching tabs is immediate.
@@ -574,9 +581,10 @@ internal fun LiveMiniPlayer(
                     }
                     MarqueeText(
                         when {
-                            room.hostWaitStartsAt?.let { now >= it } == true -> parityCopy(stringResource(R.string.live_waiting_for_host))
+                            room.hostWaitStartsAt?.let { now >= it } == true && liveMutedHostHandle(room, state) == null -> parityCopy(stringResource(R.string.live_waiting_for_host))
                             room.voiceMode == "talk" -> liveTalkStatus(room, state)
                             track == null -> stringResource(CorusStrings.corus_live_waiting_for_the_next_song)
+                            mounted && state.isSpotifySongUnavailable -> stringResource(CorusStrings.live_not_available_on_spotify)
                             !ready -> parityCopy(stringResource(R.string.live_connect_a_streaming_provider))
                             else -> "${track.song.name} · ${track.song.artistName}"
                         },
@@ -734,15 +742,16 @@ internal fun BoxScope.LivePresentation(
     val visibleRoom = state.presentedRoom
     val expandedRoom = visibleRoom?.takeUnless { state.minimized }
     var nowPlayingSong by remember(state.uid) { mutableStateOf<CymbalTrack?>(null) }
-    var profileUserID by remember(state.uid, visibleRoom?.id) { mutableStateOf<String?>(null) }
+    var profileUserId by remember(state.uid, visibleRoom?.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(state.minimized) {
-        if (state.minimized) profileUserID = null
+        if (state.minimized) profileUserId = null
     }
     visibleRoom?.let { room ->
         key(room.id) {
             LiveRoomSheet(
                 room, state, vm, roomExpansion, parkInsetPx, showMini,
-                { profileUserID = it }, openSong, { nowPlayingSong = it }, nowPlayingSong != null,
+                { profileUserId = it },
+                openSong, { nowPlayingSong = it }, nowPlayingSong != null,
             )
         }
     }
@@ -770,9 +779,9 @@ internal fun BoxScope.LivePresentation(
             LiveLoading(state.progress, state.joiningRoom?.current, state.joiningRoom?.title, state.joinReady)
         }
     }
-    profileUserID?.takeIf { expandedRoom != null }?.let { userID ->
+    profileUserId?.takeIf { expandedRoom != null }?.let { userId ->
         CorusContentTheme(LocalCorusDarkTheme.current || state.usesDarkRoomAppearance) {
-            profileDetails(userID) { profileUserID = null }
+            profileDetails(userId) { profileUserId = null }
         }
     }
     nowPlayingSong?.let { track ->
@@ -963,7 +972,7 @@ private fun LiveEndedSheets(
         close = close,
         headerActions = { LiveSetlistHeaderActions(room, vm, close) },
     ) {
-        val djs = tracks.mapNotNull { it.playedBy }.distinctBy { it.uid }
+        val showDJCredit = tracks.playedTrackDJs().size > 1
         LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "room-${room.id}") {
                 LiveBrowseSetlistHeader(room, tracks, vm, close, onProfile = { uid ->
@@ -1038,7 +1047,7 @@ private fun LiveEndedSheets(
             }
             items(tracks) { track ->
                 LiveTrackRow(track, showLikes = true, saveCount = room.savesFor(track.playRevision),
-                    handle = if (djs.size > 1 && track.playedBy != null) ({ LiveAvatar(track.playedBy, 24.dp) }) else null,
+                    showDJCredit = showDJCredit,
                     onTrack = {
                     vm.event("setlist_song_opened", source = "setlist", roomId = room.id)
                     navController?.navigate(track.song.withLiveDisplayArtwork().toSongDetailRoute())

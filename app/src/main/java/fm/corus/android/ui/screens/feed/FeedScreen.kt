@@ -431,10 +431,10 @@ fun FeedScreen(
     val listState = listStateFor(feedMode)
     val immersive = viewModel.remoteConfig.immersiveArtistHeaderEnabled
     val frost = rememberImmersiveHeaderState(immersive)
-    val chromeCollapse = remember { FeedChromeCollapse() }
+    val chromeCollapse = rememberSaveable(saver = FeedChromeCollapse.Saver) { FeedChromeCollapse() }
     val liveNavigation = LocalLiveNavigation.current
     val hasTrendingRoom = liveNavigation?.state?.let { live ->
-        roomsWithDiscoveryCounts(listOfNotNull(live.trendingRoom), live.discoveryPeopleCounts).isNotEmpty()
+        roomsWithDiscoveryCounts(live.trendingRooms, live.discoveryPeopleCounts).isNotEmpty()
     } == true
     val showDailyHashtag = dailyHashtagBanner.candidate != null && !hasTrendingRoom
     val liveRoomCoversFeed = liveNavigation?.state?.roomCoversFeed == true

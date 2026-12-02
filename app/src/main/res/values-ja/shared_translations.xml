@@ -740,4 +740,9 @@
     <string name="corus_club_feature_past_live_rooms">"過去のLiveルームにアクセス"</string>
     <string name="corus_club_live_export_subtitle">"Corus Clubなら、Liveのセットリストをプレイリストとしてエクスポートできます。"</string>
     <string name="corus_club_live_history_subtitle">"過去のすべてのLiveルームのセットリストを閲覧し、プレイリストとしてエクスポートできます。"</string>
+    <string name="corus_live_song_liked_by_pair">"%1$sと%2$sがこの曲にいいねしました"</string>
+    <string name="corus_live_song_liked_by_pair_many">"%1$s、%2$s、他%3$s人がこの曲にいいねしました"</string>
+    <string name="corus_live_song_liked_by_pair_one_other">"%1$s、%2$s、他1人がこの曲にいいねしました"</string>
+    <string name="corus_live_browse_talking">"トーク中"</string>
+    <string name="corus_live_host_is_muted">"%1$s はマイクをミュートしています"</string>
 </resources>

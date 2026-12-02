@@ -120,6 +120,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -593,6 +594,7 @@ internal fun LiveRoomScreen(
             stringResource(CorusStrings.corus_live_recently_played), close,
             large = true, sheetToolbar = true, startsHalfExpanded = true,
         ) {
+            val showDJCredit = room.setlist.playedTrackDJs().size > 1
             if (room.recent.isEmpty()) {
                 Column(
                     Modifier.fillMaxWidth().padding(top = 56.dp),
@@ -609,6 +611,7 @@ internal fun LiveRoomScreen(
                         track, onTrack = { close(); selectedSong = track },
                         showLikes = true,
                         saveCount = room.savesFor(track.playRevision),
+                        showDJCredit = showDJCredit,
                     )
                 }
             }
@@ -929,6 +932,7 @@ internal fun LiveRoomScreen(
             LiveChatReactionDetails(
                 groups, emoji, vm::chatReactionPeople,
                 knownPeople = vm.cachedChatReactionPeople(groups.values.flatten()),
+                onProfile = openProfile,
             ) { reactionDetails = null }
         }
     }
@@ -1271,8 +1275,22 @@ private fun liveMicrophoneIsOn(state: LiveUiState): Boolean =
 private fun liveAudibleDJs(room: LiveRoom, state: LiveUiState): List<LivePerson> {
     if (state.muted || room.voiceMode != "talk") return emptyList()
     return (listOf(room.host) + room.djs.map(LivePerson::parse)).filter {
-        it.uid != state.uid && (state.voiceLevels[it.uid] ?: 0f) > 0f
+        it.uid != state.uid && it.uid !in state.mutedRemoteMicrophoneIDs && (state.voiceLevels[it.uid] ?: 0f) > 0f
     }
+}
+
+internal fun liveMutedHostHandle(room: LiveRoom, state: LiveUiState): String? =
+    room.djHandle(room.host.uid).takeIf {
+        room.voiceMode == "talk" && !state.hosting && state.dj == null && state.voiceConnected &&
+            room.host.uid in state.mutedRemoteMicrophoneIDs
+    }
+
+private fun liveTalkIsConnecting(state: LiveUiState): Boolean {
+    if (state.muted || state.voiceFailed || liveMicrophoneIsOn(state)) return false
+    val canUseMic = state.hosting || state.dj != null
+    return (canUseMic && (state.micEnabled || state.hostTalkStarting)) ||
+        state.voiceReconnecting || (!state.voiceConnected && !state.hasReceivedRemoteMicrophone) ||
+        (!canUseMic && state.waitingForRemoteMicrophone)
 }
 
 @Composable
@@ -1285,23 +1303,23 @@ internal fun liveTalkStatus(room: LiveRoom, state: LiveUiState, audibleDJs: List
     val speakers = audibleDJs.ifEmpty {
         (listOf(room.host) + room.djs.map(LivePerson::parse)).distinctBy { it.uid }.filter {
             state.voiceConnected && !state.muted && it.uid != state.uid &&
-                it.uid in state.unmutedMicrophoneIDs
+                it.uid in state.unmutedMicrophoneIDs && it.uid !in state.mutedRemoteMicrophoneIDs
         }
     }
+    val mutedHostHandle = liveMutedHostHandle(room, state)
     val speakerHandle = (speakers.singleOrNull()?.uid
         ?: state.lastTalkSpeakerUid?.takeIf { state.holdingTalkPresentation })
-        ?.takeUnless { it == state.uid }?.let(room::djHandle)
+        ?.takeUnless { it == state.uid || it in state.mutedRemoteMicrophoneIDs }?.let(room::djHandle)
     return when {
         state.muted -> stringResource(R.string.live_audio_muted)
         state.voiceFailed -> stringResource(R.string.live_couldnt_connect_to_live_voice)
         micOn -> stringResource(CorusStrings.corus_live_mic_is_on)
-        canUseMic && (state.micEnabled || state.hostTalkStarting) -> stringResource(CorusStrings.live_connecting_audio)
-        state.voiceReconnecting || (!state.voiceConnected && !state.hasReceivedRemoteMicrophone) ||
-            (!canUseMic && state.waitingForRemoteMicrophone) -> stringResource(CorusStrings.live_connecting_audio)
+        liveTalkIsConnecting(state) -> stringResource(CorusStrings.live_connecting_audio)
         speakers.size > 1 -> stringResource(R.string.live_djs_talking)
         speakerHandle != null -> stringResource(R.string.live_dj_is_talking, speakerHandle)
+        mutedHostHandle != null -> stringResource(CorusStrings.live_host_is_muted, mutedHostHandle)
         micMuted -> stringResource(R.string.live_mic_is_muted)
-        else -> stringResource(CorusStrings.corus_live_talk_mode)
+        else -> ""
     }
 }
 
@@ -1312,19 +1330,21 @@ private fun RoomPlayerCard(
 ) {
     val context = LocalContext.current
     val hostWaitStartsAt = room.hostWaitStartsAt
-    var waitingForHost by remember(room.id, hostWaitStartsAt) {
+    var reachedHostWait by remember(room.id, hostWaitStartsAt) {
         mutableStateOf(hostWaitStartsAt != null && vm.serverTime() >= hostWaitStartsAt)
     }
     LaunchedEffect(room.id, hostWaitStartsAt) {
         if (hostWaitStartsAt != null) {
             delay((hostWaitStartsAt - vm.serverTime()).coerceAtLeast(0))
-            waitingForHost = true
+            reachedHostWait = true
         }
     }
     val resumingMusic = state.resumingHostMusic
     val track = if (resumingMusic) room.musicReturnTrack else room.current
     val showingTalk = room.voiceMode == "talk" && room.pendingSkip == null && !resumingMusic
     val songUnavailable = state.isSpotifySongUnavailable
+    val hasMutedHost = liveMutedHostHandle(room, state) != null
+    val waitingForHost = reachedHostWait && !(showingTalk && hasMutedHost)
     if (!state.hosting && !waitingForHost && !showingTalk && track != null && room.status != "waiting" &&
         !songUnavailable && (state.connectingProvider != null || (!state.audioReady && state.audioError != null))
     ) {
@@ -1340,12 +1360,21 @@ private fun RoomPlayerCard(
             showingTalk -> {
                 Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(if ((state.hosting || state.dj != null) && !state.micEnabled) Icons.Default.MicOff else Icons.Default.Mic, null, tint = CorusColors.Accent)
+                    val showMutedMicIcon = ((state.hosting || state.dj != null) && !state.micEnabled) ||
+                        (hasMutedHost && state.unmutedMicrophoneIDs.isEmpty())
+                    Icon(if (showMutedMicIcon) Icons.Default.MicOff else Icons.Default.Mic, null, tint = CorusColors.Accent)
                     LiveText(
                         liveTalkStatus(room, state, audibleDJs),
                         CorusFont.songTitle, modifier = Modifier.weight(1f),
                     )
                     if (state.hosting) room.talkDeadline?.let { TalkCountdown(it, vm) }
+                    if (liveTalkIsConnecting(state)) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp).clearAndSetSemantics {},
+                            color = CorusColors.Accent,
+                            strokeWidth = 2.dp,
+                        )
+                    }
                 }
             }
             track == null || (room.status == "waiting" && !resumingMusic) -> {
@@ -2147,15 +2176,24 @@ internal fun RoomChat(
                                     else -> stringResource(CorusStrings.live_song_saved_by, handle.orEmpty())
                                 }
                             } else if (message.isSongLikeNotice) {
-                                message.likeNoticeText { liker ->
-                                    if (liker == null) stringResource(R.string.live_song_liked)
-                                    else stringResource(R.string.live_user_liked_song, liker)
+                                val names = message.likeNoticeNames
+                                val others = message.likeNoticeOthers
+                                when {
+                                    names.size >= 2 && others > 1 -> stringResource(CorusStrings.live_song_liked_by_pair_many, names[0], names[1], others.toString())
+                                    names.size >= 2 && others == 1 -> stringResource(CorusStrings.live_song_liked_by_pair_one_other, names[0], names[1])
+                                    names.size >= 2 -> stringResource(CorusStrings.live_song_liked_by_pair, names[0], names[1])
+                                    else -> message.likeNoticeText { liker ->
+                                        if (liker == null) stringResource(R.string.live_song_liked)
+                                        else stringResource(R.string.live_user_liked_song, liker)
+                                    }
                                 }
                             } else {
                                 stringResource(message.joinNoticeStringRes, handle.orEmpty())
                             }
                             Text(
                                 liveNoticeText(notice, handle, message.isSongLikeNotice),
+                                maxLines = if (message.isSongLikeNotice) 1 else Int.MAX_VALUE,
+                                overflow = TextOverflow.Ellipsis,
                                 style = CorusFont.caption,
                                 textAlign = TextAlign.Center,
                                 color = CorusColors.Secondary,
@@ -2914,7 +2952,9 @@ private fun LiveRoomEffects(effect: String) {
                 RainIntensity.MEDIUM, Modifier.alpha(0.5f), windAngleDegrees = 5f, particleDensity = 0.6875f,
                 fallSpeedScale = 0.91f, startsFilled = true,
             )
-            "snow" -> SnowEffectView(SnowIntensity.MEDIUM, Modifier.alpha(0.8f), startsFilled = true)
+            "snow" -> SnowEffectView(
+                SnowIntensity.MEDIUM, Modifier.alpha(0.8f), particleDensity = 0.8f, startsFilled = true,
+            )
             "slow", "disco", "party" -> {
                 val intensity = when (effect) {
                     "slow" -> DiscoIntensity.LIGHT

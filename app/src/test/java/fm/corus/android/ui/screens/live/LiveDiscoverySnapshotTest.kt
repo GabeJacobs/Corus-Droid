@@ -40,6 +40,21 @@ class LiveDiscoverySnapshotTest {
         assertThrows(IllegalArgumentException::class.java) { LiveDiscoverySnapshot.parse(response() + ("rankedRoomIds" to listOf("solo", "busy"))) }
         assertThrows(IllegalStateException::class.java) { LiveDiscoverySnapshot.parse(response() + ("rooms" to listOf(mapOf("id" to "missing-count", "room" to emptyMap<String, Any>())))) }
     }
+    @Test fun backgroundRankChangesKeepTheSameRoomUnderEachTapTarget() = runBlocking {
+        val initial = response()
+        val rows = initial.rows("rooms")
+        val reordered = initial + mapOf(
+            "generatedAt" to 2000,
+            "rankedRoomIds" to listOf("solo", "busy"),
+            "rooms" to listOf(rows[1] + ("peopleCount" to 8), rows[0]),
+        )
+        val vm = mock<LiveViewModel> { onBlocking { loadDiscoverySnapshot("") } doReturn initial doReturn reordered }
+        val state = LiveDiscoverySnapshotState()
+        state.load(vm, "")
+        state.load(vm, "")
+        assertEquals(listOf("busy", "solo"), state.snapshot!!.rooms.map { it.room.id })
+        assertEquals(8, state.snapshot!!.rooms.last().peopleCount)
+    }
     @Test fun songDeadlineDoesNotEndDiscoveryButRoomStatusAndLeaseDo() {
         fun room(status: String, lease: Long, deadline: Long = 1) = LiveRoom("room", mapOf("status" to status, "leaseUntil" to lease, "deadline" to deadline))
         assertTrue(liveDiscoveryVisible(room("playing", 20000), 10000))

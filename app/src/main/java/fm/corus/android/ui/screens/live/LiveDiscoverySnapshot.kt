@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 
 internal data class LiveDiscoverySnapshotEntry(
     val room: LiveRoom, val previews: List<LiveTrack>, val listenerCount: Int, val peopleCount: Int,
+    val rosterPreviewAvailable: Boolean = false, val listeningFriend: LivePerson? = null,
 )
 internal data class LiveDiscoverySnapshot(val rooms: List<LiveDiscoverySnapshotEntry>, val generatedAt: Long) {
     companion object {
@@ -19,7 +20,10 @@ internal data class LiveDiscoverySnapshot(val rooms: List<LiveDiscoverySnapshotE
                 val people = (row["peopleCount"] as? Number)?.toInt() ?: error("Missing population")
                 val listeners = (row["listenerCount"] as? Number)?.toInt() ?: error("Missing listeners")
                 require(people >= 1 && listeners >= 0)
-                LiveDiscoverySnapshotEntry(LiveRoom(id, room), row.rows("previewTracks").mapNotNull(LiveTrack::parse), listeners, people)
+                LiveDiscoverySnapshotEntry(
+                    LiveRoom(id, room), row.rows("previewTracks").mapNotNull(LiveTrack::parse), listeners, people,
+                    row.flag("rosterPreviewAvailable"), row["listeningFriend"].liveFields()?.let(LivePerson::parse),
+                )
             }
             require(entries.map { it.room.id } == fields["rankedRoomIds"])
             require(entries.map { it.room.id }.distinct().size == entries.size)
@@ -35,9 +39,11 @@ internal class LiveDiscoverySnapshotState {
     var failed by mutableStateOf(false)
         private set
     private var pending = false
+    private var refreshRanking = false
     // Keep the last complete list during re-entry and refresh; the VM isolates accounts.
 
-    suspend fun load(vm: LiveViewModel, query: String) {
+    suspend fun load(vm: LiveViewModel, query: String, refreshRanking: Boolean = false) {
+        this.refreshRanking = this.refreshRanking || refreshRanking
         if (loading) { pending = true; return }
         failed = false
         loading = true
@@ -46,14 +52,23 @@ internal class LiveDiscoverySnapshotState {
                 pending = false
                 try {
                     val complete = LiveDiscoverySnapshot.parse(vm.loadDiscoverySnapshot(query))
-                    // One state assignment publishes metadata, counts and ranking together.
-                    snapshot = complete
+                    val previous = snapshot
+                    // Keep visible rooms under the same tap targets during background rank changes.
+                    snapshot = if (query.isEmpty() && !this.refreshRanking && previous != null) {
+                        val incoming = complete.rooms.associateBy { it.room.id }.toMutableMap()
+                        val remainingVisible = previous.rooms.mapNotNull { incoming.remove(it.room.id) }
+                        complete.copy(rooms = remainingVisible + complete.rooms.filter { it.room.id in incoming })
+                    } else complete
+                    this.refreshRanking = false
                     failed = false
                     vm.event("discovery_snapshot_loaded", "success", "live_browse")
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { failed = true; vm.event("discovery_snapshot_loaded", "failed", "live_browse") }
             } while (pending)
-        } finally { loading = false }
+        } finally {
+            this.refreshRanking = false
+            loading = false
+        }
     }
 }
 

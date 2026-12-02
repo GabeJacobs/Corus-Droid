@@ -98,6 +98,9 @@ internal data class LivePerson(
     }
 }
 
+internal fun List<LiveTrack>.playedTrackDJs(): List<LivePerson> =
+    mapNotNull { it.playedBy }.distinctBy { it.uid }
+
 internal data class LiveRoom(val id: String, private val fields: LiveFields) {
     val demoAwaitingMusic = fields.flag("demoAwaitingMusic")
     val isPrivate = fields.flag("isPrivate")
@@ -241,6 +244,11 @@ internal data class LiveMessage(
     val kind = fields.text("kind")
     val isSongLikeNotice get() = kind == "songLiked"
     val likeNoticeHandle get() = fields.text("displayName").takeIf { it.startsWith("@") }
+    val likeNoticeNames: List<String> get() =
+        (fields["likerNames"] as? List<*>)?.filterIsInstance<String>()?.takeIf { it.isNotEmpty() }
+            ?: Regex("@[\\p{L}\\p{N}_.]+").findAll(text).map { it.value }.toList()
+    val likeNoticeOthers: Int get() = (maxOf(fields.number("likeCount").toInt(), likeNoticeNames.size) - 2).coerceAtLeast(0)
+
     inline fun likeNoticeText(localized: (String?) -> String): String =
         if (fields.number("likeCount") > 1 && text.isNotEmpty()) text else localized(likeNoticeHandle)
     val gifUrl = fields["gifURL"] as? String

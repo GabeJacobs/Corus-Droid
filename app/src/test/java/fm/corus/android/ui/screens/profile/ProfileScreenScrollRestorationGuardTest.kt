@@ -32,12 +32,12 @@ class ProfileScreenScrollRestorationGuardTest {
     ).readText()
 
     @Test
-    fun `selectedSegment is rememberSaveable`() {
+    fun `userSelectedSegment is rememberSaveable`() {
         assertTrue(
-            "selectedSegment must use rememberSaveable so the active tab " +
+            "userSelectedSegment must use rememberSaveable so the active tab " +
                 "survives navigation; otherwise pop-back lands on Music " +
                 "regardless of which tab the user came from.",
-            source.contains("var selectedSegment by rememberSaveable"),
+            source.contains("var userSelectedSegment by rememberSaveable"),
         )
     }
 

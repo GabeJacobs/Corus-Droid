@@ -1,6 +1,7 @@
 package fm.corus.android.ui.screens.live
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ internal fun LiveChatReactionDetails(
     initialEmoji: String,
     loadPeople: suspend (List<String>) -> Map<String, LivePerson>,
     knownPeople: Map<String, LivePerson> = emptyMap(),
+    onProfile: (String) -> Unit = {},
     dismiss: () -> Unit,
 ) {
     var selectedEmoji by remember(initialEmoji) { mutableStateOf(initialEmoji) }
@@ -104,8 +106,11 @@ internal fun LiveChatReactionDetails(
                 if (failed && person == null) return@items
                 val displayName = person?.profile?.displayName.orEmpty()
                 val handle = person?.username?.removePrefix("@").orEmpty()
+                val canOpenProfile = person != null && (displayName.isNotBlank() || handle.isNotBlank())
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).then(
+                        if (canOpenProfile) Modifier.clickable(role = Role.Button) { onProfile(id) } else Modifier,
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

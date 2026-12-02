@@ -38,7 +38,7 @@ class LiveProfileAvatarTest {
         var photoTaps = 0
         val navigation = LiveNavigation(LiveNavigationState(
             access = null, roomCoversFeed = false, discovery = discovery,
-            discoveryListenerCounts = emptyMap(), trendingRoom = null,
+            discoveryListenerCounts = emptyMap(), trendingRooms = emptyList(),
             showGoLive = true, canOpenSetup = true, mixedSaves = null,
             mixedSavesLoading = false, mixedSavesHasMore = false, mixedSavesFailed = false,
             currentRoom = currentRoom,

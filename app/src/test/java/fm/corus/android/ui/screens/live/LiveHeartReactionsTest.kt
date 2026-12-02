@@ -6,6 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveHeartReactionsTest {
+    @Test fun groupedLikeNoticesUseTwoNamesAndCountTheRest() {
+        for (count in listOf(2, 3, 4, 20)) {
+            val names = (1..count).map { "@user$it" }
+            val message = LiveMessage("like", mapOf("likerNames" to names, "likeCount" to count.toLong()))
+            assertEquals(names, message.likeNoticeNames)
+            assertEquals(count - 2, message.likeNoticeOthers)
+        }
+        val legacy = LiveMessage("like", mapOf("text" to "@a, @b, @c, and @d liked this song", "likeCount" to 4L))
+        assertEquals(listOf("@a", "@b", "@c", "@d"), legacy.likeNoticeNames)
+        assertEquals(2, legacy.likeNoticeOthers)
+    }
+
     @Test fun likeNoticesPreserveTheGroupedTextAndLocalizeSingles() {
         fun notice(text: String, likeCount: Long? = null) = LiveMessage(
             "like",

@@ -740,4 +740,9 @@
     <string name="corus_club_feature_past_live_rooms">"Accedi alle stanze Live passate"</string>
     <string name="corus_club_live_export_subtitle">"Esporta le scalette Live come playlist con Corus Club."</string>
     <string name="corus_club_live_history_subtitle">"Visualizza le scalette di tutte le stanze Live passate ed esportale come playlist."</string>
+    <string name="corus_live_song_liked_by_pair">"A %1$s e %2$s piace questo brano"</string>
+    <string name="corus_live_song_liked_by_pair_many">"A %1$s, %2$s e altre %3$s persone piace questo brano"</string>
+    <string name="corus_live_song_liked_by_pair_one_other">"A %1$s, %2$s e un’altra persona piace questo brano"</string>
+    <string name="corus_live_browse_talking">"Sta parlando"</string>
+    <string name="corus_live_host_is_muted">"%1$s ha il microfono disattivato"</string>
 </resources>

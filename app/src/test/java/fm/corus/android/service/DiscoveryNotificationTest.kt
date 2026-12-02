@@ -11,11 +11,24 @@ class DiscoveryNotificationTest {
         }
         assertNull(DeepLinkHandler.parseNotificationData(mapOf("type" to "new_release", "destinationType" to "invalid")))
     }
-    @Test fun multipleConcertDatesOpenTheCombinedList() {
-        assertEquals(DeepLinkDestination.ConcertAnnouncement("notice1"), DeepLinkHandler.parseNotificationData(mapOf(
+    @Test fun concertPushOpensTheFirstAnnouncedShow() {
+        assertEquals(DeepLinkDestination.Concert("a"), DeepLinkHandler.parseNotificationData(mapOf(
             "type" to "concert_announcement", "notificationId" to "notice1", "eventIds" to "[\"a\",\"b\"]", "eventId" to "a")))
         assertEquals(DeepLinkDestination.Concert("a"), DeepLinkHandler.parseNotificationData(mapOf(
-            "type" to "concert_announcement", "eventIds" to "[\"a\"]", "eventId" to "a")))
+            "type" to "concert_announcement", "eventId" to "a")))
+        assertEquals(DeepLinkDestination.Concert("a"), DeepLinkHandler.parseNotificationData(mapOf(
+            "type" to "concert_announcement", "eventIds" to "[\"a\",\"b\"]", "eventId" to "")))
+        assertEquals(DeepLinkDestination.Concert("a"), DeepLinkHandler.parseNotificationData(mapOf(
+            "type" to "concert_announcement", "destinationId" to "a")))
+        assertNull(DeepLinkHandler.parseNotificationData(mapOf(
+            "type" to "concert_announcement", "notificationId" to "notice1", "eventIds" to "invalid")))
+    }
+    @Test fun concertActivityRowUsesTheFirstAnnouncedShow() {
+        val notice = CymbalNotification.fromMap("notice1", mapOf(
+            "type" to "concert_announcement", "eventId" to "a", "eventIds" to listOf("a", "b"),
+        ))
+        assertEquals("a", notice.announcedConcertId)
+        assertEquals("a", notice.copy(eventId = null).announcedConcertId)
     }
     @Test fun noticeMappingKeepsAnonymousIdentityAndDestination() {
         val n = CymbalNotification.fromMap("n1", mapOf("type" to "new_release", "creatorName" to "SZA", "releaseTitle" to "Lana", "destinationType" to "album", "destinationId" to "album1", "fromUserId" to ""))

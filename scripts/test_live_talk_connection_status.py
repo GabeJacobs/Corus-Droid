@@ -6,6 +6,7 @@ import tempfile
 
 source = (Path(__file__).resolve().parents[1] / "app/src/main/java/fm/corus/android/ui/screens/live/LiveRoomScreen.kt").read_text()
 readiness = source[source.index("private fun liveMicrophoneIsOn("):source.index("private fun liveAudibleDJs(")]
+helper = source[source.index("internal fun liveMutedHostHandle("):source.index("@Composable\ninternal fun liveTalkStatus(")].replace("LiveRoom", "Room").replace("LiveUiState", "State")
 card = source[source.index("internal fun liveTalkStatus("):]
 selection = card[card.index("    val canUseMic"):card.index("    return when")]
 status = card[card.index("when {"):card.index("\n}\n\n@Composable")].strip().removesuffix(",")
@@ -22,7 +23,7 @@ const val live_couldnt_connect_to_live_voice = "Couldn’t connect live audio"
 object CorusStrings {
 const val live_connecting_audio = "Connecting live audio…"
 const val corus_live_mic_is_on = "Mic is on"
-const val corus_live_talk_mode = "Talk mode"
+const val live_host_is_muted = "%s is muted"
 }
 fun stringResource(value: String, vararg args: Any) = value.format(*args)
 data class Person(val uid: String) { companion object { fun parse(person: Person) = person } }
@@ -33,14 +34,16 @@ data class State(val hosting: Boolean = false, val dj: Person? = null,
  val voiceReconnecting: Boolean = false, val hasReceivedRemoteMicrophone: Boolean = false,
  val holdingTalkPresentation: Boolean = false, val lastTalkSpeakerUid: String? = null,
  val waitingForRemoteMicrophone: Boolean = false,
+ val mutedRemoteMicrophoneIDs: Set<String> = emptySet(),
  val unmutedMicrophoneIDs: Set<String> = emptySet())
 class Room {
  val host = Person("clifton")
  val djs = listOf(Person("anotherDJ"), Person("thirdDJ"))
  val talkSpeakerUid = "clifton"
+ val voiceMode = "talk"
  fun djHandle(uid: String) = "@" + uid
 }
-""" + readiness.replace("LiveUiState", "State") + """
+""" + readiness.replace("LiveUiState", "State") + helper + """
 fun label(state: State, audibleDJs: List<Person> = emptyList()): String {
  val room = Room()
 """ + selection + "return " + status + """
@@ -61,11 +64,14 @@ fun main() {
  check(label(State(voiceConnected = true, waitingForRemoteMicrophone = true)) == "Connecting live audio…") {
   "Joining the room must not end Connecting while the remote microphone is still starting"
  }
- check(label(State(voiceConnected = true)) == "Talk mode")
+ check(label(State(voiceConnected = true)) == "")
+ val hostMuted = State(voiceConnected = true, mutedRemoteMicrophoneIDs = setOf("clifton"))
+ check(label(hostMuted) == "@clifton is muted") { "An observed host mute has a named listener status" }
+ check(label(hostMuted.copy(unmutedMicrophoneIDs = setOf("anotherDJ"))) == "@anotherDJ is talking")
  check(label(State(hasReceivedRemoteMicrophone = true, holdingTalkPresentation = true, lastTalkSpeakerUid = "clifton")) == "@clifton is talking") {
   "Microphone shutdown must keep the Talk label until the room switches directly to its song"
  }
- check(label(State(hasReceivedRemoteMicrophone = true)) == "Talk mode") { "Talk ending must not flash Connecting" }
+ check(label(State(hasReceivedRemoteMicrophone = true)) == "") { "Talk ending must not flash Connecting" }
  check(label(State(hasReceivedRemoteMicrophone = true, voiceReconnecting = true)) == "Connecting live audio…")
  check(label(State(voiceConnected = true, unmutedMicrophoneIDs = setOf("clifton"))) == "@clifton is talking")
  val silent = State(voiceConnected = true, hasReceivedRemoteMicrophone = true, unmutedMicrophoneIDs = setOf("anotherDJ"))
@@ -74,7 +80,7 @@ fun main() {
  check(label(multiple) == "DJs talking") { "Multiple silent open mics must keep the group label" }
  check(label(multiple, listOf(Person("anotherDJ"))) == "@anotherDJ is talking")
  check(label(multiple, listOf(Person("clifton"), Person("anotherDJ"), Person("thirdDJ"))) == "DJs talking")
- check(label(silent.copy(unmutedMicrophoneIDs = setOf("gabe", "outsider"))) == "Talk mode")
+ check(label(silent.copy(unmutedMicrophoneIDs = setOf("gabe", "outsider"))) == "")
  check(label(multiple.copy(muted = true)) == "Muted")
  check(label(multiple.copy(voiceReconnecting = true)) == "Connecting live audio…")
  check(label(State(muted = true)) == "Muted")

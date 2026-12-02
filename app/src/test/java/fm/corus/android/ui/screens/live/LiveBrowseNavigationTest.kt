@@ -51,7 +51,7 @@ class LiveBrowseNavigationTest {
         val navigation = LiveNavigation(LiveNavigationState(
             access = LiveAccess(false, false, false, false, false, false, false),
             roomCoversFeed = false, discovery = emptyList(), discoveryListenerCounts = emptyMap(),
-            trendingRoom = null, showGoLive = true, canOpenSetup = true,
+            trendingRooms = emptyList(), showGoLive = true, canOpenSetup = true,
             mixedSaves = null, mixedSavesLoading = false, mixedSavesHasMore = false, mixedSavesFailed = false,
         ), vm, {})
         lateinit var nav: NavHostController

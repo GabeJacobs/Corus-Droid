@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_preview_title">房间成员</string>
+    <string name="live_preview_listening">正在收听</string>
+    <string name="live_preview_person_listening">%1$s 正在收听</string>
+    <string name="live_preview_error">无法加载听众。</string>
+    <string name="live_preview_load_more">加载更多</string>
+</resources>
