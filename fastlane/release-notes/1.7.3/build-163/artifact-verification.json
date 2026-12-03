@@ -1,0 +1,9 @@
+{
+  "version": "1.7.3",
+  "build": 163,
+  "sha256": "1d7d052b03a05d3b024ab95f0c143acd3f9038ec698bd0c2dbbeac313741fa05",
+  "size_bytes": 99127636,
+  "signed": true,
+  "source_commit": "4549b612e929fa3c8c3b14672cc419625ac2e94b",
+  "archive_path": "app/release/1.7.3-163/Corus-1.7.3-163.aab"
+}

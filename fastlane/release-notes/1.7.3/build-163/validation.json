@@ -1,0 +1,16 @@
+{
+  "release_build": "bundleRelease passed",
+  "release_lint": "lintVitalRelease passed as part of bundleRelease",
+  "signature": "jarsigner verified",
+  "translations": "Android shared translations check passed",
+  "unit_tests": "62 focused tests passed across 8 classes. The full suite was not rerun. The earlier Live Browse navigation visibility failure also reproduced on the parent of 6316d282.",
+  "device_testing": "Not run for this build",
+  "publishing_overview": {
+    "section": "Changes in review",
+    "production_release": "1.7.3",
+    "rollout": "Start full rollout",
+    "managed_publishing": "off",
+    "automated_quick_checks": "running",
+    "review_handoff": "Google Play will send the changes for review when quick checks complete successfully"
+  }
+}

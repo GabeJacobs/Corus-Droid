@@ -1,0 +1,44 @@
+{
+  "verified_at": "2026-12-03T22:17:52.850661+00:00",
+  "internal": {
+    "track": "internal",
+    "releases": [
+      {
+        "name": "1.7.3",
+        "versionCodes": [
+          "163"
+        ],
+        "releaseNotes": [
+          {
+            "language": "pt-BR",
+            "text": "Compartilhe setlists de Lives nas mensagens do Corus. A lista de buscas recentes continua aberta quando você volta de um resultado.\n"
+          },
+          {
+            "language": "en-US",
+            "text": "Share Live setlists in Corus messages. Recent searches stay open when you return from a result.\n"
+          }
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "bundle": {
+    "versionCode": 163,
+    "sha1": "c62b6d7ad15c2f0d8b0d823cdc4a8de0d667b478",
+    "sha256": "1d7d052b03a05d3b024ab95f0c143acd3f9038ec698bd0c2dbbeac313741fa05"
+  },
+  "lifecycle": {
+    "releases": [
+      {
+        "releaseName": "1.7.3",
+        "activeArtifacts": [
+          {
+            "versionCode": 163
+          }
+        ],
+        "releaseLifecycleState": "RELEASE_LIFECYCLE_STATE_PUBLISHED",
+        "track": "internal"
+      }
+    ]
+  }
+}
