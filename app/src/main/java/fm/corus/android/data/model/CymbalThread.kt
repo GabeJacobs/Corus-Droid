@@ -41,6 +41,10 @@ data class CymbalThread(
      *  the callables return only the message time. */
     val updatedAt: Date? = null,
 ) {
+    val lastMessageIsSetlistShare: Boolean
+        get() = lastMessageType == MessageType.TEXT &&
+            liveSetlistRoomId(lastMessageText.trim().substringAfterLast('\n')) != null
+
     companion object {
         @Suppress("UNCHECKED_CAST")
         fun fromMap(id: String, data: Map<String, Any?>): CymbalThread {

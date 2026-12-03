@@ -182,9 +182,8 @@ internal fun LiveRoomScreen(
     state: LiveUiState,
     vm: LiveViewModel,
     openProfile: (String) -> Unit,
-    openSong: (CymbalTrack) -> Unit,
-    openNowPlaying: (CymbalTrack) -> Unit,
-    showingNowPlaying: Boolean,
+    openSongDetails: (CymbalTrack) -> Unit,
+    showingSongDetails: Boolean,
     headerAlpha: Float,
     minimizeDrag: Modifier,
     composerState: LiveChatComposerState = remember(room.id, state.uid) { LiveChatComposerState() },
@@ -250,10 +249,8 @@ internal fun LiveRoomScreen(
     LaunchedEffect(selectedMessage?.id) {
         if (selectedMessage == null) selectedMessageId = null
     }
-    var selectedSong by remember { mutableStateOf<LiveTrack?>(null) }
-    val visitSong: (LiveTrack) -> Unit = { track ->
-        vm.minimize()
-        openSong(track.song.withLiveDisplayArtwork())
+    fun showSongDetails(track: LiveTrack) {
+        openSongDetails(track.song.withLiveDisplayArtwork())
     }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var draft by composerState.draft
@@ -408,7 +405,7 @@ internal fun LiveRoomScreen(
                         } else {
                             RoomPlayerCard(
                                 room, state, vm, audibleDJs,
-                                { openNowPlaying(it.song.withLiveDisplayArtwork()) },
+                                ::showSongDetails,
                                 { show(RoomPanel.HISTORY) },
                             )
                         }
@@ -590,29 +587,36 @@ internal fun LiveRoomScreen(
     }
 
     when (panel) {
-        RoomPanel.HISTORY -> LiveSheet(
-            stringResource(CorusStrings.corus_live_recently_played), close,
-            large = true, sheetToolbar = true, startsHalfExpanded = true,
-        ) {
-            val showDJCredit = room.setlist.playedTrackDJs().size > 1
-            if (room.recent.isEmpty()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 56.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(Icons.Default.History, null, tint = CorusColors.Secondary, modifier = Modifier.size(36.dp))
-                    LiveText(stringResource(CorusStrings.corus_live_no_songs_played_yet), CorusFont.songTitle)
+        RoomPanel.HISTORY -> {
+            val historyListState = rememberLazyListState()
+            if (!showingSongDetails && !state.minimized) LiveSheet(
+                stringResource(CorusStrings.corus_live_recently_played), close,
+                large = true, sheetToolbar = true, startsHalfExpanded = true,
+            ) {
+                val showDJCredit = room.setlist.playedTrackDJs().size > 1
+                if (room.recent.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 56.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Default.History, null, tint = CorusColors.Secondary, modifier = Modifier.size(36.dp))
+                        LiveText(stringResource(CorusStrings.corus_live_no_songs_played_yet), CorusFont.songTitle)
+                    }
                 }
-            }
-            LazyColumn(Modifier.weight(1f, fill = false)) {
-                items(room.recent, key = { it.playRevision to it.id }) { track ->
-                    LiveTrackRow(
-                        track, onTrack = { close(); selectedSong = track },
-                        showLikes = true,
-                        saveCount = room.savesFor(track.playRevision),
-                        showDJCredit = showDJCredit,
-                    )
+                LazyColumn(Modifier.weight(1f, fill = false), state = historyListState) {
+                    items(room.recent, key = { it.playRevision to it.id }) { track ->
+                        LiveTrackRow(
+                            track,
+                            icon = Icons.Outlined.BookmarkBorder,
+                            label = stringResource(R.string.live_save_song),
+                            action = { vm.save(track) },
+                            onTrack = { showSongDetails(track) },
+                            showLikes = true,
+                            saveCount = room.savesFor(track.playRevision),
+                            showDJCredit = showDJCredit,
+                        )
+                    }
                 }
             }
         }
@@ -936,16 +940,6 @@ internal fun LiveRoomScreen(
             ) { reactionDetails = null }
         }
     }
-    selectedSong?.let { track ->
-        LiveSheet(track.song.name, { selectedSong = null }) {
-            LiveTrackRow(track)
-            LiveRow(stringResource(CorusStrings.native_84b771e51b43), Icons.Default.MusicNote) {
-                selectedSong = null
-                visitSong(track)
-            }
-            LiveRow(stringResource(R.string.live_save_song), Icons.Outlined.BookmarkBorder) { vm.save(track); selectedSong = null }
-        }
-    }
     if (panel == null && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && state.spotifySongRequestWarningRoomID == room.id) {
         state.spotifySongRequestWarning?.takeIf {
             state.mySongRequest.text("status") == "pending" &&
@@ -978,14 +972,14 @@ internal fun LiveRoomScreen(
     HostUnavailableSongChoice(
         state = state,
         showRequest = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && panel == null &&
-            selectedMessage == null && reactionDetails == null && selectedSong == null && !showingNowPlaying,
+            selectedMessage == null && reactionDetails == null && !showingSongDetails,
         onSkip = vm::skip,
     )
     HostTalkRequest(
         room = room,
         vm = vm,
         showRequest = state.unavailableHostSongRevision == null && state.hosting && !state.minimized && lifecycle.isAtLeast(Lifecycle.State.RESUMED) &&
-            panel == null && selectedMessage == null && reactionDetails == null && selectedSong == null && !showingNowPlaying,
+            panel == null && selectedMessage == null && reactionDetails == null && !showingSongDetails,
         onApproved = { if (!state.micEnabled) micClick() },
     )
 }

@@ -29,6 +29,7 @@ import fm.corus.android.ui.screens.feed.CorusUserListRow
 import fm.corus.android.data.model.CymbalUser
 import fm.corus.android.R
 import fm.corus.android.localization.CorusStrings
+import fm.corus.android.ui.components.CorusHeaderIconButton
 import fm.corus.android.ui.components.rememberReducedMotion
 import fm.corus.android.ui.theme.CorusColors
 import fm.corus.android.ui.theme.CorusFont
@@ -124,20 +125,32 @@ internal fun LiveSetlistHeaderActions(room: LiveRoom, vm: LiveViewModel, close: 
     val state by vm.state.collectAsState()
     val scope = rememberCoroutineScope()
     var menu by remember(room.id) { mutableStateOf(false) }
+    var sharing by remember(room.id) { mutableStateOf(false) }
     var delete by remember(room.id) { mutableStateOf(false) }
     var deleting by remember(room.id) { mutableStateOf(false) }
     var deleteFailed by remember(room.id) { mutableStateOf(false) }
     val creator = room.creator ?: room.host
-    if (room.status == "ended" && creator.uid == state.uid) Box {
-        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreHoriz, stringResource(CorusStrings.parity_see_more), tint = CorusColors.Accent) }
+    if (state.uid != null) Box {
+        CorusHeaderIconButton(
+            onClick = { menu = true },
+            imageVector = Icons.Default.MoreHoriz,
+            contentDescription = stringResource(CorusStrings.hashtag_more_options),
+            tint = CorusColors.Secondary,
+        )
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.corus_live_delete_past_room_action), color = CorusColors.Error) },
+            DropdownMenuItem(
+                text = { Text(stringResource(CorusStrings.concert_share)) },
+                leadingIcon = { Icon(Icons.Default.Share, null) },
+                onClick = { menu = false; sharing = true },
+            )
+            if (room.status == "ended" && creator.uid == state.uid) DropdownMenuItem(text = { Text(stringResource(R.string.corus_live_delete_past_room_action), color = CorusColors.Error) },
                 leadingIcon = { Icon(Icons.Default.Delete, null, tint = CorusColors.Error) }, onClick = {
                     menu = false; delete = true
                     vm.event("past_room_delete_prompted", source = "setlist", roomId = room.id)
                 })
         }
     }
+    if (sharing) LiveSetlistShareSheet(room) { sharing = false }
     if (delete) LiveSheet(stringResource(R.string.corus_live_delete_past_room_title), { if (!deleting) delete = false }, dismissEnabled = !deleting) {
         LiveText(stringResource(R.string.corus_live_delete_past_room_message), color = CorusColors.Secondary)
         if (deleteFailed) LiveText(stringResource(R.string.corus_live_delete_past_room_failed), color = CorusColors.Error)

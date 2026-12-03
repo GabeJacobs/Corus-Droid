@@ -22,6 +22,7 @@ sealed class DeepLinkDestination {
         val inviteExpiresAt: Long? = null,
         val hostName: String? = null,
     ) : DeepLinkDestination()
+    data class LiveSetlist(val roomId: String) : DeepLinkDestination()
     data object Club : DeepLinkDestination()
     data class Map(val cityId: String?, val userIds: List<String>) : DeepLinkDestination()
     data class Concert(val eventId: String) : DeepLinkDestination()
@@ -34,6 +35,7 @@ sealed class DeepLinkDestination {
     data class Entity(val segment: EntitySegment, val key: String) : DeepLinkDestination()
 
     fun analyticsType(): String = when (this) {
+        is LiveSetlist -> "live_setlist"
         is FollowingFeed -> "following_feed"
         is Profile -> "profile"
         is ProfileByUsername -> "profile"
@@ -101,7 +103,12 @@ object DeepLinkHandler {
         if (segments.isEmpty()) return null
         return when (segments[0]) {
             "post" -> segments.getOrNull(1)?.let { DeepLinkDestination.Post(it) }
-            "live" -> liveDestination(segments.getOrNull(1)?.takeIf { segments.size == 2 }, sharedLink = true)
+            "live" -> {
+                val room = liveDestination(segments.getOrNull(1)?.takeIf { segments.size == 2 }, sharedLink = true)
+                if (room != null && uri.getQueryParameter("setlist") == "1" && uri.getQueryParameter("source") == "share") {
+                    DeepLinkDestination.LiveSetlist(room.roomId)
+                } else room
+            }
             "u" -> segments.getOrNull(1)?.let { DeepLinkDestination.ProfileByUsername(it) }
             "concert" -> segments.lastOrNull()?.takeIf { it.isNotBlank() }?.let(DeepLinkDestination::Concert)
             else -> entityDestination(segments[0], segments.getOrNull(1))

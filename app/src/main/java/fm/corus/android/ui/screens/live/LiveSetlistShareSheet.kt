@@ -1,0 +1,99 @@
+package fm.corus.android.ui.screens.live
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import fm.corus.android.data.model.ShareRecipient
+import fm.corus.android.data.model.liveSetlistShareUrl
+import fm.corus.android.data.repository.AuthRepository
+import fm.corus.android.data.repository.MessageRepository
+import fm.corus.android.data.repository.UserRepository
+import fm.corus.android.ui.components.ShareMediaSheet
+import fm.corus.android.ui.components.ShareMediaSubject
+import fm.corus.android.ui.screens.feed.loadRecentShareRecipients
+import fm.corus.android.ui.screens.messaging.queueSetlistShare
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun LiveSetlistShareSheet(room: LiveRoom, close: () -> Unit) {
+    val vm: LiveSetlistShareViewModel = hiltViewModel()
+    val recent by vm.recent.collectAsState()
+    val results by vm.results.collectAsState()
+    val loading by vm.loading.collectAsState()
+    val searching by vm.searching.collectAsState()
+    val url = liveSetlistShareUrl(room.id)
+    LaunchedEffect(vm) {
+        vm.search("")
+        vm.loadContacts()
+    }
+    ShareMediaSheet(
+        subject = ShareMediaSubject.LiveSetlist(room.title, url),
+        recentContacts = recent,
+        searchResults = results,
+        isSearching = searching,
+        isLoadingContacts = loading,
+        onSearchQueryChange = vm::search,
+        onSendToUser = { recipient, caption -> vm.send(recipient, url, caption) },
+        onDismiss = close,
+    )
+}
+
+@HiltViewModel
+internal class LiveSetlistShareViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val auth: AuthRepository,
+    private val messages: MessageRepository,
+    private val users: UserRepository,
+) : ViewModel() {
+    val recent = MutableStateFlow<List<ShareRecipient>>(emptyList())
+    val results = MutableStateFlow<List<ShareRecipient>>(emptyList())
+    val loading = MutableStateFlow(true)
+    val searching = MutableStateFlow(false)
+    private var searchJob: Job? = null
+
+    fun loadContacts() {
+        val uid = auth.currentUserId ?: return
+        loadRecentShareRecipients(
+            uid, messages, userRepository = users, includeCachedFallbacks = true,
+            setContacts = { recent.value = it },
+            setLoading = { loading.value = it },
+            scope = viewModelScope,
+        )
+    }
+
+    fun search(query: String) {
+        searchJob?.cancel()
+        results.value = emptyList()
+        val uid = auth.currentUserId
+        val trimmed = query.trim()
+        searching.value = uid != null && trimmed.isNotEmpty()
+        if (uid == null || trimmed.isEmpty()) return
+        searchJob = viewModelScope.launch {
+            delay(250)
+            try {
+                results.value = messages.searchShareRecipients(uid, trimmed, users) { results.value = it }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                results.value = emptyList()
+            }
+            searching.value = false
+        }
+    }
+
+    fun send(recipient: ShareRecipient, url: String, caption: String) {
+        val uid = auth.currentUserId ?: return
+        messages.queueSetlistShare(context, uid, recipient, url, caption)
+    }
+}

@@ -60,27 +60,50 @@ internal fun MessageRepository.queuePostShare(
     }
 }
 
+internal fun MessageRepository.queueSetlistShare(
+    context: Context, sender: String, recipient: ShareRecipient, url: String, caption: String,
+) {
+    val text = listOf(caption.trim(), url).filter(String::isNotEmpty).joinToString("\n")
+    val message = CymbalMessage(
+        id = UUID.randomUUID().toString(),
+        threadId = "",
+        fromUserId = sender,
+        text = text,
+        type = MessageType.TEXT,
+        sendStatus = MessageSendStatus.SENDING,
+        linkPreviewPending = true,
+    )
+    queueShareWithFeedback(context, recipient, message, text, showSendingToast = false) { threadId, messageId ->
+        sendTextMessage(threadId, sender, text, clientMessageId = messageId)
+    }
+}
+
 private fun MessageRepository.queueShareWithFeedback(
     context: Context,
     recipient: ShareRecipient,
     message: CymbalMessage,
     preview: String,
+    showSendingToast: Boolean = true,
     deliver: suspend (String, String) -> Unit,
 ) {
-    var toastId = 0L
+    var toastId: Long? = null
     queueShare(
         destinationId = recipient.id,
         recipient = recipient,
         message = message,
         preview = preview,
         deliver = deliver,
-        onStart = { toastId = ToastManager.showLoading(context.getString(R.string.messaging_thread_sending)) },
+        onStart = {
+            if (showSendingToast) {
+                toastId = ToastManager.showLoading(context.getString(R.string.messaging_thread_sending))
+            }
+        },
         onSent = {
-            ToastManager.dismiss(toastId)
+            toastId?.let(ToastManager::dismiss)
             ToastManager.show(context.getString(CorusStrings.share_toast_message_sent))
         },
         onFailure = { error ->
-            ToastManager.dismiss(toastId)
+            toastId?.let(ToastManager::dismiss)
             showDmSendError(context, error, R.string.feed_toast_failed_send_post)
         },
     )

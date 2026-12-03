@@ -745,5 +745,6 @@
     <string name="corus_live_song_liked_by_pair_one_other">"%1$s、%2$s和另外1人赞了这首歌"</string>
     <string name="corus_live_browse_talking">"正在讲话"</string>
     <string name="corus_live_host_is_muted">"%1$s 的麦克风已静音"</string>
+    <string name="messages_preview_shared_setlist">"分享了现场歌单"</string>
     <string name="corus_live_room_name_rejected">"请为直播间取一个不含冒犯性用语的名字。"</string>
 </resources>

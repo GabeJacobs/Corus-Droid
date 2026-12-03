@@ -1,5 +1,7 @@
 package fm.corus.android.ui.screens.live
 
+import android.os.SystemClock
+import android.util.LruCache
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,22 +27,56 @@ import fm.corus.android.ui.theme.CorusSpacing
 import kotlin.math.ceil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val rosterRequestTimeoutMs = 8_000L
+private const val rosterReuseWindowMs = 10_000L
+
+internal data class LiveRosterPage(
+    val djs: List<CymbalUser>,
+    val followed: List<CymbalUser>,
+    val listeners: List<CymbalUser>,
+)
+
+internal class LiveRosterCache {
+    private data class Cached(val page: LiveRosterPage, val savedAt: Long)
+    private val pages = LruCache<Pair<String, String>, Cached>(16)
+
+    fun page(key: Pair<String, String>, now: Long = SystemClock.elapsedRealtime()): LiveRosterPage? =
+        pages.get(key)?.takeIf { now - it.savedAt < rosterReuseWindowMs }?.page
+
+    fun store(key: Pair<String, String>, page: LiveRosterPage, now: Long = SystemClock.elapsedRealtime()) {
+        pages.put(key, Cached(page, now))
+    }
+
+    fun remove(key: Pair<String, String>) { pages.remove(key) }
+    fun clear() = pages.evictAll()
+}
+
+private fun FirebaseFunctionsException.Code.canRetryRoster() = this in setOf(
+    FirebaseFunctionsException.Code.CANCELLED, FirebaseFunctionsException.Code.DEADLINE_EXCEEDED,
+    FirebaseFunctionsException.Code.INTERNAL, FirebaseFunctionsException.Code.UNAUTHENTICATED,
+    FirebaseFunctionsException.Code.UNAVAILABLE,
+)
 
 @Composable
 internal fun LiveRosterPreview(
     entry: LiveDiscoverySnapshotEntry,
     vm: LiveViewModel,
+    accountID: String?,
     close: () -> Unit,
     onJoin: () -> Unit,
     onProfile: (CymbalUser) -> Unit,
 ) {
-    var djs by remember(entry.room.id) { mutableStateOf(emptyList<CymbalUser>()) }
-    var followed by remember(entry.room.id) { mutableStateOf(emptyList<CymbalUser>()) }
-    var listeners by remember(entry.room.id) { mutableStateOf(emptyList<CymbalUser>()) }
+    val roomId = entry.room.id
+    val cacheKey = accountID?.let { it to roomId }
+    val cache = vm.rosterCache
+    val connectivity = vm.rosterConnected
+    val connected by connectivity.collectAsState()
+    var roster by remember(cacheKey) { mutableStateOf(cacheKey?.let { cache.page(it) }) }
     val seen = remember(entry.room.id) { hashSetOf<String>() }
     var cursor by remember(entry.room.id) { mutableStateOf<String?>(null) }
     var loaded by remember(entry.room.id) { mutableStateOf(false) }
@@ -51,32 +87,60 @@ internal fun LiveRosterPreview(
     var needsManualPage by remember(entry.room.id) { mutableStateOf(false) }
     val coroutine = rememberCoroutineScope()
 
+    suspend fun request(cursor: String?): LiveFields? {
+        try {
+            val first = withTimeoutOrNull(liveRosterRequestTimeoutMs) { vm.discoveryRoster(roomId, cursor) }
+            if (first != null) return first
+        } catch (error: FirebaseFunctionsException) {
+            if (!error.code.canRetryRoster()) throw error
+        }
+        delay(250)
+        if (!connectivity.value || vm.state.value.uid != accountID) return null
+        return withTimeoutOrNull(liveRosterRequestTimeoutMs) { vm.discoveryRoster(roomId, cursor) }
+    }
+
     suspend fun load() {
-        if (loading || unavailable || (loaded && cursor == null)) return
+        if (loading || unavailable || (loaded && cursor == null) || vm.state.value.uid != accountID) return
+        if (!connectivity.value) {
+            failed = true
+            return
+        }
         failed = false
         loading = true
         try {
-            val page = withTimeoutOrNull(rosterRequestTimeoutMs) { vm.discoveryRoster(entry.room.id, cursor) }
+            val requestedCursor = cursor
+            val page = request(requestedCursor)
+            currentCoroutineContext().ensureActive()
+            if (vm.state.value.uid != accountID) return
             if (page == null) {
                 failed = true
                 return
             }
-            if (page["djs"] is List<*>) {
-                djs = page.rows("djs").mapNotNull(::previewUser).filter { seen.add(it.id) }
-                followed = page.rows("followed").mapNotNull(::previewUser).filter { seen.add(it.id) }
+            require(page["listeners"] is List<*>)
+            if (requestedCursor == null) {
+                seen.clear()
+                val fresh = LiveRosterPage(
+                    djs = page.rows("djs").mapNotNull(::previewUser).filter { seen.add(it.id) },
+                    followed = page.rows("followed").mapNotNull(::previewUser).filter { seen.add(it.id) },
+                    listeners = page.rows("listeners").mapNotNull(::previewUser).filter { seen.add(it.id) },
+                )
+                roster = fresh
+                if (cacheKey != null) cache.store(cacheKey, fresh)
+                needsManualPage = fresh.listeners.isEmpty()
+            } else {
+                val newListeners = page.rows("listeners").mapNotNull(::previewUser).filter { seen.add(it.id) }
+                roster = roster?.let { it.copy(listeners = it.listeners + newListeners) }
+                needsManualPage = newListeners.isEmpty()
             }
-            val newListeners = page.rows("listeners").mapNotNull(::previewUser).filter { seen.add(it.id) }
-            listeners += newListeners
             cursor = page["nextCursor"] as? String
-            needsManualPage = newListeners.isEmpty() && cursor != null
             loaded = true
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             if ((error as? FirebaseFunctionsException)?.code == FirebaseFunctionsException.Code.PERMISSION_DENIED) {
+                if (cacheKey != null) cache.remove(cacheKey)
                 unavailable = true
-                followed = emptyList()
-                listeners = emptyList()
+                roster = null
             } else {
                 failed = true
             }
@@ -85,7 +149,11 @@ internal fun LiveRosterPreview(
         }
     }
 
-    LaunchedEffect(entry.room.id) { load() }
+    LaunchedEffect(cacheKey, connectivity) {
+        connectivity.collectLatest { online ->
+            if (online && (!loaded || failed)) load()
+        }
+    }
     LaunchedEffect(entry.room.id) {
         delay(160)
         showSkeleton = true
@@ -102,28 +170,29 @@ internal fun LiveRosterPreview(
         horizontalContentPadding = 0.dp,
     ) {
         LazyColumn(Modifier.fillMaxWidth().height(rosterHeight)) {
-            if (loaded && !unavailable) {
-                items(djs, key = { it.id }) {
+            roster?.takeUnless { unavailable }?.let { page ->
+                items(page.djs, key = { it.id }) {
                     PreviewRow(it, onProfile, role = stringResource(CorusStrings.live_dj_label))
                 }
-                items(followed, key = { it.id }) {
+                items(page.followed, key = { it.id }) {
                     PreviewRow(it, onProfile)
                 }
-                items(listeners, key = { it.id }) {
+                items(page.listeners, key = { it.id }) {
                     PreviewRow(it, onProfile)
                 }
             }
             when {
                 unavailable -> item("unavailable") { PreviewMessage(stringResource(CorusStrings.live_browse_unavailable)) }
-                failed -> item("error") {
+                !connected -> item("offline") {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        PreviewMessage(stringResource(R.string.live_preview_error))
+                        PreviewMessage(stringResource(CorusStrings.connection_offline))
                         TextButton(onClick = { coroutine.launch { load() } }) {
                             Text(stringResource(CorusStrings.common_retry))
                         }
                     }
                 }
-                !loaded && showSkeleton -> items(placeholderCount, key = { "skeleton-$it" }) {
+                failed -> if (roster == null) item("error") { PreviewMessage(stringResource(R.string.live_preview_error)) }
+                roster == null && showSkeleton -> items(placeholderCount, key = { "skeleton-$it" }) {
                     Box(Modifier.clearAndSetSemantics {}) { CorusUserListSkeletonRow() }
                 }
                 cursor != null -> item("more") {

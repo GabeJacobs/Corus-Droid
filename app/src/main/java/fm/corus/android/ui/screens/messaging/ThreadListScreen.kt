@@ -941,6 +941,9 @@ private fun ThreadRow(
     } else {
         thread.otherUser?.username ?: ""
     }
+    val previewText = if (thread.lastMessageIsSetlistShare) {
+        stringResource(fm.corus.android.localization.CorusStrings.messages_preview_shared_setlist)
+    } else thread.lastMessageText
     // In groups, prefix the sender's first name for other people's messages;
     // system events already carry full text.
     val preview = if (isGroup && !blocksReady) "…" else if (isGroup && thread.lastMessageType == MessageType.SYSTEM) {
@@ -952,9 +955,9 @@ private fun ThreadRow(
         val sender = if (fromId != null && fromId != currentUserId) membersById[fromId] else null
         val first = sender?.let { (it.displayName.ifBlank { it.username }).split(" ").firstOrNull() }
         if (!first.isNullOrBlank()) {
-            context.getString(R.string.messaging_group_sender_preview, first, thread.lastMessageText)
-        } else thread.lastMessageText
-    } else thread.lastMessageText
+            context.getString(R.string.messaging_group_sender_preview, first, previewText)
+        } else previewText
+    } else previewText
 
     Row(
         modifier = Modifier

@@ -50,4 +50,52 @@ class MessageLinkPreviewTest {
         assertFalse(sent.showsHeroLinkPreview)
         assertTrue(sent.copy(linkPreviewPending = true).showsHeroLinkPreview)
     }
+
+    @Test
+    fun `decodes the setlist collage and attribution without dropping legacy links`() {
+        val roomId = "setlistRoom123456789"
+        val branded = liveSetlistShareUrl(roomId)
+        val legacy = branded.replace("corus.fm", "app.corus.fm")
+        val covers = (1..5).map { "https://example.org/cover-$it.jpg" }
+        val preview = MessageLinkPreview.parse(mapOf(
+            "url" to branded, "setlistCreator" to "creator", "setlistEndedAt" to 1796310000000L,
+            "setlistArtworkURLs" to covers,
+        ))
+        assertEquals(roomId, liveSetlistRoomId(branded))
+        assertEquals(roomId, liveSetlistRoomId(legacy))
+        assertEquals(covers.take(4), preview?.setlistArtworkURLs)
+        assertEquals("creator", preview?.setlistCreator)
+        assertEquals(1796310000000L, preview?.setlistEndedAt)
+    }
+
+    @Test
+    fun `inbox recognizes new and legacy setlists with or without a caption`() {
+        val url = liveSetlistShareUrl("setlistRoom123456789")
+        val legacy = url.replace("corus.fm", "app.corus.fm")
+        val text = CymbalThread(id = "thread", lastMessageText = url)
+        assertTrue(text.lastMessageIsSetlistShare)
+        assertTrue(text.copy(lastMessageText = "Listen to this set\n$legacy").lastMessageIsSetlistShare)
+        assertFalse(text.copy(lastMessageText = "Listen to this set").lastMessageIsSetlistShare)
+        assertFalse(text.copy(lastMessageText = url.substringBefore("?")).lastMessageIsSetlistShare)
+        assertFalse(text.copy(lastMessageType = MessageType.IMAGE).lastMessageIsSetlistShare)
+    }
+
+    @Test
+    fun `setlist cards retain the caption and identify the native destination`() {
+        val roomId = "setlistRoom123456789"
+        val url = liveSetlistShareUrl(roomId)
+        val text = "Try this set\n$url"
+        val message = CymbalMessage(
+            id = "message",
+            threadId = "thread",
+            fromUserId = "sender",
+            text = text,
+            type = MessageType.TEXT,
+            linkPreview = MessageLinkPreview(url = url, kind = "liveSetlist"),
+        )
+        assertTrue(message.showsHeroLinkPreview)
+        assertEquals("Try this set", message.displayText)
+        assertEquals(roomId, message.sharedSetlistRoomId)
+        assertEquals(text, message.copy(linkPreview = null).displayText)
+    }
 }

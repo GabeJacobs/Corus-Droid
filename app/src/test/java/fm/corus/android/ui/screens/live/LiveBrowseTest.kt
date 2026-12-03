@@ -5,6 +5,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.google.firebase.functions.FirebaseFunctionsException
+import fm.corus.android.data.model.CymbalUser
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +100,8 @@ class LiveBrowseTest {
                 "followed" to emptyList<Any>(), "listeners" to emptyList<Any>(),
             )
         }
+        whenever(vm.rosterCache).thenReturn(LiveRosterCache())
+        whenever(vm.rosterConnected).thenReturn(MutableStateFlow(true))
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = "viewer", access = access)))
         whenever(vm.browseModel("viewer", "past", "")).thenReturn(LiveBrowsePageState().apply { loaded = true })
         whenever(vm.discoverySnapshotModel("viewer", "")).thenReturn(LiveDiscoverySnapshotState().apply {
@@ -123,7 +127,7 @@ class LiveBrowseTest {
         }
     }
 
-    @Test fun stalledRosterOffersRetryAndShowsTheRetriedPage() {
+    @Test fun stalledOnlineRosterAutomaticallyShowsTheRetriedPage() {
         var attempts = 0
         val vm = mock<LiveViewModel> {
             onBlocking { discoveryRoster("2", null) } doSuspendableAnswer {
@@ -132,14 +136,77 @@ class LiveBrowseTest {
                     "followed" to emptyList<Any>(), "listeners" to emptyList<Any>())
             }
         }
+        whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = "viewer")))
+        whenever(vm.rosterCache).thenReturn(LiveRosterCache())
+        whenever(vm.rosterConnected).thenReturn(MutableStateFlow(true))
         val entry = LiveDiscoverySnapshotEntry(room("2"), emptyList(), 1, 2, rosterPreviewAvailable = true)
-        compose.setContent { LiveRosterPreview(entry, vm, close = {}, onJoin = {}, onProfile = {}) }
+        compose.setContent { LiveRosterPreview(entry, vm, "viewer", close = {}, onJoin = {}, onProfile = {}) }
 
         compose.waitUntil(timeoutMillis = 11_000) {
-            compose.onAllNodesWithText("Couldn’t load listeners.").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("second_dj").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Retry").performClick()
-        compose.onNodeWithText("second_dj").assertExists()
+        compose.onNodeWithText("Retry").assertDoesNotExist()
+        assertEquals(2, attempts)
+    }
+
+    @Test fun cachedRowsRemainVisibleOfflineAndReconnectReplacesThem() {
+        val viewer = "viewer"
+        val online = MutableStateFlow(false)
+        val cache = LiveRosterCache()
+        val key = viewer to "2"
+        val cached = LiveRosterPage(emptyList(), emptyList(),
+            listOf(CymbalUser(id = "old", username = "cached_listener", displayName = "")))
+        cache.store(key, cached)
+        assertNull(cache.page(viewer to "1"))
+        assertNull(cache.page("another-viewer" to "2"))
+        val vm = mock<LiveViewModel> {
+            onBlocking { discoveryRoster("2", null) } doReturn mapOf(
+                "listeners" to listOf(mapOf("uid" to "fresh", "username" to "current_listener")),
+            )
+        }
+        whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = viewer)))
+        whenever(vm.rosterCache).thenReturn(cache)
+        whenever(vm.rosterConnected).thenReturn(online)
+        val entry = LiveDiscoverySnapshotEntry(room("2"), emptyList(), 1, 2, rosterPreviewAvailable = true)
+        compose.setContent { LiveRosterPreview(entry, vm, viewer, close = {}, onJoin = {}, onProfile = {}) }
+        compose.onNodeWithText("cached_listener").assertExists()
+        compose.onNodeWithText("Retry").assertExists()
+        runBlocking { verify(vm, never()).discoveryRoster("2", null) }
+        online.value = true
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("current_listener").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("cached_listener").assertDoesNotExist()
+        compose.onNodeWithText("Retry").assertDoesNotExist()
+        assertEquals("fresh", cache.page(key)?.listeners?.single()?.id)
+    }
+
+    @Test fun aFailedOnlineRefreshKeepsCachedRowsAndDenialClearsThem() {
+        val cache = LiveRosterCache()
+        val key = "viewer" to "2"
+        cache.store(key, LiveRosterPage(emptyList(), emptyList(),
+            listOf(CymbalUser(id = "old", username = "cached_listener", displayName = ""))))
+        val online = MutableStateFlow(true)
+        var requestError: Exception = IllegalStateException("failed")
+        val vm = mock<LiveViewModel> {
+            onBlocking { discoveryRoster("2", null) } doSuspendableAnswer { throw requestError }
+        }
+        whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = "viewer")))
+        whenever(vm.rosterCache).thenReturn(cache)
+        whenever(vm.rosterConnected).thenReturn(online)
+        val entry = LiveDiscoverySnapshotEntry(room("2"), emptyList(), 1, 2, rosterPreviewAvailable = true)
+        compose.setContent { LiveRosterPreview(entry, vm, "viewer", close = {}, onJoin = {}, onProfile = {}) }
+        compose.onNodeWithText("cached_listener").assertExists()
+        compose.onNodeWithText("Retry").assertDoesNotExist()
+        requestError = mock<FirebaseFunctionsException> {
+            on { code } doReturn FirebaseFunctionsException.Code.PERMISSION_DENIED
+        }
+        online.value = false
+        compose.onNodeWithText("Retry").assertExists()
+        online.value = true
+        compose.waitUntil(timeoutMillis = 5_000) { cache.page(key) == null }
+        compose.onNodeWithText("cached_listener").assertDoesNotExist()
+        compose.onNodeWithText("Join Room").assertIsNotEnabled()
     }
 
 }

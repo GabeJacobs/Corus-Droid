@@ -70,7 +70,7 @@ class LiveBrowseSetlistHeaderTest {
         val vm = vm("creator")
         val room = room()
         compose.setContent { Column { LiveSetlistHeaderActions(room, vm, {}) } }
-        compose.onNodeWithContentDescription("See more").performClick()
+        compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText("Delete room").performClick()
         compose.onNodeWithText("Delete room?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
@@ -79,10 +79,12 @@ class LiveBrowseSetlistHeaderTest {
         kotlinx.coroutines.runBlocking { verify(vm, never()).deletePastRoom(any()) }
     }
 
-    @Test fun transferredHostCannotSeeCreatorsDeleteMenu() {
+    @Test fun transferredHostCanShareButCannotDeleteTheCreatorsSetlist() {
         val vm = vm("new-host")
         compose.setContent { Column { LiveSetlistHeaderActions(room(), vm, {}) } }
-        compose.onNodeWithContentDescription("See more").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Share").assertIsDisplayed()
+        compose.onNodeWithText("Delete room").assertDoesNotExist()
     }
 
     @Test fun expansionKeepsTheRoomIdentityAnchoredAboveTheDescription() {

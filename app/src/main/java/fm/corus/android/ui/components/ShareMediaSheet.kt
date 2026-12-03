@@ -111,6 +111,7 @@ sealed interface ShareMediaSubject {
     data class Album(val album: ShareAlbumSubject) : ShareMediaSubject
     data class Director(val director: ShareDirectorSubject) : ShareMediaSubject
     data class Concert(val concert: ShareConcertSubject) : ShareMediaSubject
+    data class LiveSetlist(val title: String, val url: String) : ShareMediaSubject
     data class Profile(val profile: ShareProfileSubject) : ShareMediaSubject
 }
 
@@ -794,6 +795,7 @@ private fun RecipientPickerShareMediaSheet(
         is ShareMediaSubject.Album -> "https://corus.fm/album/${subject.album.id}"
         is ShareMediaSubject.Director -> "https://corus.fm/director/${subject.director.id}"
         is ShareMediaSubject.Concert -> subject.concert.canonicalShareUrl()
+        is ShareMediaSubject.LiveSetlist -> subject.url
         is ShareMediaSubject.Profile -> "https://corus.fm/u/${subject.profile.username}"
     }
 
@@ -1108,11 +1110,12 @@ private fun shareMediaToX(context: Context, subject: ShareMediaSubject) {
         is ShareMediaSubject.Concert ->
             "${subject.concert.title} on @corusapp" to
                 subject.concert.canonicalShareUrl()
+        is ShareMediaSubject.LiveSetlist -> subject.title to subject.url
         is ShareMediaSubject.Profile ->
             "@${subject.profile.username} on @corusapp" to
                 "https://corus.fm/u/${subject.profile.username}"
     }
-    val url = "$link?ref=x"
+    val url = if ('?' in link) "$link&ref=x" else "$link?ref=x"
     val intentUrl = "https://twitter.com/intent/tweet?text=${Uri.encode(text)}&url=${Uri.encode(url)}"
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(intentUrl))
     try {

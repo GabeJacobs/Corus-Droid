@@ -65,12 +65,15 @@ internal fun LiveSavedSetlistScreen(
     vm: LiveViewModel,
     navController: NavHostController,
     close: () -> Unit,
+    openedFromShare: Boolean = false,
 ) {
+    val clubAccess by vm.fullClubAccess.collectAsState()
+    val canLoad = !openedFromShare || clubAccess
     var room by remember(vm, roomId) { mutableStateOf(vm.cachedSetlistRoom(roomId)) }
     var loading by remember(roomId) { mutableStateOf(room == null) }
     var retry by remember(roomId) { mutableIntStateOf(0) }
-    LaunchedEffect(vm, roomId, retry) {
-        if (room == null) {
+    LaunchedEffect(vm, roomId, retry, canLoad) {
+        if (canLoad && room == null) {
             loading = true
             try {
                 room = vm.loadSetlistRoom(roomId)
@@ -84,15 +87,17 @@ internal fun LiveSavedSetlistScreen(
         }
     }
     val selectedRoom = room
-    val clubAccess by vm.fullClubAccess.collectAsState()
     val configRevision by vm.pastRoomsConfigRevision.collectAsState()
-    val canView = remember(selectedRoom, clubAccess, configRevision) { selectedRoom?.let(vm::canViewPastRoom) == true }
-    LaunchedEffect(selectedRoom, canView) {
-        if (selectedRoom != null && !canView) vm.requestSetlistPaywall()
+    val canView = remember(selectedRoom, clubAccess, configRevision, openedFromShare) {
+        if (openedFromShare) clubAccess else selectedRoom?.let(vm::canViewPastRoom) == true
+    }
+    val needsPaywall = !canView && (openedFromShare || selectedRoom != null)
+    LaunchedEffect(needsPaywall) {
+        if (needsPaywall) vm.requestSetlistPaywall()
     }
     if (selectedRoom != null && canView) LiveSavedSetlistPage(selectedRoom, vm, navController, close)
     else LiveSetlistPage(close = close, headerActions = {}) {
-        if (selectedRoom != null && !canView) {
+        if (needsPaywall) {
             TextButton(onClick = { vm.requestSetlistPaywall() }) { Text(stringResource(CorusStrings.settings_row_join_club)) }
         } else if (loading) CircularProgressIndicator()
         else {

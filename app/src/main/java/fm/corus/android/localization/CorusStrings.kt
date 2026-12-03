@@ -1169,6 +1169,7 @@ object CorusStrings {
     @StringRes val mention_badge_new_release: Int = R.string.mention_badge_new_release
     @StringRes val messages_empty_title: Int = R.string.messaging_list_empty
     @StringRes val messages_preview_shared_concert: Int = R.string.messages_preview_shared_concert
+    @StringRes val messages_preview_shared_setlist: Int = R.string.messages_preview_shared_setlist
     @StringRes val messages_restriction_followers: Int = R.string.messaging_restriction_followers
     @StringRes val messages_restriction_following: Int = R.string.messaging_restriction_following
     @StringRes val messages_restriction_name_fallback: Int = R.string.messaging_restriction_name_fallback

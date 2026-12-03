@@ -819,6 +819,7 @@ fun MessageThreadScreen(
     onNavigateToFilm: (CymbalMovie) -> Unit = {},
     onNavigateToPost: (String) -> Unit = {},
     onNavigateToConcert: (String) -> Unit = {},
+    onNavigateToSetlist: (String) -> Unit = {},
     onNavigateToArtist: (artistId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
     onNavigateToAlbum: (albumId: String, title: String?, artist: String?, coverUrl: String?, year: Int?) -> Unit = { _, _, _, _, _ -> },
     onNavigateToDirector: (directorId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
@@ -1442,6 +1443,7 @@ fun MessageThreadScreen(
                                 onNavigateToFilm = onNavigateToFilm,
                                 onNavigateToPost = onNavigateToPost,
                                 onNavigateToConcert = onNavigateToConcert,
+                                onNavigateToSetlist = onNavigateToSetlist,
                                 onNavigateToArtist = onNavigateToArtist,
                                 onNavigateToAlbum = onNavigateToAlbum,
                                 onNavigateToDirector = onNavigateToDirector,
@@ -1996,7 +1998,8 @@ fun MessageThreadScreen(
             },
             onCopyLink = if (reactionTarget!!.showsHeroLinkPreview) {
                 {
-                    val url = reactionTarget?.linkPreview?.url ?: reactionTarget?.text.orEmpty()
+                    val url = reactionTarget?.sharedSetlistRoomId?.let { fm.corus.android.data.model.liveSetlistShareUrl(it) }
+                        ?: reactionTarget?.linkPreview?.url ?: reactionTarget?.text.orEmpty()
                     val clipboardManager = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     val clip = android.content.ClipData.newPlainText("link", url)
                     clipboardManager.setPrimaryClip(clip)
@@ -2276,6 +2279,7 @@ private fun MessageBubble(
     onNavigateToFilm: (CymbalMovie) -> Unit = {},
     onNavigateToPost: (String) -> Unit = {},
     onNavigateToConcert: (String) -> Unit = {},
+    onNavigateToSetlist: (String) -> Unit = {},
     onNavigateToArtist: (artistId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
     onNavigateToAlbum: (albumId: String, title: String?, artist: String?, coverUrl: String?, year: Int?) -> Unit = { _, _, _, _, _ -> },
     onNavigateToDirector: (directorId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
@@ -2291,6 +2295,7 @@ private fun MessageBubble(
     val hasMedia = message.type != MessageType.TEXT
     val heroLink = message.showsHeroLinkPreview
     val displayText = message.displayText
+    val isStandaloneLinkCard = heroLink && message.replyToText == null && displayText.isNullOrBlank()
     val emojiOnly = !hasMedia && !heroLink && message.replyToText == null &&
         !displayText.isNullOrBlank() && isEmojiOnly(displayText)
 
@@ -2463,14 +2468,14 @@ private fun MessageBubble(
                     )
                 }
                 .background(
-                    color = if (emojiOnly || (heroLink && message.replyToText == null)) Color.Transparent
+                    color = if (emojiOnly || isStandaloneLinkCard) Color.Transparent
                             else if (isFromCurrentUser) CorusColors.Accent
                             else CorusColors.CardBackground,
                     shape = RoundedCornerShape(CorusSpacing.cornerRadiusMedium),
                 )
                 .padding(
-                    horizontal = if (emojiOnly || (heroLink && message.replyToText == null)) 0.dp else CorusSpacing.md,
-                    vertical = if (emojiOnly || (heroLink && message.replyToText == null)) 0.dp else CorusSpacing.sm,
+                    horizontal = if (emojiOnly || isStandaloneLinkCard) 0.dp else CorusSpacing.md,
+                    vertical = if (emojiOnly || isStandaloneLinkCard) 0.dp else CorusSpacing.sm,
                 ),
         ) {
             Column {
@@ -2744,9 +2749,14 @@ private fun MessageBubble(
 
                 if (heroLink) {
                     MessageLinkPreviewCard(
-                        preview = message.linkPreview,
+                        preview = message.linkPreview?.let { preview ->
+                            if (message.sharedSetlistRoomId != null && preview.title.isNullOrBlank()) {
+                                preview.copy(title = stringResource(fm.corus.android.localization.CorusStrings.corus_live_live_setlist))
+                            } else preview
+                        },
                         isFromCurrentUser = isFromCurrentUser,
                         hero = true,
+                        onOpen = message.sharedSetlistRoomId?.let { roomId -> { onNavigateToSetlist(roomId) } },
                     )
                 }
 

@@ -20,6 +20,7 @@ import fm.corus.android.data.model.recentShareRecipients
 import fm.corus.android.data.repository.UserRepository
 import fm.corus.android.service.RemoteConfigService
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -69,10 +70,15 @@ internal class LiveRepository @Inject constructor(
         return sendCall(action, roomId, fields)
     }
 
-    private suspend fun sendCall(action: String, roomId: String?, fields: LiveFields): LiveFields {
+    suspend fun discoveryRoster(roomId: String, cursor: String?): LiveFields =
+        sendCall("discoveryRoster", roomId, cursor?.let { mapOf("cursor" to it) }.orEmpty(), liveRosterRequestTimeoutMs)
+
+    private suspend fun sendCall(action: String, roomId: String?, fields: LiveFields, timeoutMs: Long? = null): LiveFields {
         val payload = fields + mapOf("action" to action, "clientPlatform" to "android") +
             if (roomId == null) emptyMap() else mapOf("roomId" to roomId)
-        return functions.getHttpsCallable("corusLive").call(payload).await().getData().liveFields().orEmpty()
+        val callable = functions.getHttpsCallable("corusLive")
+        if (timeoutMs != null) callable.setTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+        return callable.call(payload).await().getData().liveFields().orEmpty()
     }
 
     suspend fun access(): LiveAccess? {

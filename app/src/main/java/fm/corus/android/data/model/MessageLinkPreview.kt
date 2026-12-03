@@ -1,5 +1,14 @@
 package fm.corus.android.data.model
 
+internal fun liveSetlistShareUrl(roomId: String) =
+    "https://corus.fm/live/$roomId?setlist=1&source=share"
+
+private val liveSetlistUrl = Regex(
+    """https://(?:app[.])?corus[.]fm/live/([a-zA-Z0-9_-]{16,80})[?]setlist=1&source=share""",
+)
+
+internal fun liveSetlistRoomId(url: String) = liveSetlistUrl.matchEntire(url)?.groupValues?.get(1)
+
 data class MessageLinkPreview(
     val url: String,
     val canonicalUrl: String? = null,
@@ -12,6 +21,9 @@ data class MessageLinkPreview(
     val isVideo: Boolean = false,
     val fileName: String? = null,
     val mimeType: String? = null,
+    val setlistArtworkURLs: List<String> = emptyList(),
+    val setlistCreator: String? = null,
+    val setlistEndedAt: Long? = null,
 ) {
     val openUrl: String get() = canonicalUrl?.takeIf { it.isNotBlank() } ?: url
 
@@ -48,6 +60,11 @@ data class MessageLinkPreview(
                 isVideo = data["isVideo"] as? Boolean ?: false,
                 fileName = str("fileName"),
                 mimeType = str("mimeType"),
+                setlistArtworkURLs = (data["setlistArtworkURLs"] as? List<*>).orEmpty()
+                    .filterIsInstance<String>().filter { it.startsWith("https://") }.take(4),
+                setlistCreator = str("setlistCreator"),
+                setlistEndedAt = (data["setlistEndedAt"] as? Number)?.toLong()
+                    ?.takeIf { it in 1..8_640_000_000_000_000L },
             )
         }
 

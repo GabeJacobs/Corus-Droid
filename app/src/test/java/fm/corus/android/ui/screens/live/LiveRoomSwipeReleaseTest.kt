@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
@@ -47,6 +48,45 @@ class LiveRoomSwipeReleaseTest {
     private val room = LiveRoom("room", mapOf("hostId" to "host", "hostUsername" to "host", "status" to "waiting", "title" to "Test Live Set"))
     private val state = mutableStateOf(LiveUiState(uid = "host", room = room))
 
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Test
+    fun liveSongTapsOpenDetailsAndDismissBackToTheirOrigin() {
+        val playing = mapOf("id" to "playing", "title" to "Current track", "durationMs" to 180_000)
+        val previous = mapOf("id" to "previous", "title" to "Previous track", "durationMs" to 180_000)
+        state.value = LiveUiState(uid = "listener", audioReady = true, room = LiveRoom("room", mapOf(
+            "hostId" to "host", "hostUsername" to "host", "title" to "Test Live Set",
+            "status" to "playing", "current" to playing, "recent" to listOf(previous),
+        )))
+        whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        compose.setContent {
+            Box(Modifier.fillMaxSize()) {
+                LivePresentation(
+                    state.value, vm, profileDetails = { _, _ -> },
+                    songDetails = { track, close ->
+                        LiveSheet("Details for ${track.id}", close, showCloseButton = true) {}
+                    },
+                    roomExpansion = rememberLiveRoomExpansion(state.value), parkInsetPx = 80f,
+                )
+            }
+        }
+
+        compose.onNodeWithText("Current track").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Details for playing").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithText("Details for playing").assertDoesNotExist()
+
+        compose.onNodeWithText("Recently Played").performClick()
+        compose.onNodeWithText("Previous track").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Details for previous").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithText("Details for previous").assertDoesNotExist()
+        compose.onNodeWithText("Previous track").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Save song").performClick()
+        verify(vm).save(requireNotNull(state.value.room).recent.single())
+        compose.onNodeWithText("Details for previous").assertDoesNotExist()
+        verify(vm, never()).minimize()
+    }
+
     private fun showRoom(minimized: Boolean = false) {
         state.value = state.value.copy(minimized = minimized)
         whenever(vm.profile).thenReturn(MutableStateFlow(null))
@@ -55,7 +95,7 @@ class LiveRoomSwipeReleaseTest {
         compose.setContent {
             Box(Modifier.fillMaxSize()) {
                 LivePresentation(
-                    state.value, vm, profileDetails = { _, _ -> }, openSong = {}, nowPlayingDetails = { _, _ -> },
+                    state.value, vm, profileDetails = { _, _ -> }, songDetails = { _, _ -> },
                     roomExpansion = rememberLiveRoomExpansion(state.value),
                     parkInsetPx = 80f,
                 )
@@ -70,7 +110,7 @@ class LiveRoomSwipeReleaseTest {
         compose.setContent {
             Box(Modifier.fillMaxSize()) {
                 LivePresentation(
-                    state.value, vm, profileDetails = { _, _ -> }, openSong = {}, nowPlayingDetails = { _, _ -> },
+                    state.value, vm, profileDetails = { _, _ -> }, songDetails = { _, _ -> },
                     roomExpansion = rememberLiveRoomExpansion(state.value),
                     parkInsetPx = 80f,
                 )
@@ -132,8 +172,9 @@ class LiveRoomSwipeReleaseTest {
     fun shortPullSnapsBackAndFlickOrLongPullMinimizes() {
         showRoom()
         val player = compose.onNodeWithText("Test Live Set", useUnmergedTree = true)
+        val expandedRoom = compose.onNodeWithText("Recently Played")
         val start = player.fetchSemanticsNode().boundsInRoot.center
-        val expandedTop = player.getUnclippedBoundsInRoot().top
+        val expandedTop = expandedRoom.getUnclippedBoundsInRoot().top
         compose.onRoot().performTouchInput {
             swipe(start, start + Offset(0f, height * .12f), durationMillis = 600)
         }
@@ -143,7 +184,7 @@ class LiveRoomSwipeReleaseTest {
         compose.onRoot().performTouchInput {
             swipe(start, start + Offset(0f, height * .25f), durationMillis = 100)
         }
-        player.assertDoesNotExist()
+        expandedRoom.assertDoesNotExist()
         verify(vm).minimize()
 
         compose.mainClock.autoAdvance = false
@@ -152,14 +193,14 @@ class LiveRoomSwipeReleaseTest {
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
         }
-        assertTrue(player.getUnclippedBoundsInRoot().top > expandedTop)
+        assertTrue(expandedRoom.getUnclippedBoundsInRoot().top > expandedTop)
         compose.mainClock.autoAdvance = true
         assertEquals(start, player.fetchSemanticsNode().boundsInRoot.center)
         compose.onRoot().performTouchInput {
             down(start)
             moveTo(start + Offset(0f, height * .1f), delayMillis = 120)
         }
-        assertTrue(player.fetchSemanticsNode().boundsInRoot.center.y > start.y)
+        assertTrue(expandedRoom.getUnclippedBoundsInRoot().top > expandedTop)
         compose.onRoot().performTouchInput {
             moveTo(start + Offset(0f, height * .6f), delayMillis = 800)
         }
@@ -167,7 +208,7 @@ class LiveRoomSwipeReleaseTest {
             advanceEventTime(150) // Release after a pause to exercise distance without fling velocity.
             up()
         }
-        player.assertDoesNotExist()
+        expandedRoom.assertDoesNotExist()
         verify(vm, times(2)).minimize()
     }
 
@@ -214,7 +255,7 @@ class LiveRoomSwipeReleaseTest {
                             }
                         }
                     },
-                    openSong = {}, nowPlayingDetails = { _, _ -> },
+                    songDetails = { _, _ -> },
                     roomExpansion = rememberLiveRoomExpansion(state.value), parkInsetPx = 80f,
                 )
             }
@@ -256,7 +297,7 @@ class LiveRoomSwipeReleaseTest {
                             }
                         }
                     },
-                    openSong = {}, nowPlayingDetails = { _, _ -> },
+                    songDetails = { _, _ -> },
                     roomExpansion = rememberLiveRoomExpansion(state.value), parkInsetPx = 80f,
                 )
             }

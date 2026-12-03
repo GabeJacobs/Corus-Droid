@@ -88,9 +88,21 @@ data class CymbalMessage(
     /** True for group lifecycle events, rendered as a centered system row. */
     val isSystem: Boolean get() = type == MessageType.SYSTEM
 
+    val sharedSetlistRoomId: String?
+        get() {
+            if (type != MessageType.TEXT) return null
+            val url = text?.substringAfterLast('\n') ?: return null
+            val preview = linkPreview
+            if (preview != null) {
+                if (preview.kind != "liveSetlist" || preview.url != url) return null
+            } else if (sendStatus != MessageSendStatus.SENDING && !linkPreviewPending) return null
+            return liveSetlistRoomId(url)
+        }
+
     val showsHeroLinkPreview: Boolean
         get() {
             if (type != MessageType.TEXT) return false
+            if (sharedSetlistRoomId != null) return true
             val url = linkPreview?.url ?: MessageLinkPreview.firstHttpUrl(text) ?: return false
             if (!MessageLinkPreview.isUrlOnly(text, url)) return false
             if (linkPreview != null) return true
@@ -101,6 +113,9 @@ data class CymbalMessage(
         get() {
             val value = text ?: return null
             if (value.isEmpty()) return null
+            if (sharedSetlistRoomId != null) {
+                return value.substringBeforeLast('\n', "").trim().takeIf(String::isNotEmpty)
+            }
             if (showsHeroLinkPreview) return null
             return value
         }

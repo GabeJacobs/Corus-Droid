@@ -198,14 +198,15 @@ fun SearchScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    var isSearchFocused by remember { mutableStateOf(false) }
+    val searchInput = rememberSaveable(saver = SearchInputState.Saver) { SearchInputState() }
+    val recentScrollState = rememberScrollState()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     // Release the search input before starting a destination transition.
     val dismissSearchInput: () -> Unit = {
         focusManager.clearFocus()
         keyboardController?.hide()
-        isSearchFocused = false
+        searchInput.dismissInput()
     }
     val navigateToUser: (CymbalUser) -> Unit = { destination ->
         dismissSearchInput()
@@ -382,10 +383,10 @@ fun SearchScreen(
         SearchTab.HASHTAGS -> hashtagSearchResults.isEmpty()
     }
     val showSearchOfflineRetry = hasSearchQuery && !isSearching && searchHasError && currentTabIsEmpty
-    // Recents overlay on focus, matching iOS `showingRecents`: only when
+    // Focus opens Recent, but navigation and keyboard dismissal retain it. Only show it when
     // there are items. Empty recents leave browse / discovery visible.
-    // Unified search has no Users tab; recents overlay on focus everywhere.
-    val showRecentOverlay = isSearchFocused && !hasSearchQuery &&
+    // Unified search has no Users tab; Recent can open from every browse tab.
+    val showRecentOverlay = searchInput.showingRecents && !hasSearchQuery &&
         recentSearches.isNotEmpty() &&
         (unifiedQueryMode || activeTab == SearchTab.USERS)
     val showBrowseTabs = !unifiedQueryMode || (!hasSearchQuery && !showRecentOverlay)
@@ -393,7 +394,7 @@ fun SearchScreen(
     // Dismiss the recent-searches overlay on back press
     BackHandler(enabled = showRecentOverlay) {
         focusManager.clearFocus()
-        isSearchFocused = false
+        searchInput.dismissRecents()
     }
 
     // Record a tapped search result into Recent, then navigate. Wrapping the raw
@@ -569,15 +570,15 @@ fun SearchScreen(
     ) {
         SearchBarSection(
             query = searchQuery,
-            showClearButton = searchQuery.isNotBlank() || isSearchFocused,
+            showClearButton = searchQuery.isNotBlank() || searchInput.focused || showRecentOverlay,
             onQueryChange = { viewModel.onSearchQueryChange(it) },
             onClear = {
                 viewModel.onSearchQueryChange("")
                 viewModel.clearSearch()
                 focusManager.clearFocus()
-                isSearchFocused = false
+                searchInput.dismissRecents()
             },
-            onFocusChanged = { isSearchFocused = it },
+            onFocusChanged = searchInput::focusChanged,
             placeholder = if (unifiedQueryMode) {
                 // No pre-picked vertical: one placeholder names them all.
                 stringResource(fm.corus.android.localization.CorusStrings.search_placeholder_unified)
@@ -1001,6 +1002,7 @@ fun SearchScreen(
             if (showRecentOverlay) {
                 RecentSearchesOverlay(
                     recentItems = recentSearches,
+                    scrollState = recentScrollState,
                     onItemTap = { item ->
                         // Open the destination FIRST, then persist the bump — so
                         // the reactive recents flow re-emits only after we've
@@ -1125,6 +1127,7 @@ private fun SearchCategoryTabBar(
 @Composable
 private fun RecentSearchesOverlay(
     recentItems: List<RecentSearchItem>,
+    scrollState: androidx.compose.foundation.ScrollState,
     onItemTap: (RecentSearchItem) -> Unit,
     onRemove: (String) -> Unit,
     onClearAll: () -> Unit,
@@ -1133,7 +1136,7 @@ private fun RecentSearchesOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(CorusColors.Background)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState),
     ) {
         if (recentItems.isNotEmpty()) {
             Row(

@@ -507,6 +507,7 @@ fun MainTabScreen(
                 MapExploreRoute(notificationDestination.cityId, notificationDestination.userIds)
             )
             is DeepLinkDestination.Concert -> navController.navigate(ConcertDetailRoute(notificationDestination.eventId))
+            is DeepLinkDestination.LiveSetlist -> navController.navigate(LiveSetlistRoute(notificationDestination.roomId, openedFromShare = true))
             is DeepLinkDestination.FollowingFeed, is DeepLinkDestination.LiveRoom -> Unit
         }
         onNotificationDestinationConsumed()
@@ -1229,9 +1230,8 @@ fun MainTabScreen(
                 )
             }
         },
-        openSong = { track -> navControllers[selectedTab]?.navigate(track.toSongDetailRoute()) },
         setlistNavController = navControllers[selectedTab],
-        nowPlayingDetails = { track, close ->
+        songDetails = { track, close ->
             val songNav = rememberNavController()
             fun leaveSheetFor(action: () -> Unit) {
                 close()

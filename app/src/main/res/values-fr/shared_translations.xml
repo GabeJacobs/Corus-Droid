@@ -745,5 +745,6 @@
     <string name="corus_live_song_liked_by_pair_one_other">"%1$s, %2$s et 1 autre personne ont aimé ce morceau"</string>
     <string name="corus_live_browse_talking">"En train de parler"</string>
     <string name="corus_live_host_is_muted">"Le micro de %1$s est coupé"</string>
+    <string name="messages_preview_shared_setlist">"A partagé une setlist"</string>
     <string name="corus_live_room_name_rejected">"Choisis un nom de salon sans termes offensants."</string>
 </resources>

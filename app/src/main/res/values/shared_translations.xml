@@ -488,5 +488,6 @@
     <string name="corus_live_song_liked_by_pair_one_other">"%1$s, %2$s, and 1 other liked this song"</string>
     <string name="corus_live_browse_talking">"Talking"</string>
     <string name="corus_live_host_is_muted">"%1$s is muted"</string>
+    <string name="messages_preview_shared_setlist">"Shared a setlist"</string>
     <string name="corus_live_room_name_rejected">"Choose a room name without offensive language."</string>
 </resources>

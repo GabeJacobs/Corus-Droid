@@ -114,7 +114,7 @@ class LiveSetlistNavigationTest {
         org.mockito.kotlin.verify(vm).playSetlist(tracks)
     }
 
-    @Test fun appleMusicExportUsesFullHistoryAndNamesTheSelectedService() {
+    @Test fun appleMusicExportUsesFullHistoryWithTheSharedButtonLabel() {
         val tracks = (1..145).map { index -> LiveTrack(fm.corus.android.data.model.CymbalTrack(
             id = "song-$index", name = "Set song $index", artistName = "Artist", albumName = "Album",
             durationMs = 180000)) }
@@ -132,7 +132,7 @@ class LiveSetlistNavigationTest {
                 LiveSavedSetlistPage(room, vm, close = vm::closeSavedSetlist)
             }
         }
-        compose.onNodeWithText("Export to Apple Music").performScrollTo().performClick()
+        compose.onNodeWithText("Export playlist").performScrollTo().performClick()
         kotlinx.coroutines.runBlocking { org.mockito.kotlin.verify(vm).exportSetlist("apple-room") }
     }
 
@@ -156,7 +156,7 @@ class LiveSetlistNavigationTest {
             }
         }
         compose.onNodeWithText("Only source song").assertExists()
-        compose.onNodeWithText("Export to Spotify").performScrollTo().performClick()
+        compose.onNodeWithText("Export playlist").performScrollTo().performClick()
         compose.onNodeWithText("This set has no Spotify or Apple Music songs to export.").assertIsDisplayed()
         kotlinx.coroutines.runBlocking { org.mockito.kotlin.verify(vm, org.mockito.kotlin.never()).exportSetlist(org.mockito.kotlin.any()) }
     }

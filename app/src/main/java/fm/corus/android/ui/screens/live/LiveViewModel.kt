@@ -327,6 +327,10 @@ internal class LiveViewModel @Inject constructor(
     private val spotifySaveAutoAdd: fm.corus.android.domain.SpotifySaveAutoAdd,
     private val appleMusicSaveAutoAdd: fm.corus.android.domain.AppleMusicSaveAutoAdd,
 ) : ViewModel(), DefaultLifecycleObserver {
+    @Inject lateinit var networkMonitor: fm.corus.android.service.NetworkMonitor
+    val rosterConnected get() = networkMonitor.isConnected
+    val rosterCache = LiveRosterCache()
+
     val blockedAuthors get() = repository.blockedAuthors
     val blockedAuthorsReady get() = repository.blockedAuthorsReady
 
@@ -462,6 +466,7 @@ internal class LiveViewModel @Inject constructor(
         player.livePlaybackExit = ::requestPlaybackExit
         viewModelScope.launch {
             auth.currentUser.map { it?.uid }.distinctUntilChanged().collectLatest { uid ->
+                rosterCache.clear()
                 endedSetlistAccess.clear()
                 operation?.cancel()
                 pendingListenerLeaves.values.toList().forEach(Job::cancel)
@@ -1748,7 +1753,7 @@ internal class LiveViewModel @Inject constructor(
         command("listeners", roomId).rows("listeners")
 
     suspend fun discoveryRoster(roomId: String, cursor: String?): LiveFields =
-        repository.call("discoveryRoster", roomId, cursor?.let { mapOf("cursor" to it) }.orEmpty())
+        repository.discoveryRoster(roomId, cursor)
 
     suspend fun listenerProfiles(ids: List<String>): Map<String, LivePerson> =
         repository.chatAuthors(ids)

@@ -6,8 +6,19 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 
 class DeepLinkHandlerTest {
+    @Test
+    fun brandedSetlistLinkUsesTheGatedSetlistDestination() {
+        val roomId = "setlistRoom123456789"
+        val uri = fakeUri("https", "corus.fm", listOf("live", roomId))
+        assertEquals(DeepLinkDestination.LiveRoom(roomId, sharedLink = true), DeepLinkHandler.parse(uri))
+        whenever(uri.getQueryParameter("setlist")).thenReturn("1")
+        whenever(uri.getQueryParameter("source")).thenReturn("share")
+        assertEquals(DeepLinkDestination.LiveSetlist(roomId), DeepLinkHandler.parse(uri))
+    }
+
     @Test
     fun followerNotificationPreservesTheHostForTheRoomPrompt() {
         val roomId = "RoomIdForRoomPrompt"

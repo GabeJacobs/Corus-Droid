@@ -744,5 +744,6 @@
     <string name="corus_live_song_liked_by_pair_one_other">"%1$s님, %2$s님 외 1명이 이 곡을 좋아합니다"</string>
     <string name="corus_live_browse_talking">"이야기 중"</string>
     <string name="corus_live_host_is_muted">"%1$s 님이 마이크를 음소거했어요"</string>
+    <string name="messages_preview_shared_setlist">"세트리스트를 공유함"</string>
     <string name="corus_live_room_name_rejected">"모욕적인 표현이 없는 방 이름을 입력해 주세요."</string>
 </resources>

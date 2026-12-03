@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -174,13 +175,22 @@ internal fun LiveBrowseScreen(
     rosterRoom?.let { entry ->
         key(entry.room.id) {
             LiveRosterPreview(
-                entry = entry, vm = vm, close = { rosterRoom = null },
+                entry = entry, vm = vm, accountID = ui.uid, close = { rosterRoom = null },
                 onJoin = { rosterRoom = null; openRoom(entry.room) },
                 onProfile = { person -> rosterRoom = null; onProfile(person) },
             )
         }
     }
     val hasConfirmedNoLiveRooms = completeSnapshot != null && active.isEmpty()
+    val reduceMotion = rememberReducedMotion()
+    // Share the initial reveal across the grid so scrolling and paging never restart it.
+    val pastRoomAlpha = key(model) {
+        animateFloatAsState(
+            targetValue = if (model.loaded || reduceMotion) 1f else 0f,
+            animationSpec = if (reduceMotion) snap() else tween(250, easing = EaseInOut),
+            label = "Past Rooms reveal",
+        )
+    }
     val goLiveButton: @Composable () -> Unit = {
         Button(onClick = { vm.event("browse_go_live", source = "live_browse"); vm.openSetup() }, enabled = live.state.canOpenSetup,
             modifier = Modifier.minimumInteractiveComponentSize().height(32.dp),
@@ -244,7 +254,9 @@ internal fun LiveBrowseScreen(
             }
         }
         items(model.rooms, key = { "past-${it.room.id}" }) { entry ->
-            LiveBrowsePastCard(entry) { vm.openPastRoom(entry.room) }
+            LiveBrowsePastCard(entry, Modifier.graphicsLayer { alpha = pastRoomAlpha.value }) {
+                vm.openPastRoom(entry.room)
+            }
         }
         if ((!model.loaded && !model.failed) || model.cursor != null && !model.failed) {
             items(if (columns == 2) 4 else 3, key = { "loading-$it" }) { index ->
@@ -424,8 +436,8 @@ internal fun LiveBrowseArtwork(room: LiveRoom, tracks: List<LiveTrack>, modifier
 }
 
 @Composable
-internal fun LiveBrowsePastCard(entry: LivePastRoom, open: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = open), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+internal fun LiveBrowsePastCard(entry: LivePastRoom, modifier: Modifier = Modifier, open: () -> Unit) {
+    Column(modifier.fillMaxWidth().clickable(onClick = open), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         // Same 104dp artwork band as the iOS archive grid.
         val covers = entry.previews.mapNotNull { it.song.liveDisplayArtwork }.distinct().take(2)
         Box(Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(12.dp)).background(CorusColors.Accent.copy(alpha = .07f))) {

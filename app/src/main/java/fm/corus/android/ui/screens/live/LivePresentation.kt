@@ -648,14 +648,13 @@ private fun LiveRoomSheet(
     parkInsetPx: Float,
     showMini: Boolean,
     openProfile: (String) -> Unit,
-    openSong: (CymbalTrack) -> Unit,
-    openNowPlaying: (CymbalTrack) -> Unit,
-    showingNowPlaying: Boolean,
+    openSongDetails: (CymbalTrack) -> Unit,
+    showingSongDetails: Boolean,
 ) {
     val dragState = expansion.draggableState
     val scope = rememberCoroutineScope()
     val composerState = remember(room.id, state.uid) { LiveChatComposerState() }
-    BackHandler(enabled = !showingNowPlaying && dragState.targetValue == PlayerSheetValue.Expanded) {
+    BackHandler(enabled = !showingSongDetails && dragState.targetValue == PlayerSheetValue.Expanded) {
         scope.launch { expansion.collapse() }
     }
 
@@ -704,14 +703,14 @@ private fun LiveRoomSheet(
                 CorusContentTheme(LocalCorusDarkTheme.current || state.usesDarkRoomAppearance) {
                     Box(Modifier.fillMaxSize().blockTouchPassthrough()) {
                         LiveRoomScreen(
-                            room, state, vm, openProfile, openSong, openNowPlaying, showingNowPlaying,
+                            room, state, vm, openProfile, openSongDetails, showingSongDetails,
                             headerAlpha = 1f - miniAlpha,
                             composerState = composerState,
                             // Chat and its horizontal pager sit outside this drag target.
                             minimizeDrag = Modifier.anchoredDraggable(
                                 state = dragState,
                                 orientation = Orientation.Vertical,
-                                enabled = !showingNowPlaying,
+                                enabled = !showingSongDetails,
                                 startDragImmediately = false,
                             ),
                         )
@@ -728,9 +727,8 @@ internal fun BoxScope.LivePresentation(
     state: LiveUiState,
     vm: LiveViewModel,
     profileDetails: @Composable (String, () -> Unit) -> Unit,
-    openSong: (CymbalTrack) -> Unit,
     setlistNavController: NavHostController? = null,
-    nowPlayingDetails: @Composable (CymbalTrack, () -> Unit) -> Unit,
+    songDetails: @Composable (CymbalTrack, () -> Unit) -> Unit,
     roomExpansion: PlayerExpansionState,
     parkInsetPx: Float,
     showMini: Boolean = true,
@@ -741,7 +739,7 @@ internal fun BoxScope.LivePresentation(
     val context = LocalContext.current
     val visibleRoom = state.presentedRoom
     val expandedRoom = visibleRoom?.takeUnless { state.minimized }
-    var nowPlayingSong by remember(state.uid) { mutableStateOf<CymbalTrack?>(null) }
+    var selectedSong by remember(state.uid) { mutableStateOf<CymbalTrack?>(null) }
     var profileUserId by remember(state.uid, visibleRoom?.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(state.minimized) {
         if (state.minimized) profileUserId = null
@@ -751,7 +749,7 @@ internal fun BoxScope.LivePresentation(
             LiveRoomSheet(
                 room, state, vm, roomExpansion, parkInsetPx, showMini,
                 { profileUserId = it },
-                openSong, { nowPlayingSong = it }, nowPlayingSong != null,
+                { selectedSong = it }, selectedSong != null,
             )
         }
     }
@@ -784,10 +782,10 @@ internal fun BoxScope.LivePresentation(
             profileDetails(userId) { profileUserId = null }
         }
     }
-    nowPlayingSong?.let { track ->
-        nowPlayingDetails(track) { nowPlayingSong = null }
+    selectedSong?.let { track ->
+        songDetails(track) { selectedSong = null }
     }
-    state.ended?.takeIf { nowPlayingSong == null }?.let { ended ->
+    state.ended?.takeIf { selectedSong == null }?.let { ended ->
         key(ended.id) {
             LiveEndedSheets(ended, vm, setlistNavController, vm::clearEnded)
         }
@@ -1030,10 +1028,11 @@ private fun LiveEndedSheets(
                         if (exporting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = CorusColors.Accent)
                         else Icon(Icons.AutoMirrored.Filled.QueueMusic, null, Modifier.size(16.dp), tint = CorusColors.Accent)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (exporting) stringResource(R.string.live_exporting) else stringResource(
-                            CorusStrings.live_setlist_export_to_service,
-                            if (exportProvider == fm.corus.android.data.model.MusicService.APPLE_MUSIC) "Apple Music" else "Spotify"),
-                            style = CorusFont.caption.copy(fontWeight = FontWeight.Bold), color = CorusColors.Accent)
+                        Text(
+                            text = stringResource(if (exporting) R.string.live_exporting else CorusStrings.corus_live_export_playlist),
+                            style = CorusFont.caption.copy(fontWeight = FontWeight.Bold),
+                            color = CorusColors.Accent,
+                        )
                     }
                 }
             }

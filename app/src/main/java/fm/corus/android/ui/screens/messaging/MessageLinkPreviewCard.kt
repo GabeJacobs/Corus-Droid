@@ -4,9 +4,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,9 +28,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fm.corus.android.data.model.MessageLinkPreview
+import fm.corus.android.localization.CorusStrings
+import java.text.DateFormat
+import java.util.Date
 import fm.corus.android.ui.components.ShimmerAsyncImage
 import fm.corus.android.ui.theme.CorusColors
 import fm.corus.android.ui.theme.CorusFont
@@ -40,6 +47,7 @@ fun MessageLinkPreviewCard(
     isFromCurrentUser: Boolean,
     hero: Boolean,
     modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     if (hero && preview == null) {
@@ -47,7 +55,7 @@ fun MessageLinkPreviewCard(
         return
     }
     val resolved = preview ?: return
-    val open = {
+    val open = onOpen ?: {
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolved.openUrl)))
         }
@@ -143,6 +151,29 @@ fun MessageLinkPreviewCard(
 
 @Composable
 private fun HeroMedia(preview: MessageLinkPreview) {
+    val artwork = preview.setlistArtworkURLs
+    if (preview.kind == "liveSetlist" && artwork.size > 1) {
+        val columns = if (artwork.size == 3) 3 else 2
+        val rows = artwork.chunked(columns)
+        Column(
+            modifier = Modifier.fillMaxWidth().height(160.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            rows.forEach { row ->
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                    row.forEach { url ->
+                        ShimmerAsyncImage(
+                            model = url,
+                            contentDescription = null,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -194,14 +225,28 @@ private fun CaptionBar(preview: MessageLinkPreview, isFromCurrentUser: Boolean) 
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        val site = preview.siteName?.takeIf { it.isNotBlank() }
-        Text(
-            text = if (site != null) "$site  ${preview.displayDomain}" else preview.displayDomain,
-            style = CorusFont.caption,
-            color = if (isFromCurrentUser) Color.White.copy(alpha = 0.8f) else CorusColors.Secondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val footer = if (preview.kind == "liveSetlist") {
+            val locale = LocalConfiguration.current.locales[0]
+            val creator = preview.setlistCreator?.let {
+                stringResource(CorusStrings.live_room_created_by, "@${it.trimStart('@')}")
+            }
+            val date = preview.setlistEndedAt?.let {
+                DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(it))
+            }
+            listOfNotNull(creator, date).joinToString(" · ")
+        } else {
+            val site = preview.siteName?.takeIf { it.isNotBlank() }
+            if (site != null) "$site  ${preview.displayDomain}" else preview.displayDomain
+        }
+        if (footer.isNotEmpty()) {
+            Text(
+                text = footer,
+                style = CorusFont.caption,
+                color = if (isFromCurrentUser) Color.White.copy(alpha = 0.8f) else CorusColors.Secondary,
+                maxLines = if (preview.kind == "liveSetlist") 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
