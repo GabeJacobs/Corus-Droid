@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -224,6 +225,7 @@ internal fun LiveSheet(
     showCloseButton: Boolean = false,
     allowSwipeDismiss: Boolean = true,
     guardDismissGestures: Boolean = false,
+    compactTitleSpacing: Boolean = false,
     onHeaderPull: (() -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -257,7 +259,15 @@ internal fun LiveSheet(
         sheetState = sheetState,
         dragHandle = {
             Box(if (onHeaderPull != null) Modifier.fillMaxWidth().closeSheetOnHeaderPull(onHeaderPull) else Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                BottomSheetDefaults.DragHandle()
+                BottomSheetDefaults.DragHandle(
+                    modifier = if (compactTitleSpacing) Modifier.layout { measurable, constraints ->
+                        val handle = measurable.measure(constraints)
+                        // Keep the handle in place and remove space below it.
+                        val height = (handle.height - 14.dp.roundToPx())
+                            .coerceAtLeast(constraints.minHeight)
+                        layout(handle.width, height) { handle.placeRelative(0, 0) }
+                    } else Modifier,
+                )
             }
         },
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
@@ -266,7 +276,7 @@ internal fun LiveSheet(
         Column(Modifier.fillMaxWidth().then(if (large) Modifier.fillMaxHeight(largeHeightFraction) else Modifier)) {
             if (title != null) {
                 LiveHeader(
-                    title, done, sheetToolbar,
+                    title, done, sheetToolbar = sheetToolbar || compactTitleSpacing,
                     actions = headerActions,
                     close = if (showCloseButton) ({ if (canDismiss) close() }) else null,
                     modifier = if (onHeaderPull != null) Modifier.closeSheetOnHeaderPull(onHeaderPull)

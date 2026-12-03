@@ -739,6 +739,7 @@ internal fun BoxScope.LivePresentation(
     val context = LocalContext.current
     val visibleRoom = state.presentedRoom
     val expandedRoom = visibleRoom?.takeUnless { state.minimized }
+    val darkRoomTheme = LocalCorusDarkTheme.current || state.usesDarkRoomAppearance
     var selectedSong by remember(state.uid) { mutableStateOf<CymbalTrack?>(null) }
     var profileUserId by remember(state.uid, visibleRoom?.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(state.minimized) {
@@ -777,13 +778,15 @@ internal fun BoxScope.LivePresentation(
             LiveLoading(state.progress, state.joiningRoom?.current, state.joiningRoom?.title, state.joinReady)
         }
     }
-    profileUserId?.takeIf { expandedRoom != null }?.let { userId ->
-        CorusContentTheme(LocalCorusDarkTheme.current || state.usesDarkRoomAppearance) {
-            profileDetails(userId) { profileUserId = null }
+    if (selectedSong != null || (profileUserId != null && expandedRoom != null)) {
+        CorusContentTheme(darkRoomTheme) {
+            profileUserId?.takeIf { expandedRoom != null }?.let { userId ->
+                profileDetails(userId) { profileUserId = null }
+            }
+            selectedSong?.let { track ->
+                songDetails(track) { selectedSong = null }
+            }
         }
-    }
-    selectedSong?.let { track ->
-        songDetails(track) { selectedSong = null }
     }
     state.ended?.takeIf { selectedSong == null }?.let { ended ->
         key(ended.id) {

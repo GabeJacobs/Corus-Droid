@@ -1242,6 +1242,7 @@ fun MainTabScreen(
                 onDismissRequest = close,
                 sheetState = rememberGuardedSheetState(skipPartiallyExpanded = true),
             ) {
+                CorusSystemBars()
                 NavHost(songNav, startDestination = track.toSongDetailRoute(), modifier = Modifier.fillMaxHeight(.94f)) {
                     composable<SongDetailRoute> { entry ->
                         SongDetailDestination(

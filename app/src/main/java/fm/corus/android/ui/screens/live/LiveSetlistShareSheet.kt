@@ -1,6 +1,11 @@
 package fm.corus.android.ui.screens.live
 
 import android.content.Context
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -15,16 +20,20 @@ import fm.corus.android.data.model.liveSetlistShareUrl
 import fm.corus.android.data.repository.AuthRepository
 import fm.corus.android.data.repository.MessageRepository
 import fm.corus.android.data.repository.UserRepository
+import fm.corus.android.ui.components.CorusModalBottomSheet
 import fm.corus.android.ui.components.ShareMediaSheet
 import fm.corus.android.ui.components.ShareMediaSubject
+import fm.corus.android.ui.components.rememberGuardedSheetState
 import fm.corus.android.ui.screens.feed.loadRecentShareRecipients
 import fm.corus.android.ui.screens.messaging.queueSetlistShare
+import fm.corus.android.ui.theme.CorusSystemBars
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LiveSetlistShareSheet(room: LiveRoom, close: () -> Unit) {
     val vm: LiveSetlistShareViewModel = hiltViewModel()
@@ -37,16 +46,24 @@ internal fun LiveSetlistShareSheet(room: LiveRoom, close: () -> Unit) {
         vm.search("")
         vm.loadContacts()
     }
-    ShareMediaSheet(
-        subject = ShareMediaSubject.LiveSetlist(room.title, url),
-        recentContacts = recent,
-        searchResults = results,
-        isSearching = searching,
-        isLoadingContacts = loading,
-        onSearchQueryChange = vm::search,
-        onSendToUser = { recipient, caption -> vm.send(recipient, url, caption) },
-        onDismiss = close,
-    )
+    CorusModalBottomSheet(
+        onDismissRequest = close,
+        sheetState = rememberGuardedSheetState(skipPartiallyExpanded = true),
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets.systemBars.only(WindowInsetsSides.Bottom) },
+    ) {
+        CorusSystemBars()
+        ShareMediaSheet(
+            subject = ShareMediaSubject.LiveSetlist(room.title, url),
+            recentContacts = recent,
+            searchResults = results,
+            isSearching = searching,
+            isLoadingContacts = loading,
+            onSearchQueryChange = vm::search,
+            onSendToUser = { recipient, caption -> vm.send(recipient, url, caption) },
+            onDismiss = close,
+        )
+    }
 }
 
 @HiltViewModel

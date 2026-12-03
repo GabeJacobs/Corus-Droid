@@ -104,6 +104,7 @@ internal fun LiveRoomInfoSheet(
         initialTitle.trim().ifEmpty { stringResource(R.string.live_room_info) }, close, large = true,
         // Open expanded so listeners can see the room details immediately.
         startsHalfExpanded = false,
+        compactTitleSpacing = true,
         // Only the editor needs keyboard-first dismissal.
         dismissKeyboardFromHeader = editable, dismissEnabled = !saving && !loadingImage,
         // A listener has no draft to protect; an underlying chat IME must not

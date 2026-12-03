@@ -592,6 +592,7 @@ internal fun LiveRoomScreen(
             if (!showingSongDetails && !state.minimized) LiveSheet(
                 stringResource(CorusStrings.corus_live_recently_played), close,
                 large = true, sheetToolbar = true, startsHalfExpanded = true,
+                compactTitleSpacing = true,
             ) {
                 val showDJCredit = room.setlist.playedTrackDJs().size > 1
                 if (room.recent.isEmpty()) {
