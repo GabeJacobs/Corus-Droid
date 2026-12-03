@@ -70,7 +70,7 @@ internal fun LiveRoomInfoSheet(
     var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var loadingImage by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<Int?>(null) }
     var discard by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -79,9 +79,9 @@ internal fun LiveRoomInfoSheet(
             loadingImage = true
             try {
                 cropBitmap = withContext(Dispatchers.IO) { uriToBitmap(context, uri) }
-                if (cropBitmap == null) failed = true
+                if (cropBitmap == null) saveError = R.string.edit_profile_save_error
             } catch (error: CancellationException) { throw error }
-            catch (_: Exception) { failed = true }
+            catch (_: Exception) { saveError = R.string.edit_profile_save_error }
             finally { loadingImage = false }
         }
     }
@@ -167,7 +167,7 @@ internal fun LiveRoomInfoSheet(
                         LiveText(nameLabel, CorusFont.usernameLarge)
                         OutlinedTextField(
                             value = title,
-                            onValueChange = { title = limitLiveCharacters(it, LIVE_ROOM_TITLE_LIMIT); failed = false },
+                            onValueChange = { title = limitLiveCharacters(it, LIVE_ROOM_TITLE_LIMIT); saveError = null },
                             modifier = Modifier.fillMaxWidth().semantics { contentDescription = nameLabel },
                             placeholder = { LiveText(stringResource(R.string.live_room_info_name_placeholder), color = CorusColors.Secondary) },
                             supportingText = { LiveText("${liveCharacterCount(title)} / $LIVE_ROOM_TITLE_LIMIT", CorusFont.caption, CorusColors.Secondary) },
@@ -184,7 +184,7 @@ internal fun LiveRoomInfoSheet(
                         LiveText(descriptionLabel, CorusFont.usernameLarge)
                         OutlinedTextField(
                             value = description,
-                            onValueChange = { description = limitLiveCharacters(it, 500); failed = false },
+                            onValueChange = { description = limitLiveCharacters(it, 500); saveError = null },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).semantics { contentDescription = descriptionLabel },
                             placeholder = { LiveText(stringResource(R.string.live_room_info_description_placeholder), color = CorusColors.Secondary) },
                             supportingText = { LiveText("${liveCharacterCount(description)} / 500", CorusFont.caption, CorusColors.Secondary) },
@@ -216,7 +216,7 @@ internal fun LiveRoomInfoSheet(
                 Spacer(Modifier.height(8.dp))
             }
             if (editable) {
-                if (failed) LiveText(stringResource(R.string.edit_profile_save_error), CorusFont.caption, CorusColors.Secondary)
+                saveError?.let { LiveText(stringResource(it), CorusFont.caption, CorusColors.Secondary) }
                 Spacer(Modifier.height(12.dp))
                 val actionLabel = when {
                     saving -> R.string.live_room_info_saving
@@ -231,7 +231,7 @@ internal fun LiveRoomInfoSheet(
                         return@LivePrimary
                     }
                     saving = true
-                    failed = false
+                    saveError = null
                     scope.launch {
                         try {
                             imageBytes?.let { bytes -> imageURL = uploadImage(bytes); imageBytes = null }
@@ -239,8 +239,9 @@ internal fun LiveRoomInfoSheet(
                             onDismiss()
                         } catch (error: CancellationException) {
                             throw error
-                        } catch (_: Exception) {
-                            failed = true
+                        } catch (error: Exception) {
+                            saveError = if (error.isLiveRoomNameRejected()) CorusStrings.corus_live_room_name_rejected
+                            else R.string.edit_profile_save_error
                         } finally { saving = false }
                     }
                 }
@@ -248,7 +249,7 @@ internal fun LiveRoomInfoSheet(
         }
     }
     cropBitmap?.let { bitmap ->
-        AvatarCropView(bitmap = bitmap, onConfirm = { bytes -> imageBytes = bytes; cropBitmap = null; failed = false }, onCancel = { cropBitmap = null })
+        AvatarCropView(bitmap = bitmap, onConfirm = { bytes -> imageBytes = bytes; cropBitmap = null; saveError = null }, onCancel = { cropBitmap = null })
     }
     if (discard) AlertDialog(
         onDismissRequest = { discard = false },

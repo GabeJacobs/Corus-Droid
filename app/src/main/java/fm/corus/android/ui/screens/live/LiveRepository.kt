@@ -31,6 +31,11 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 internal data class LiveChatSnapshot(val messages: List<LiveMessage>, val fromCache: Boolean)
+internal const val liveRosterRequestTimeoutMs = 4_000L
+
+internal fun Throwable.isLiveRoomNameRejected(): Boolean =
+    this is FirebaseFunctionsException && code == FirebaseFunctionsException.Code.INVALID_ARGUMENT &&
+        details.liveFields()?.text("reason") == "live-room-name-rejected"
 
 internal class LiveRepository @Inject constructor(
     private val database: FirebaseFirestore,

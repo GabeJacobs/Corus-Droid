@@ -745,4 +745,5 @@
     <string name="corus_live_song_liked_by_pair_one_other">"%1$s、%2$s、他1人がこの曲にいいねしました"</string>
     <string name="corus_live_browse_talking">"トーク中"</string>
     <string name="corus_live_host_is_muted">"%1$s はマイクをミュートしています"</string>
+    <string name="corus_live_room_name_rejected">"不適切な言葉を含まないルーム名にしてください。"</string>
 </resources>

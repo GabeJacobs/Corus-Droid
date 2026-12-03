@@ -3648,7 +3648,9 @@ internal class LiveViewModel @Inject constructor(
     }
 
     private fun showError(error: Throwable) = update {
-        copy(error = when (error) {
+        copy(error = if (error.isLiveRoomNameRejected()) {
+            context.getString(R.string.corus_live_room_name_rejected)
+        } else when (error) {
             is FirebaseFunctionsException -> when (error.details.liveFields()?.text("reason")) {
                 "live-hosting-paused" -> context.getString(R.string.live_hosting_paused)
                 else -> null

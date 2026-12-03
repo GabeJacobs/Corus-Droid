@@ -526,6 +526,7 @@ object CorusStrings {
     @StringRes val corus_live_requires_apple_music_or_spotify_premium: Int = R.string.live_requires_apple_music_or_spotify_premium
     @StringRes val corus_live_retry_loading_songs: Int = R.string.live_retry_loading_songs
     @StringRes val corus_live_room_effects: Int = R.string.live_room_effects
+    @StringRes val corus_live_room_name_rejected: Int = R.string.corus_live_room_name_rejected
     @StringRes val corus_live_room_options: Int = R.string.corus_live_room_options
     @StringRes val corus_live_room_timer_ends_room: Int = R.string.live_room_timer_ends_room
     @StringRes val corus_live_room_title_changed: Int = R.string.live_room_title_changed
