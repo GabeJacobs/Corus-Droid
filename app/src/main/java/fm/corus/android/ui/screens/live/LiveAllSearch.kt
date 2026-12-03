@@ -29,7 +29,7 @@ internal fun rememberLiveAllSearch(query: String, enabled: Boolean, refreshID: I
     val past = remember(vm, ui.uid, normalized) { vm.browseModel(ui.uid, "past", normalized) }
     val active = remember(vm, ui.uid, normalized) { vm.discoverySnapshotModel(ui.uid, normalized) }
     val coroutine = rememberCoroutineScope()
-    val available = live.state.access != null
+    val available = ui.uid != null
     LaunchedEffect(past, enabled, available, refreshID) {
         if (enabled && available && normalized.isNotEmpty() && (!past.loaded || refreshID > 0)) {
             delay(350)

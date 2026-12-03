@@ -102,6 +102,7 @@ internal fun LiveBrowseScreen(
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     val ui by vm.state.collectAsState()
+    val signedIn = ui.uid != null
     val normalized = query.trim()
     // Restore the scope alongside the grid when Back recreates the browse page.
     var mine by rememberSaveable(ui.uid) { mutableStateOf(false) }
@@ -112,21 +113,21 @@ internal fun LiveBrowseScreen(
     val activeSnapshot = remember(ui.uid, normalized) { vm.discoverySnapshotModel(ui.uid, normalized) }
     val coroutine = rememberCoroutineScope()
     val columns = if (LocalConfiguration.current.fontScale > 1.3f || normalized.isNotBlank()) 1 else 2
-    LaunchedEffect(model, isActive, live.state.access != null) {
-        if (isActive && live.state.access != null && !model.loaded) {
+    LaunchedEffect(model, isActive, signedIn) {
+        if (isActive && signedIn && !model.loaded) {
             if (normalized.isNotBlank()) { delay(350); vm.event("browse_searched", source = "live_browse") }
             model.load(vm, scope, normalized)
         }
     }
     LaunchedEffect(refreshID) {
-        if (refreshID > 0 && isActive) {
+        if (refreshID > 0 && isActive && signedIn) {
             vm.event("browse_refreshed", source = scope)
             launch { model.load(vm, scope, normalized, reset = true) }
             launch { activeSnapshot.load(vm, normalized, refreshRanking = true) }
         }
     }
-    LaunchedEffect(activeSnapshot, isActive, resumed, live.state.access != null) {
-        if (isActive && resumed && live.state.access != null) {
+    LaunchedEffect(activeSnapshot, isActive, resumed, signedIn) {
+        if (isActive && resumed && signedIn) {
             if (normalized.isNotBlank()) delay(350)
             while (true) { activeSnapshot.load(vm, normalized); delay(20_000) }
         }
@@ -134,7 +135,7 @@ internal fun LiveBrowseScreen(
     val revisionKey = ui.discovery.joinToString("|") { "${it.id}:${it.revision}:${it.status}:${it.currentDJ?.uid}" }
     var priorRevision by remember(ui.uid, normalized) { mutableStateOf(revisionKey) }
     LaunchedEffect(revisionKey, isActive, resumed) {
-        if (isActive && resumed && priorRevision != revisionKey) activeSnapshot.load(vm, normalized)
+        if (isActive && resumed && signedIn && priorRevision != revisionKey) activeSnapshot.load(vm, normalized)
         priorRevision = revisionKey
     }
     LaunchedEffect(isActive) { if (isActive) vm.event("browse_viewed", source = "search_live") }
@@ -149,7 +150,7 @@ internal fun LiveBrowseScreen(
             }
         }
     }
-    if (live.state.access == null) {
+    if (!signedIn) {
         if (ui.accessResolved) LiveText(stringResource(CorusStrings.live_browse_unavailable), modifier = Modifier.padding(20.dp))
         else Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { repeat(3) { LiveBrowseSkeleton() } }
         return

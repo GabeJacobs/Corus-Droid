@@ -513,28 +513,14 @@ internal class LiveViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            state.map { it.uid to it.access }.distinctUntilChanged().collectLatest { (uid, access) ->
-                if (uid == null || access == null) return@collectLatest
+            state.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
+                if (uid == null) return@collectLatest
                 coroutineScope {
                     launch {
-                        repository.discovery(access.privacyMetadataSupported).retryLiveBackground("discovery").collectLatest { rooms ->
+                        repository.discovery(privacyMetadataSupported = true).retryLiveBackground("discovery").collectLatest rooms@{ rooms ->
+                            if (state.value.uid != uid) return@rooms
                             discoverySource = rooms
                             refreshDiscovery()
-                        }
-                    }
-                    if (access.collaboration) launch {
-                        repository.invites(uid).retryLiveBackground("invites").collectLatest { invites ->
-                            val currentInvites = invites.filter { it.number("expiresAt") > now }
-                            update {
-                                val shown = shownInvite
-                                copy(
-                                    invites = currentInvites,
-                                    shownInvite = shown?.takeIf {
-                                        joiningInvite || this.invites.none { it.inviteKey() == shown.inviteKey() } ||
-                                            currentInvites.any { it.inviteKey() == shown.inviteKey() }
-                                    },
-                                )
-                            }
                         }
                     }
                     launch {
@@ -542,6 +528,25 @@ internal class LiveViewModel @Inject constructor(
                             delay(15_000)
                             refreshDiscovery()
                         }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            state.map { it.uid to (it.access?.collaboration == true) }.distinctUntilChanged().collectLatest { (uid, collaboration) ->
+                if (uid == null || !collaboration) return@collectLatest
+                repository.invites(uid).retryLiveBackground("invites").collectLatest { invites ->
+                    val currentInvites = invites.filter { it.number("expiresAt") > now }
+                    update {
+                        if (this.uid != uid) return@update this
+                        val shown = shownInvite
+                        copy(
+                            invites = currentInvites,
+                            shownInvite = shown?.takeIf {
+                                joiningInvite || this.invites.none { it.inviteKey() == shown.inviteKey() } ||
+                                    currentInvites.any { it.inviteKey() == shown.inviteKey() }
+                            },
+                        )
                     }
                 }
             }
@@ -624,7 +629,7 @@ internal class LiveViewModel @Inject constructor(
         fun eligible(room: LiveRoom) =
             room.id !in hiddenRooms && !repository.hostIsBlocked(room.host.uid) && liveDiscoveryVisible(room, now) && room.host.uid != uid
         val rooms = roomSource.filter(::eligible)
-        if (!state.value.access?.listenerCounts.orFalse() || rooms.isEmpty()) {
+        if (rooms.isEmpty()) {
             update { copy(discovery = rooms, discoveryListenerCounts = emptyMap(), discoveryPeopleCounts = emptyMap()) }
             return@withLock
         }
@@ -1012,7 +1017,7 @@ internal class LiveViewModel @Inject constructor(
     }
 
     fun promptToJoinRoom(destination: DeepLinkDestination.LiveRoom) {
-        if (state.value.access == null || state.value.room?.id == destination.roomId) {
+        if (state.value.uid == null || state.value.room?.id == destination.roomId) {
             join(destination.roomId, link = destination.sharedLink)
         } else {
             update { copy(roomJoinPrompt = destination) }
@@ -1033,10 +1038,7 @@ internal class LiveViewModel @Inject constructor(
     suspend fun roomJoinPreview(id: String): LiveRoom? = repository.room(id)
 
     fun join(id: String, link: Boolean = false, invite: LiveFields? = null, fromPush: Boolean = false) {
-        if (state.value.access == null) {
-            if (state.value.accessResolved) update { copy(error = context.getString(R.string.live_live_is_unavailable)) }
-            return
-        }
+        if (state.value.uid == null) return
         if (state.value.room?.id == id) {
             if (invite == null) expand()
             else runOperation(onError = ::showInviteJoinError) {

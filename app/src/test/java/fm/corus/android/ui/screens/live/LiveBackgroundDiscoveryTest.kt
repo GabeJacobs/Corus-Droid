@@ -4,7 +4,10 @@ import android.app.Application
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.google.firebase.firestore.FirebaseFirestoreException
+import fm.corus.android.data.model.MusicService
 import fm.corus.android.data.repository.AuthRepository
+import fm.corus.android.data.repository.SubscriptionRepository
+import fm.corus.android.domain.MusicServicePreference
 import fm.corus.android.domain.SaveChangedEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,7 +24,10 @@ import kotlinx.coroutines.test.setMain
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.isNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
@@ -35,6 +41,8 @@ class LiveBackgroundDiscoveryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = mock<LiveRepository>()
         val auth = mock<AuthRepository> { on { currentUser } doReturn MutableStateFlow(null) }
+        val musicService = mock<MusicServicePreference> { on { current } doReturn MutableStateFlow(MusicService.SPOTIFY) }
+        val subscriptions = mock<SubscriptionRepository> { on { hasFullAccessFlow } doReturn MutableStateFlow(false) }
         var discoveryAttempts = 0
         var inviteAttempts = 0
         val denied = FirebaseFirestoreException("Denied", FirebaseFirestoreException.Code.PERMISSION_DENIED)
@@ -50,22 +58,31 @@ class LiveBackgroundDiscoveryTest {
             inviteAttempts++
             throw denied
         })
+        whenever(repository.call(eq("discoveryListenerCounts"), isNull(), any()))
+            .thenReturn(mapOf("counts" to mapOf(room.id to 0), "peopleCounts" to mapOf(room.id to 1)))
         val vm = LiveViewModel(ApplicationProvider.getApplicationContext(), repository, auth, mock(),
-            mock(), mock(), mock(), mock(), mock(), mock(), SaveChangedEvent(), spotifySaveAutoAdd = mock(), appleMusicSaveAutoAdd = mock())
+            mock(), mock(), musicService, mock(), mock(), subscriptions, SaveChangedEvent(),
+            spotifySaveAutoAdd = mock(), appleMusicSaveAutoAdd = mock())
         try {
             runCurrent()
             val field = LiveViewModel::class.java.getDeclaredField("_state").apply { isAccessible = true }
             @Suppress("UNCHECKED_CAST")
             val state = field.get(vm) as MutableStateFlow<LiveUiState>
-            state.value = LiveUiState(uid = "tester", access = LiveAccess(true, false, false, false,
-                false, false, false, privacyMetadataSupported = true))
+            state.value = LiveUiState(uid = "tester")
             runCurrent()
             assertEquals(1, discoveryAttempts)
-            assertEquals(1, inviteAttempts)
+            assertEquals(0, inviteAttempts)
             assertNull("Passive startup failures must not open an alert", vm.state.value.error)
             advanceTimeBy(2_001)
             assertEquals(2, discoveryAttempts)
+            assertEquals("Discovery works before capabilities load", listOf(room), vm.state.value.discovery)
+            state.value = state.value.copy(access = LiveAccess(true, false, false, false,
+                false, false, false, privacyMetadataSupported = true))
+            runCurrent()
+            assertEquals(1, inviteAttempts)
+            advanceTimeBy(2_001)
             assertEquals(2, inviteAttempts)
+            assertEquals("Receiving capabilities must not restart discovery", 2, discoveryAttempts)
             assertEquals(listOf(room), vm.state.value.discovery)
             assertNull(vm.state.value.error)
             whenever(repository.room("unavailable")).thenAnswer { throw denied }
