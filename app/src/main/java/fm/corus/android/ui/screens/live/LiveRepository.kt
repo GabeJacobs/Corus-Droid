@@ -1,5 +1,10 @@
 package fm.corus.android.ui.screens.live
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.functions.FirebaseFunctionsException
@@ -38,6 +43,15 @@ internal fun Throwable.isLiveRoomNameRejected(): Boolean =
     this is FirebaseFunctionsException && code == FirebaseFunctionsException.Code.INVALID_ARGUMENT &&
         details.liveFields()?.text("reason") == "live-room-name-rejected"
 
+internal class LiveRoomSession(val id: String) {
+    @Inject constructor(@ApplicationContext context: Context) : this(synchronized(LiveRoomSession::class.java) {
+        val preferences = context.getSharedPreferences("corus_live_room_session", Context.MODE_PRIVATE)
+        preferences.getString("id", null) ?: UUID.randomUUID().toString().also {
+            preferences.edit().putString("id", it).apply()
+        }
+    })
+}
+
 internal class LiveRepository @Inject constructor(
     private val database: FirebaseFirestore,
     private val functions: FirebaseFunctions,
@@ -51,12 +65,16 @@ internal class LiveRepository @Inject constructor(
     private val remoteConfig: RemoteConfigService,
     private val appleMusicPlaylists: LiveAppleMusicPlaylists,
     private val auth: FirebaseAuth,
+    session: LiveRoomSession,
 ) {
     val pastRoomsFreeAccessEnabled get() = remoteConfig.livePastRoomsFreeAccessEnabled
     val pastRoomsConfigRevision get() = remoteConfig.revision
     fun hostIsBlocked(uid: String) = users.isUserHidden(uid)
     val blockedAuthors get() = users.blockedIds
     val blockedAuthorsReady get() = users.blockedIdsLoaded
+
+    val roomSessionId = session.id
+    private val hostControlVersions = ConcurrentHashMap<String, Long>()
 
     private val rooms get() = database.collection("corusLiveRooms")
 
@@ -75,7 +93,8 @@ internal class LiveRepository @Inject constructor(
 
     private suspend fun sendCall(action: String, roomId: String?, fields: LiveFields, timeoutMs: Long? = null): LiveFields {
         val payload = fields + mapOf("action" to action, "clientPlatform" to "android") +
-            if (roomId == null) emptyMap() else mapOf("roomId" to roomId)
+            if (roomId == null) emptyMap() else mapOf("roomId" to roomId, "roomSessionId" to roomSessionId,
+                "hostControlVersion" to (hostControlVersions[roomId] ?: 0L))
         val callable = functions.getHttpsCallable("corusLive")
         if (timeoutMs != null) callable.setTimeout(timeoutMs, TimeUnit.MILLISECONDS)
         return callable.call(payload).await().getData().liveFields().orEmpty()
@@ -411,14 +430,18 @@ internal class LiveRepository @Inject constructor(
         val cached = uid?.let { talkStartup.takeAccess(id, session, it) }
         if (auth.currentUser?.uid != uid) throw CancellationException("Live account changed")
         if (cached != null) return cached
-        return functions.getHttpsCallable("corusLiveVoice").call(mapOf("roomId" to id, "voiceSession" to session, "readinessProtocol" to 1))
+        return functions.getHttpsCallable("corusLiveVoice").call(mapOf("roomId" to id, "voiceSession" to session, "readinessProtocol" to 1, "roomSessionId" to roomSessionId))
             .await().getData().liveFields().orEmpty()
     }
 
     suspend fun gifs(query: String) =
         cloud.searchKlipyGifs(query).results.filter { it.fullURL.isNotBlank() }
 
-    private fun DocumentSnapshot.toRoom(): LiveRoom? = toLiveRoom()
+    private fun DocumentSnapshot.toRoom(): LiveRoom? = toLiveRoom()?.also { room ->
+        if (room.hostControlVersion > 0) {
+            hostControlVersions.merge(room.id, room.hostControlVersion, ::maxOf)
+        }
+    }
 
     private fun <T> Query.snapshots(transform: (List<DocumentSnapshot>) -> T): Flow<T> = callbackFlow {
         val registration = addSnapshotListener { snapshot, error ->

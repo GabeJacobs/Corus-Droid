@@ -104,6 +104,11 @@ internal fun List<LiveTrack>.playedTrackDJs(): List<LivePerson> =
 internal data class LiveRoom(val id: String, private val fields: LiveFields) {
     val demoAwaitingMusic = fields.flag("demoAwaitingMusic")
     val isPrivate = fields.flag("isPrivate")
+    val hostControlSessionId = fields.text("hostControlSessionId").takeIf(String::isNotBlank)
+    val hostControlVersion = fields.number("hostControlVersion")
+
+    fun controlledBy(uid: String?, sessionId: String?) =
+        host.uid == uid && (hostControlSessionId == null || hostControlSessionId == sessionId)
     val saves = (fields["saveCounts"].liveFields()?.get(fields.number("revision").toString()) as? Number)?.toInt() ?: 0
     val host = LivePerson(
         fields.text("hostId"),

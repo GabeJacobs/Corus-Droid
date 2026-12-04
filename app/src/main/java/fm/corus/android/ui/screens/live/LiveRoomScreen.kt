@@ -392,6 +392,14 @@ internal fun LiveRoomScreen(
                         } else RoomIconButton(Icons.Default.Close, stringResource(CorusStrings.corus_live_leave_room), vm::leave)
                     }
                 }
+                if (state.canTakeOverHostSession) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { vm.takeOverHostSession() },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        LiveText(stringResource(CorusStrings.corus_live_take_over_on_this_device))
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 val audibleDJs = liveAudibleDJs(room, state)
                 AnimatedVisibility(!chatFocused) {

@@ -587,6 +587,7 @@ object CorusStrings {
     @StringRes val corus_live_switch_to_talk: Int = R.string.live_switch_to_talk
     @StringRes val corus_live_switching_songs: Int = R.string.live_switching_songs
     @StringRes val corus_live_take_over_as_host: Int = R.string.live_take_over_as_host
+    @StringRes val corus_live_take_over_on_this_device: Int = R.string.corus_live_take_over_on_this_device
     @StringRes val corus_live_talk: Int = R.string.corus_live_talk
     @StringRes val corus_live_talk_mode: Int = R.string.live_talk_mode
     @StringRes val corus_live_talk_request: Int = R.string.live_talk_request

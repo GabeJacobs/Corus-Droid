@@ -747,4 +747,5 @@
     <string name="corus_live_host_is_muted">"%1$s はマイクをミュートしています"</string>
     <string name="messages_preview_shared_setlist">"セットリストを共有しました"</string>
     <string name="corus_live_room_name_rejected">"不適切な言葉を含まないルーム名にしてください。"</string>
+    <string name="corus_live_take_over_on_this_device">"このデバイスで操作を引き継ぐ"</string>
 </resources>

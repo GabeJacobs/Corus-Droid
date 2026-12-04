@@ -747,4 +747,5 @@
     <string name="corus_live_host_is_muted">"Le micro de %1$s est coupé"</string>
     <string name="messages_preview_shared_setlist">"A partagé une setlist"</string>
     <string name="corus_live_room_name_rejected">"Choisis un nom de salon sans termes offensants."</string>
+    <string name="corus_live_take_over_on_this_device">"Prendre le contrôle sur cet appareil"</string>
 </resources>

@@ -490,4 +490,5 @@
     <string name="corus_live_host_is_muted">"%1$s is muted"</string>
     <string name="messages_preview_shared_setlist">"Shared a setlist"</string>
     <string name="corus_live_room_name_rejected">"Choose a room name without offensive language."</string>
+    <string name="corus_live_take_over_on_this_device">"Take over on this device"</string>
 </resources>
