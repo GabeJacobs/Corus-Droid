@@ -1121,6 +1121,7 @@ object CorusStrings {
     @StringRes val live_setlist_no_exportable_songs: Int = R.string.live_setlist_no_exportable_songs
     @StringRes val live_setlist_one_dj: Int = R.string.live_setlist_one_dj
     @StringRes val live_setlist_playlist_description: Int = R.string.corus_live_setlist_playlist_description
+    @StringRes val live_setlist_playlist_description_with_djs: Int = R.string.corus_live_setlist_playlist_description_with_djs
     @StringRes val live_skip_to_talk: Int = R.string.live_skip_to_talk
     @StringRes val live_song_liked_by_pair: Int = R.string.corus_live_song_liked_by_pair
     @StringRes val live_song_liked_by_pair_many: Int = R.string.corus_live_song_liked_by_pair_many

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Resources
+import android.icu.text.ListFormatter
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -2568,12 +2569,25 @@ internal class LiveViewModel @Inject constructor(
                         ?: state.value.ended?.takeIf { it.id == id }
                         ?: cachedSetlistRoom(id)
                         ?: checkNotNull(repository.room(id))
-                    val tracks = fullSetlist(id).first.filterNot { it.playsFromSource }
+                    val tracks = fullSetlist(id).first
+                    val handles = tracks.playedTrackDJs().mapNotNull { dj ->
+                        val username = dj.username.trim().trimStart('@')
+                        username.takeIf { it.isNotEmpty() && it != "…" }?.let { "@$it" }
+                    }
+                    val description = if (handles.isEmpty()) {
+                        context.getString(fm.corus.android.localization.CorusStrings.live_setlist_playlist_description)
+                    } else {
+                        val list = ListFormatter.getInstance(context.resources.configuration.locales[0]).format(handles)
+                        context.getString(fm.corus.android.localization.CorusStrings.live_setlist_playlist_description_with_djs, list)
+                    }
+                    val title = room.customTitle.trim().ifBlank {
+                        context.getString(fm.corus.android.localization.CorusStrings.corus_live_live_setlist)
+                    }
                     appleMusic.exportPlaylist(
                         slot = "live_$id",
-                        name = listOfNotNull("Corus", room.hostHandle ?: room.host.username.takeIf { it.isNotBlank() }, room.title).joinToString(" · "),
-                        description = context.getString(fm.corus.android.localization.CorusStrings.live_setlist_playlist_description),
-                        tracks = tracks.map { it.song.toQueuedTrack() },
+                        name = "Corus Live · $title",
+                        description = description,
+                        tracks = tracks.filterNot { it.playsFromSource }.map { it.song.toQueuedTrack() },
                     )
                 }
                 else -> error("Unsupported setlist export service")

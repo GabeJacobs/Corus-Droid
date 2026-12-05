@@ -748,4 +748,5 @@
     <string name="messages_preview_shared_setlist">"Ha condiviso una scaletta"</string>
     <string name="corus_live_room_name_rejected">"Scegli un nome per la stanza che non contenga termini offensivi."</string>
     <string name="corus_live_take_over_on_this_device">"Prendi il controllo su questo dispositivo"</string>
+    <string name="corus_live_setlist_playlist_description_with_djs">"Un set in diretta su Corus con %1$s."</string>
 </resources>

@@ -679,4 +679,5 @@
     <string name="messages_preview_shared_setlist">"Compartilhou um setlist"</string>
     <string name="corus_live_room_name_rejected">"Escolha um nome para a sala sem termos ofensivos."</string>
     <string name="corus_live_take_over_on_this_device">"Assumir o controle neste dispositivo"</string>
+    <string name="corus_live_setlist_playlist_description_with_djs">"Um set ao vivo no Corus com %1$s."</string>
 </resources>
