@@ -268,7 +268,17 @@ class MapRepository @Inject constructor(@ApplicationContext context: Context, pr
         db.collection("map_presence").document(user.id).set(city.payload() + mapOf("uid" to user.id, "username" to user.username, "displayName" to user.displayName, "bio" to user.bio, "avatarURL" to (user.avatarURL ?: ""), "avatarThumbURL" to (user.avatarThumbURL ?: ""), "audience" to audience, "source" to source, "updatedAt" to FieldValue.serverTimestamp()), com.google.firebase.firestore.SetOptions.merge()).await()
     }
     suspend fun stopSharing() { val uid = auth.currentUser?.uid ?: return; db.collection("map_presence").document(uid).delete().await() }
-    suspend fun chat(cityId: String, currentCityId: String? = null): MapChatStatus { val d = call("getCityChat", mapOf("cityId" to cityId, "currentCityId" to currentCityId)); return MapChatStatus(d["threadId"] as? String ?: "", d["isMember"] == true, d["canJoin"] == true, d["isClusterMember"] == true) }
+    suspend fun chat(cityId: String): MapChatStatus {
+        // Omit currentCityId to discover joinable chats before requesting a fix.
+        // The join endpoint still verifies eligibility when needed.
+        val data = call("getCityChat", mapOf("cityId" to cityId))
+        return MapChatStatus(
+            threadId = data["threadId"] as? String ?: "",
+            member = data["isMember"] == true,
+            canJoin = data["canJoin"] == true,
+            clusterMember = data["isClusterMember"] == true,
+        )
+    }
     @Suppress("UNCHECKED_CAST")
     suspend fun join(city: MapCity, location: Location?): MapChatJoinResult {
         val uid = currentUserId ?: error("Please sign in.")

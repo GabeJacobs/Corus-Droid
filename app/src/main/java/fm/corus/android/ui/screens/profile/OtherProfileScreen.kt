@@ -199,11 +199,14 @@ fun OtherProfileScreen(
     // is exhausted (the user doc's counters are often unpopulated since
     // Android doesn't go through the count() cloud function like iOS does).
     var userSelectedSegment by rememberSaveable { mutableStateOf<Int?>(null) }
-    val otherProfile = profile
+    val profileConfigRevision by viewModel.profileConfigRevision.collectAsState()
+    val hideLikes = remember(profileConfigRevision, isOwnProfile) {
+        !isOwnProfile && viewModel.hidePublicProfileLikes
+    }
     val otherVisibleTabs = when {
-        otherProfile?.isMusicBot == true || otherProfile?.isFilmBot == true -> listOf(0)
-        otherProfile != null -> otherProfile.visibleMediaTabIndices() + listOf(2)
-        else -> listOf(0, 1, 2)
+        profile?.isMusicBot == true || profile?.isFilmBot == true -> listOf(0)
+        else -> (profile?.visibleMediaTabIndices() ?: listOf(0, 1)) +
+            if (hideLikes) emptyList() else listOf(2)
     }
     val selectedSegment = (userSelectedSegment
         ?: profile?.preferredProfileSegmentFromPosts(posts, hasMore)
@@ -1198,29 +1201,18 @@ fun OtherProfileScreen(
 
                     Spacer(modifier = Modifier.height(CorusSpacing.lg))
 
-                    // Segment control — bots only show their content type (no tabs)
-                    val tabMusic = stringResource(fm.corus.android.localization.CorusStrings.profile_tab_music)
-                    val tabFilm = stringResource(fm.corus.android.localization.CorusStrings.profile_tab_film)
-                    val tabLikes = stringResource(fm.corus.android.localization.CorusStrings.profile_tab_likes)
-                    val otherTabsOrder = when {
-                        currentProfile.isMusicBot -> listOf(0)
-                        currentProfile.isFilmBot -> listOf(0)
-                        else -> currentProfile.visibleMediaTabIndices() + listOf(2)
-                    }
-                    val tabs = otherTabsOrder.map { logical ->
-                        when {
-                            currentProfile.isFilmBot -> tabFilm
-                            logical == 0 -> tabMusic
-                            logical == 1 -> tabFilm
-                            else -> tabLikes
-                        }
-                    }
-                    if (!currentProfile.isBot) {
+                    if (otherVisibleTabs.size > 1) {
                         val tabSelectedColor = CorusColors.Text
                         val tabUnselectedColor = CorusColors.Divider
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            tabs.forEachIndexed { index, title ->
-                                val logicalSegment = otherTabsOrder[index]
+                            otherVisibleTabs.forEach { logicalSegment ->
+                                val title = stringResource(
+                                    when (logicalSegment) {
+                                        0 -> fm.corus.android.localization.CorusStrings.profile_tab_music
+                                        1 -> fm.corus.android.localization.CorusStrings.profile_tab_film
+                                        else -> fm.corus.android.localization.CorusStrings.profile_tab_likes
+                                    },
+                                )
                                 val isSelected = selectedSegment == logicalSegment
                                 Column(
                                     modifier = Modifier
@@ -1228,6 +1220,15 @@ fun OtherProfileScreen(
                                         .clickable {
                                             if (logicalSegment != selectedSegment) {
                                                 haptics.impact(HapticManager.ImpactStyle.LIGHT)
+                                                val analyticsSegment = when (logicalSegment) {
+                                                    0 -> "music"
+                                                    1 -> "film"
+                                                    else -> "likes"
+                                                }
+                                                viewModel.analyticsService.logProfileSegmentChanged(
+                                                    analyticsSegment,
+                                                    isOwnProfile = isOwnProfile,
+                                                )
                                             }
                                             userSelectedSegment = logicalSegment
                                             isFeaturedArtReady = false

@@ -146,6 +146,7 @@ internal data class LiveUiState(
     val optimisticLikedRevision: Long? = null,
     val membership: LiveFields = emptyMap(),
     val savedIds: Set<String> = emptySet(),
+    val pendingSaveIds: Set<String> = emptySet(),
     val mixedSaves: List<LiveSaveItem>? = null,
     val mixedSavesLoading: Boolean = false,
     val mixedSavesHasMore: Boolean = false,
@@ -388,6 +389,7 @@ internal class LiveViewModel @Inject constructor(
     private var ownsLivePlayback = false
     private var liveListeningServiceStarted = false
     private var saveLookup: Job? = null
+    private val saveRevisions = mutableMapOf<String, Long>()
     private var shelfLookup: Job? = null
     private var shelfCursor: LiveFields? = null
     private var confirmedRevision: Long? = null
@@ -444,6 +446,12 @@ internal class LiveViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            repository.songSavesChanged.collect {
+                if (state.value.mixedSaves != null) loadMixedSaves(reset = true)
+                refreshSaves(listOfNotNull(state.value.room?.current))
+            }
+        }
+        viewModelScope.launch {
             musicService.current.collect { provider -> update { copy(setlistExportProvider = provider) } }
         }
         viewModelScope.launch {
@@ -474,6 +482,7 @@ internal class LiveViewModel @Inject constructor(
                 pendingRoomEnds.values.toList().forEach(Job::cancel)
                 pendingRoomEnds.clear()
                 shelfLookup?.cancel()
+                saveRevisions.clear()
                 songSuggestionsJob?.cancel()
                 songSuggestionsJob = null
                 songSuggestionsFreshUntil = 0L
@@ -2207,39 +2216,69 @@ internal class LiveViewModel @Inject constructor(
     }
 
     fun save(track: LiveTrack) {
-        val room = state.value.room ?: return
-        if (saveId(track) in state.value.savedIds) {
-            action("unsaveLiveTrack", mapOf("saveId" to saveId(track))) {
-                update { copy(savedIds = savedIds - saveId(track), mixedSaves = mixedSaves?.filterNot { it is LiveSaveItem.Track && it.id == saveId(track) }) }
-            }
-        } else {
-            action("saveLiveTrack", mapOf(
-                "playRevision" to (track.playRevision.takeIf { it > 0 } ?: room.revision),
-                "trackId" to track.id, "trackSource" to track.song.source.raw,
-            )) {
-                spotifySaveAutoAdd.handleSaved(track.song)
-                state.value.uid?.let { appleMusicSaveAutoAdd.handleSaved(track.song, it) }
-                update { copy(savedIds = savedIds + saveId(track)) }
-                if (state.value.mixedSaves != null) loadMixedSaves(reset = true)
-                event("song_saved", source = if (state.value.hosting) "host" else "listener")
+        val snapshot = state.value
+        val room = snapshot.room ?: return
+        val uid = snapshot.uid ?: return
+        val id = saveId(track)
+        if (snapshot.access?.saves != true || id in snapshot.pendingSaveIds) return
+        val wasSaved = id in snapshot.savedIds
+        saveRevisions[id] = (saveRevisions[id] ?: 0L) + 1
+        update { copy(pendingSaveIds = pendingSaveIds + id) }
+        viewModelScope.launch {
+            try {
+                if (wasSaved) {
+                    command("unsaveLiveTrack", room.id, mapOf("saveId" to id))
+                } else {
+                    command("saveLiveTrack", room.id, mapOf(
+                        "playRevision" to (track.playRevision.takeIf { it > 0 } ?: room.revision),
+                        "trackId" to track.id, "trackSource" to track.song.source.raw,
+                    ))
+                }
+                if (state.value.uid != uid) return@launch
+                if (wasSaved) {
+                    update {
+                        copy(savedIds = savedIds - id,
+                            mixedSaves = mixedSaves?.filterNot { it is LiveSaveItem.Track && it.id == id })
+                    }
+                } else {
+                    update { copy(savedIds = savedIds + id) }
+                    spotifySaveAutoAdd.handleSaved(track.song)
+                    appleMusicSaveAutoAdd.handleSaved(track.song, uid)
+                    if (state.value.mixedSaves != null) loadMixedSaves(reset = true)
+                    event("song_saved", source = if (snapshot.hosting) "host" else "listener")
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (state.value.uid == uid && state.value.room?.id == room.id) showError(error)
+            } finally {
+                if (state.value.uid == uid) update { copy(pendingSaveIds = pendingSaveIds - id) }
             }
         }
     }
 
-    fun refreshSaves(tracks: List<LiveTrack>) {
-        val uid = state.value.uid ?: return
-        if (state.value.access?.saves != true) return
+    private fun refreshSaves(tracks: List<LiveTrack>) {
         saveLookup?.cancel()
         saveLookup = viewModelScope.launch {
-            val ids = tracks.map(::saveId).distinct()
-            val saved = repository.savedIds(uid, ids)
-            if (state.value.uid == uid) update { copy(savedIds = (savedIds - ids.toSet()) + saved) }
+            refreshSavedTracks(tracks.map(::saveId).distinct())
         }
+    }
+
+    suspend fun refreshSavedTracks(ids: List<String>) {
+        val snapshot = state.value
+        val uid = snapshot.uid ?: return
+        if (snapshot.access?.saves != true) return
+        val lookupRevisions = ids.filterNot { it in snapshot.pendingSaveIds }.associateWith { saveRevisions[it] }
+        if (lookupRevisions.isEmpty()) return
+        val saved = repository.savedIds(uid, lookupRevisions.keys.toList())
+        if (state.value.uid != uid) return
+        // An older read can finish after the user has toggled a bookmark.
+        val unchanged = lookupRevisions.filter { (id, revision) -> saveRevisions[id] == revision }.keys
+        update { copy(savedIds = (savedIds - unchanged) + saved.intersect(unchanged)) }
     }
 
     fun loadMixedSaves(reset: Boolean = false): Job? {
         val uid = state.value.uid ?: return null
-        if (state.value.access?.saves != true) return null
         if (!reset && shelfLookup?.isActive == true) return shelfLookup
         if (!reset && state.value.mixedSaves != null && shelfCursor == null) return null
         shelfLookup?.cancel()
@@ -2349,7 +2388,11 @@ internal class LiveViewModel @Inject constructor(
     }
 
     fun removeSavedTrack(track: LiveSaveItem.Track) = runOperation {
-        repository.call("unsaveLiveTrack", fields = mapOf("saveId" to track.id))
+        repository.call(
+            if (track.pickedBy == null) "unsaveSong" else "unsaveLiveTrack",
+            fields = mapOf("saveId" to track.id),
+        )
+        saveRevisions[track.id] = (saveRevisions[track.id] ?: 0L) + 1
         update {
             copy(savedIds = savedIds - track.id, mixedSaves = mixedSaves?.filterNot { it.feedId == track.feedId })
         }
@@ -2523,11 +2566,14 @@ internal class LiveViewModel @Inject constructor(
         }
     }
 
-    fun playSetlist(tracks: List<LiveTrack>) {
+    fun playSetlist(roomId: String, tracks: List<LiveTrack>) {
         val first = tracks.firstOrNull()?.song?.withLiveDisplayArtwork() ?: return
-        val queue = tracks.map { it.song.withLiveDisplayArtwork().toQueuedTrack() }
+        val queue = tracks.map { track ->
+            val origin = track.playRevision.takeIf { it > 0 }?.let { fm.corus.android.domain.SongSetlistContext(roomId, it) }
+            track.song.withLiveDisplayArtwork().toQueuedTrack().copy(songSetlist = origin)
+        }
         player.routePlayTap(track = first, queue = queue, onPreview = {
-            player.play(track = first.toQueuedTrack(), queue = queue)
+            player.play(track = queue.first(), queue = queue)
         })
     }
 
@@ -2548,9 +2594,12 @@ internal class LiveViewModel @Inject constructor(
                         ?: cachedSetlistRoom(id)
                         ?: checkNotNull(repository.room(id))
                     val tracks = fullSetlist(id).first.filterNot { it.playsFromSource }
+                    val title = room.customTitle.trim().ifBlank {
+                        context.getString(fm.corus.android.localization.CorusStrings.corus_live_live_setlist)
+                    }
                     appleMusic.exportPlaylist(
                         slot = "live_$id",
-                        name = listOfNotNull("Corus", room.hostHandle ?: room.host.username.takeIf { it.isNotBlank() }, room.title).joinToString(" · "),
+                        name = "Corus Live · $title",
                         description = context.getString(fm.corus.android.localization.CorusStrings.live_setlist_playlist_description),
                         tracks = tracks.map { it.song.toQueuedTrack() },
                     )

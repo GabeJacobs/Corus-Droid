@@ -756,6 +756,7 @@ internal fun LiveTrackRow(
     showLikes: Boolean = false,
     saveCount: Int = 0,
     showDJCredit: Boolean = false,
+    actionEnabled: Boolean = true,
     queueActions: @Composable (() -> Unit)? = null,
 ) {
     Row(
@@ -800,7 +801,9 @@ internal fun LiveTrackRow(
         if (icon != null || handle != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (queueActions != null) queueActions()
-                else if (icon != null) LiveIconButton(icon, label, action, glyphSize = if (queueStyle) 18.dp else 24.dp)
+                else if (icon != null) LiveIconButton(
+                    icon, label, action, enabled = actionEnabled, glyphSize = if (queueStyle) 18.dp else 24.dp,
+                )
                 handle?.invoke()
             }
         }

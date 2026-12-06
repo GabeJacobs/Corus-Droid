@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
@@ -170,7 +171,18 @@ class AnalyticsServiceTest {
     @Test
     fun `logProfileSegmentChanged emits profile_segment_changed`() {
         service.logProfileSegmentChanged("music")
-        verify(firebase).logEvent(eq("profile_segment_changed"), any<Bundle>())
+        verify(firebase).logEvent(eq("profile_segment_changed"), argThat<Bundle> {
+            getString("segment") == "music" && getBoolean("is_own_profile")
+        })
+    }
+
+    @Test
+    fun `public profile Likes selections carry the ownership parameter`() {
+        service.logProfileSegmentChanged("likes", isOwnProfile = false)
+        verify(firebase).logEvent(eq("profile_segment_changed"), argThat<Bundle> {
+            getString("segment") == "likes" && containsKey("is_own_profile") &&
+                !getBoolean("is_own_profile")
+        })
     }
 
     @Test

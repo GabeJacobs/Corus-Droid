@@ -37,4 +37,5 @@
     <item quantity="one">%1$d person</item>
     <item quantity="other">%1$d people</item>
   </plurals>
+    <string name="map_chat_location_failed">"Couldn’t join city chat. Please check your location access and try again."</string>
 </resources>

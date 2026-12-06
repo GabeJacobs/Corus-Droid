@@ -74,6 +74,7 @@ fun ProfileFeedScreen(
     onNavigateToLikes: (String) -> Unit = {},
     onNavigateToHashtag: (String) -> Unit = {},
     onNavigateToSong: (CymbalTrack) -> Unit = {},
+    onNavigateToSavedSong: ((CymbalTrack, fm.corus.android.domain.SongSetlistContext) -> Unit)? = null,
     onNavigateToFilm: (String) -> Unit = {},
     onRepost: (CymbalPost) -> Unit = {},
     onShowReposters: (String) -> Unit = {},
@@ -360,7 +361,12 @@ fun ProfileFeedScreen(
                         isPlaying = isArtworkPlaying(saved.track.song.id, saved.feedId),
                         isLoading = isArtworkLoading(saved.track.song.id, saved.feedId),
                         onPlay = { viewModel.playSavedTrack(saved, mixedQueue, hasMore, mixedPageLoader) },
-                        onSong = { onNavigateToSong(saved.track.song.withLiveDisplayArtwork()) },
+                        onSong = {
+                            val song = saved.track.song.withLiveDisplayArtwork()
+                            val setlist = saved.setlist
+                            if (setlist != null && onNavigateToSavedSong != null) onNavigateToSavedSong(song, setlist)
+                            else onNavigateToSong(song)
+                        },
                         onUser = onNavigateToUser,
                         onViewSet = { live.viewModel.showSavedSetlist(saved) },
                         onUnsave = { live.viewModel.removeSavedTrack(saved) },

@@ -389,14 +389,21 @@ private fun LiveDiscoveryDJNames(
 private fun LiveBadgedArtwork(showBadge: Boolean = true, content: @Composable () -> Unit) {
     Box(Modifier.clearAndSetSemantics {}, contentAlignment = Alignment.BottomCenter) {
         content()
-        if (showBadge) LiveText(
-            stringResource(CorusStrings.corus_live_live).uppercase(),
-            CorusFont.custom(weight = 900, size = 8).copy(letterSpacing = 0.3.sp), Color.White,
-            Modifier.offset(y = 4.dp).clip(CircleShape).background(Color(0xFF4774CA))
-                .border(1.dp, CorusColors.Background, CircleShape).padding(horizontal = 4.dp, vertical = 1.dp),
-            lines = 1,
-        )
+        if (showBadge) LiveAvatarBadge(Modifier.offset(y = 4.dp))
     }
+}
+
+@Composable
+private fun LiveAvatarBadge(modifier: Modifier, compact: Boolean = true) {
+    LiveText(
+        stringResource(CorusStrings.corus_live_live).uppercase(),
+        CorusFont.custom(weight = 900, size = if (compact) 8 else 10).copy(letterSpacing = 0.3.sp),
+        Color.White,
+        modifier.clearAndSetSemantics {}.clip(CircleShape).background(Color(0xFF4774CA))
+            .border(1.dp, CorusColors.Background, CircleShape)
+            .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 1.dp else 2.dp),
+        lines = 1,
+    )
 }
 
 @Composable
@@ -411,6 +418,36 @@ private fun LiveMiniAvatarStack(room: LiveRoom) {
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun LivePostAuthorAvatar(uid: String, onProfileTap: () -> Unit, avatar: @Composable () -> Unit) {
+    val live = LocalLiveNavigation.current
+    val now = System.currentTimeMillis()
+    val room = live?.state?.let { state ->
+        fun matches(room: LiveRoom) = room.host.uid == uid && uid.isNotBlank() &&
+            room.status != "ended" && room.leaseUntil > now
+
+        state.currentRoom?.takeIf(::matches) ?: state.discovery.firstOrNull(::matches)
+    }
+    if (room == null) {
+        Box(Modifier.clickable(onClick = onProfileTap)) { avatar() }
+        return
+    }
+    Box(
+        Modifier.size(28.dp).drawBehind {
+            val stroke = LiveAvatarRingStyle.CompactWidth.toPx()
+            drawCircle(CorusColors.Accent, radius = size.minDimension / 2 + 3.dp.toPx() - stroke / 2,
+                style = Stroke(stroke))
+        }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.live_join_room)) {
+            live.viewModel.event("discovery_opened", source = "post_avatar")
+            live.viewModel.join(room.id)
+        },
+    ) {
+        avatar()
+        LiveAvatarBadge(Modifier.align(Alignment.BottomCenter).offset(y = 4.dp)
+            .wrapContentWidth(unbounded = true).widthIn(max = 44.dp))
     }
 }
 
@@ -447,13 +484,7 @@ internal fun LiveProfileAvatar(uid: String, showPhoto: () -> Unit, avatar: @Comp
     ) {
         avatar()
         Box(Modifier.align(Alignment.BottomCenter).offset(y = 4.dp).width(58.dp), contentAlignment = Alignment.Center) {
-            LiveText(
-                stringResource(CorusStrings.corus_live_live).uppercase(),
-                CorusFont.custom(weight = 900, size = 10).copy(letterSpacing = 0.3.sp), Color.White,
-                Modifier.clearAndSetSemantics {}.clip(CircleShape).background(Color(0xFF4774CA))
-                    .border(1.dp, CorusColors.Background, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
-                lines = 1,
-            )
+            LiveAvatarBadge(Modifier, compact = false)
         }
     }
 }
@@ -984,7 +1015,7 @@ private fun LiveEndedSheets(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
                     Button(
-                        onClick = { vm.playSetlist(tracks) },
+                        onClick = { vm.playSetlist(room.id, tracks) },
                         enabled = fullTracks != null && tracks.isNotEmpty(),
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -1028,8 +1059,12 @@ private fun LiveEndedSheets(
                             }
                         },
                     ) {
-                        if (exporting) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = CorusColors.Accent)
-                        else Icon(Icons.AutoMirrored.Filled.QueueMusic, null, Modifier.size(16.dp), tint = CorusColors.Accent)
+                        if (exporting) {
+                            val spinnerColor = if (LocalCorusDarkTheme.current) Color(0xFF83AAF1) else CorusColors.Accent
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = spinnerColor)
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.QueueMusic, null, Modifier.size(16.dp), tint = CorusColors.Accent)
+                        }
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = stringResource(if (exporting) R.string.live_exporting else CorusStrings.corus_live_export_playlist),
@@ -1048,11 +1083,14 @@ private fun LiveEndedSheets(
                 LiveText(stringResource(CorusStrings.corus_live_showing_the_most_recent_songs), CorusFont.caption, CorusColors.Secondary)
             }
             items(tracks) { track ->
-                LiveTrackRow(track, showLikes = true, saveCount = room.savesFor(track.playRevision),
+                LiveTrackRow(track, showLikes = true, saveCount = maxOf(room.savesFor(track.playRevision), track.saveCount ?: 0),
                     showDJCredit = showDJCredit,
                     onTrack = {
                     vm.event("setlist_song_opened", source = "setlist", roomId = room.id)
-                    navController?.navigate(track.song.withLiveDisplayArtwork().toSongDetailRoute())
+                    navController?.navigate(track.song.withLiveDisplayArtwork().toSongDetailRoute().copy(
+                        setlistRoomId = room.id.takeIf { track.playRevision > 0 },
+                        setlistPlayRevision = track.playRevision.takeIf { it > 0 },
+                    ))
                 })
             }
         }

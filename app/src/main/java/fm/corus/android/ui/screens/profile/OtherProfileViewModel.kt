@@ -404,6 +404,8 @@ class OtherProfileViewModel @Inject constructor(
         analyticsService.logProfileArtistLinkTapped(artistId, profileUserId)
     }
 
+    val profileConfigRevision = remoteConfig.revision
+    val hidePublicProfileLikes: Boolean get() = remoteConfig.hidePublicProfileLikes
     val currentUserId: String? get() = authRepository.currentUserId
 
     val engagementStates = engagementManager.states

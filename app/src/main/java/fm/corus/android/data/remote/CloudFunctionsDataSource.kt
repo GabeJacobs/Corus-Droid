@@ -2130,9 +2130,11 @@ class CloudFunctionsDataSource @Inject constructor(
     }
 
     @Suppress("UNCHECKED_CAST")
-    suspend fun getArtistsOnCorus(): List<CymbalUser> {
-        val result = functions.getHttpsCallable("getArtistsOnCorus").call(emptyMap<String, Any>()).await()
+    suspend fun getArtistsOnCorus(featured: Boolean = false): List<CymbalUser> {
+        val input = if (featured) mapOf("list" to "featuredPeople") else emptyMap()
+        val result = functions.getHttpsCallable("getArtistsOnCorus").call(input).await()
         val data = result.getData() as? Map<String, Any?> ?: return emptyList()
+        if (featured && data["list"] != "featuredPeople") return emptyList()
         val rows = data["users"] as? List<Map<String, Any?>> ?: emptyList()
         return rows.mapNotNull { row ->
             val uid = row["id"] as? String ?: return@mapNotNull null

@@ -39,11 +39,10 @@ internal class LiveDiscoverySnapshotState {
     var failed by mutableStateOf(false)
         private set
     private var pending = false
-    private var refreshRanking = false
+    private var pendingSnapshot: LiveDiscoverySnapshot? = null
     // Keep the last complete list during re-entry and refresh; the VM isolates accounts.
 
-    suspend fun load(vm: LiveViewModel, query: String, refreshRanking: Boolean = false) {
-        this.refreshRanking = this.refreshRanking || refreshRanking
+    suspend fun load(vm: LiveViewModel, query: String, canPresent: () -> Boolean = { true }) {
         if (loading) { pending = true; return }
         failed = false
         loading = true
@@ -52,23 +51,30 @@ internal class LiveDiscoverySnapshotState {
                 pending = false
                 try {
                     val complete = LiveDiscoverySnapshot.parse(vm.loadDiscoverySnapshot(query))
-                    val previous = snapshot
-                    // Keep visible rooms under the same tap targets during background rank changes.
-                    snapshot = if (query.isEmpty() && !this.refreshRanking && previous != null) {
-                        val incoming = complete.rooms.associateBy { it.room.id }.toMutableMap()
-                        val remainingVisible = previous.rooms.mapNotNull { incoming.remove(it.room.id) }
-                        complete.copy(rooms = remainingVisible + complete.rooms.filter { it.room.id in incoming })
-                    } else complete
-                    this.refreshRanking = false
+                    if (query.isEmpty() && snapshot != null) {
+                        pendingSnapshot = complete
+                        if (canPresent()) presentPending()
+                    } else {
+                        snapshot = complete
+                    }
                     failed = false
                     vm.event("discovery_snapshot_loaded", "success", "live_browse")
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { failed = true; vm.event("discovery_snapshot_loaded", "failed", "live_browse") }
             } while (pending)
         } finally {
-            this.refreshRanking = false
             loading = false
         }
+    }
+
+    fun presentPending() {
+        val complete = pendingSnapshot ?: return
+        val previous = snapshot ?: return
+        val previousPositions = previous.rooms.mapIndexed { index, entry -> entry.room.id to index }.toMap()
+        val rooms = complete.rooms.sortedWith(compareByDescending<LiveDiscoverySnapshotEntry> { it.peopleCount }
+            .thenBy { previousPositions[it.room.id] ?: Int.MAX_VALUE })
+        pendingSnapshot = null
+        snapshot = complete.copy(rooms = rooms)
     }
 }
 

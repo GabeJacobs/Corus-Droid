@@ -18,6 +18,7 @@ import fm.corus.android.data.model.CymbalUser
 import fm.corus.android.data.model.TrackSource
 import fm.corus.android.data.model.recentShareRecipients
 import fm.corus.android.data.repository.UserRepository
+import fm.corus.android.domain.SongSetlistContext
 import fm.corus.android.service.RemoteConfigService
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -214,6 +215,35 @@ internal class LiveRepository @Inject constructor(
         awaitClose { registration.remove() }
     }
 
+    val songSavesChanged = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun observeSongSave(uid: String, id: String): Flow<Boolean> = callbackFlow {
+        val listener = database.document("users_v2/$uid/liveTrackSaves/$id")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) close(error) else snapshot?.let { trySend(it.exists()) }
+            }
+        awaitClose { listener.remove() }
+    }
+
+    suspend fun updateSongSave(uid: String, track: LiveTrack, setlist: SongSetlistContext?, saved: Boolean) {
+        val revision = if (saved && setlist != null) {
+            setlist.playRevision ?: call("setlist", setlist.roomId).rows("tracks")
+                .mapNotNull(LiveTrack::parse).lastOrNull {
+                    it.id == track.id && it.song.source == track.song.source &&
+                        it.playedBy?.uid == setlist.djId && it.playRevision > 0
+                }?.playRevision ?: error("Setlist play is unavailable")
+        } else null
+        if (auth.currentUser?.uid != uid) throw CancellationException()
+        when {
+            !saved -> call("unsaveSong", fields = mapOf("saveId" to LiveViewModel.saveId(track)))
+            setlist != null -> call("saveSetlistTrack", setlist.roomId, mapOf(
+                "trackId" to track.id, "trackSource" to track.song.source.raw, "playRevision" to revision,
+            ))
+            else -> call("saveSong", fields = mapOf("track" to track.fields()))
+        }
+        songSavesChanged.tryEmit(Unit)
+    }
+
     suspend fun savedIds(uid: String, ids: List<String>): Set<String> = coroutineScope {
         val collection = database.collection("users_v2").document(uid).collection("liveTrackSaves")
         ids.map { id ->
@@ -278,15 +308,16 @@ internal class LiveRepository @Inject constructor(
     suspend fun mixedSaves(cursor: LiveFields? = null, limit: Int = 24): LiveSavesPage {
         val fields = buildMap<String, Any> {
             put("limit", limit)
+            put("songSavesProtocol", 1)
             cursor?.let { put("cursor", it) }
         }
         val result = functions.getHttpsCallable("getMixedSaves").call(fields)
             .await().getData().liveFields().orEmpty()
         val items = result.rows("items").mapNotNull { row ->
             when (row.text("kind")) {
-                "liveTrack" -> row["track"].liveFields()?.let(LiveTrack::parse)?.let { track ->
+                "liveTrack", "song" -> row["track"].liveFields()?.let(LiveTrack::parse)?.let { track ->
                     LiveSaveItem.Track(row.text("id"), track, row["playedBy"].liveFields()?.let(LivePerson::parse),
-                        row.text("roomId"), row.text("setTitle"))
+                        row.text("roomId"), row.text("setTitle"), row.number("playRevision").takeIf { it > 0 })
                 }
                 "post" -> row["post"].liveFields()?.let(CymbalPost::fromCloudData)?.let { LiveSaveItem.Post(it) }
                 else -> null

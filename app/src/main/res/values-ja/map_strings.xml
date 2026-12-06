@@ -37,4 +37,5 @@
   <plurals name="map_people_count">
     <item quantity="other">%1$d&#x4EBA;</item>
   </plurals>
+    <string name="map_chat_location_failed">"都市のチャットに参加できませんでした。位置情報へのアクセスを確認して、もう一度お試しください。"</string>
 </resources>

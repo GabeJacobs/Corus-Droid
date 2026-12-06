@@ -747,4 +747,11 @@
     <string name="corus_live_host_is_muted">"%1$s はマイクをミュートしています"</string>
     <string name="messages_preview_shared_setlist">"セットリストを共有しました"</string>
     <string name="corus_live_room_name_rejected">"不適切な言葉を含まないルーム名にしてください。"</string>
+    <string name="corus_auth_apple_signin_browser_required">"Appleでサインインするには、ウェブブラウザをインストールするか有効にしてください。"</string>
+    <string name="corus_song_save_action">"Corusに保存"</string>
+    <string name="corus_song_save_error">"保存済みアイテムを更新できませんでした"</string>
+    <string name="corus_song_save_header">"保存済み"</string>
+    <string name="corus_live_take_over_on_this_device">"このデバイスで操作を引き継ぐ"</string>
+    <string name="search_section_featured_people">"注目のプロフィール"</string>
+    <string name="search_section_featured_people_heading">"注目のプロフィール"</string>
 </resources>

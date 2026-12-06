@@ -2,8 +2,10 @@ package fm.corus.android.ui.screens.profile
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
@@ -63,7 +65,7 @@ internal fun LiveSaveItem.matches(filter: ProfileMediaFilter): Boolean = when (t
 }
 
 internal fun LiveSaveItem.queuedTrack(): QueuedTrack? = when (this) {
-    is LiveSaveItem.Track -> track.song.withLiveDisplayArtwork().toQueuedTrack().copy(sourcePostId = feedId)
+    is LiveSaveItem.Track -> track.song.withLiveDisplayArtwork().toQueuedTrack().copy(sourcePostId = feedId, songSetlist = setlist)
     is LiveSaveItem.Post -> post.takeIf { it.isTrack }?.toQueuedTrack()
 }
 
@@ -125,21 +127,19 @@ internal fun LiveSavedTrackCard(
     }
 
     Column {
+        val dj = saved.pickedBy
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = CorusSpacing.lg, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = CorusSpacing.lg, vertical = if (dj == null) 0.dp else 8.dp),
             horizontalArrangement = Arrangement.spacedBy(CorusSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val dj = saved.pickedBy
             if (dj != null) {
                 LiveAvatar(
                     person = dj,
                     size = CorusSpacing.avatarSmall,
                     modifier = Modifier.clickable(enabled = dj.uid.isNotBlank()) { onUser(dj.uid) },
                 )
-            }
-            Column(Modifier.weight(1f)) {
-                if (dj != null) {
+                Column(Modifier.weight(1f)) {
                     val profile = dj.profile
                     UsernameWithFlair(
                         username = dj.username,
@@ -149,11 +149,26 @@ internal fun LiveSavedTrackCard(
                         flairStyle = profile?.flairStyle ?: FlairStyle.NONE,
                         modifier = Modifier.clickable(enabled = dj.uid.isNotBlank()) { onUser(dj.uid) },
                     )
+                    val attribution = saved.roomTitle.takeIf { it.isNotBlank() }?.let {
+                        stringResource(R.string.live_save_played_in, it)
+                    } ?: stringResource(R.string.live_save_played_on)
+                    LiveText(attribution, CorusFont.caption, CorusColors.Secondary, lines = 1,
+                        modifier = Modifier.clickable(enabled = saved.roomId.isNotBlank(), onClick = onViewSet))
                 }
-                val attribution = saved.roomTitle.takeIf { it.isNotBlank() }?.let {
-                    stringResource(R.string.live_save_played_in, it)
-                } ?: stringResource(R.string.live_save_played_on)
-                LiveText(attribution, CorusFont.caption, CorusColors.Secondary, lines = 1)
+            } else {
+                Box(
+                    Modifier.size(24.dp).background(CorusColors.Accent.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(11.dp), tint = CorusColors.Accent)
+                }
+                LiveText(
+                    stringResource(CorusStrings.song_save_header),
+                    CorusFont.caption,
+                    CorusColors.Secondary,
+                    modifier = Modifier.weight(1f),
+                    lines = 1,
+                )
             }
             Box {
                 if (actionLoading || backCover.isLoading) {

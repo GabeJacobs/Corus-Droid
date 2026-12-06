@@ -78,7 +78,10 @@ fun main() {
  check(label(silent) == "@anotherDJ is talking") { "Silent open mic must identify any DJ, not just the initiator" }
  val multiple = silent.copy(unmutedMicrophoneIDs = setOf("clifton", "anotherDJ", "thirdDJ"))
  check(label(multiple) == "DJs talking") { "Multiple silent open mics must keep the group label" }
- check(label(multiple, listOf(Person("anotherDJ"))) == "@anotherDJ is talking")
+ check(label(multiple, listOf(Person("anotherDJ"))) == "DJs talking") {
+  "A pause from one DJ must not replace the group label"
+ }
+ check(label(silent, listOf(Person("anotherDJ"))) == "@anotherDJ is talking")
  check(label(multiple, listOf(Person("clifton"), Person("anotherDJ"), Person("thirdDJ"))) == "DJs talking")
  check(label(silent.copy(unmutedMicrophoneIDs = setOf("gabe", "outsider"))) == "")
  check(label(multiple.copy(muted = true)) == "Muted")

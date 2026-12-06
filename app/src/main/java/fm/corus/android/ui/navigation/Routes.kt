@@ -86,6 +86,9 @@ const val CATALOG_SCROLL_TO_TRACK_KEY = "catalogScrollToTrack"
      *  Null = fall back to the loaded posts. */
     val albumName: String? = null,
     val durationMs: Int = 0,
+    val setlistRoomId: String? = null,
+    val setlistPlayRevision: Long? = null,
+    val setlistDJId: String? = null,
 )
 @Serializable data class FilmDetailRoute(
     val movieId: String,

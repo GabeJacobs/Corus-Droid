@@ -620,6 +620,13 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onNavigateToComments = onShowComments,
             onNavigateToLikes = onShowLikes,
             onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+            onNavigateToSavedSong = { track, setlist ->
+                navController.navigate(track.toSongDetailRoute().copy(
+                    setlistRoomId = setlist.roomId,
+                    setlistPlayRevision = setlist.playRevision,
+                    setlistDJId = setlist.djId,
+                ))
+            },
             onNavigateToFilm = { movieId -> navController.navigate(FilmDetailRoute(movieId)) },
             onNavigateToHashtag = { hashtag -> navController.navigate(HashtagFeedRoute(hashtag)) },
             onRepost = { post -> mainTabViewModel.setRepostOriginalPost(post) },
@@ -1323,6 +1330,9 @@ internal fun SongDetailDestination(
         releaseDatePrecision = route.releaseDatePrecision,
         albumName = route.albumName,
         durationMs = route.durationMs,
+        setlistRoomId = route.setlistRoomId,
+        setlistPlayRevision = route.setlistPlayRevision,
+        setlistDJId = route.setlistDJId,
         onBack = onBack,
         onNavigateToUser = onNavigateToUser,
         onNavigateToPost = onNavigateToPost,

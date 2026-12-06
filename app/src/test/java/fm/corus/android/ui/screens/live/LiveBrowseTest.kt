@@ -7,6 +7,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.firebase.functions.FirebaseFunctionsException
 import fm.corus.android.data.model.CymbalUser
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,26 @@ class LiveBrowseTest {
     @Test fun currentPerformerComesFirstWithoutDuplicatingHostOrGuest() {
         assertEquals(listOf("guest", "host"), liveBrowseLineup(room("1")).map { it.uid })
         assertEquals(listOf("host", "guest"), liveBrowseLineup(room("1", "host")).map { it.uid })
+    }
+
+    @Test fun talkCardsOnlyHighlightTheSoloHost() {
+        fun talkingRoom(id: String, guestPresent: Boolean) = LiveRoom(id, mapOf(
+            "title" to "Room $id", "hostId" to "$id-host", "hostUsername" to "$id-host",
+            "voiceMode" to "talk", "currentDJ" to mapOf("uid" to "$id-guest", "displayName" to "$id-guest"),
+            "djs" to if (guestPresent) listOf(mapOf("uid" to "$id-guest", "displayName" to "$id-guest")) else emptyList(),
+        ))
+        compose.setContent {
+            androidx.compose.foundation.layout.Column {
+                LiveBrowseActiveCard(talkingRoom("solo", false), 1, open = {})
+                LiveBrowseActiveCard(talkingRoom("group", true), 2, open = {})
+            }
+        }
+        compose.onNodeWithText("@solo-host").assertIsDisplayed()
+        compose.onNodeWithText("@solo-guest").assertDoesNotExist()
+        compose.onNodeWithText("@group-host").assertDoesNotExist()
+        compose.onNodeWithText("@group-guest").assertDoesNotExist()
+        compose.onAllNodesWithText("Talking").assertCountEquals(2)
+        compose.onAllNodesWithText("LIVE", ignoreCase = true).assertCountEquals(1)
     }
 
     @Test fun paginationSkipsEmptyCandidatePagesAndKeepsExistingRoomsOnFailure() = runBlocking {
@@ -90,6 +111,47 @@ class LiveBrowseTest {
         val first = compose.onNodeWithText("Room 1").fetchSemanticsNode().boundsInRoot.top
         val busy = compose.onNodeWithText("Room 2").fetchSemanticsNode().boundsInRoot.top
         assertTrue("The room with seven people must precede the room with three", busy < first)
+    }
+
+    @Test fun aBackgroundUpdateAppliesAfterTheFingerLifts() {
+        val access = LiveAccess(true, true, false, true, true, true, true)
+        val reply = CompletableDeferred<LiveFields>()
+        val first = room("1")
+        val second = room("2")
+        val vm = mock<LiveViewModel> {
+            onBlocking { loadDiscoverySnapshot("") } doSuspendableAnswer { reply.await() }
+        }
+        whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = "viewer", access = access)))
+        whenever(vm.browseModel("viewer", "past", "")).thenReturn(LiveBrowsePageState().apply { loaded = true })
+        whenever(vm.discoverySnapshotModel("viewer", "")).thenReturn(LiveDiscoverySnapshotState().apply {
+            snapshot = LiveDiscoverySnapshot(listOf(
+                LiveDiscoverySnapshotEntry(first, emptyList(), 3, 5),
+                LiveDiscoverySnapshotEntry(second, emptyList(), 0, 2),
+            ), 0)
+        })
+        val nav = LiveNavigation(LiveNavigationState(access, false, emptyList(), emptyMap(),
+            trendingRooms = emptyList(), showGoLive = true, canOpenSetup = true,
+            mixedSaves = null, mixedSavesLoading = false, mixedSavesHasMore = false, mixedSavesFailed = false), vm, {})
+        compose.setContent { CompositionLocalProvider(LocalLiveNavigation provides nav) {
+            LiveBrowseScreen("", rememberLazyGridState(), true)
+        } }
+        val firstCard = compose.onNodeWithText("Room 1")
+        val secondCard = compose.onNodeWithText("Room 2")
+        fun firstIsAboveSecond(): Boolean =
+            firstCard.fetchSemanticsNode().boundsInRoot.top < secondCard.fetchSemanticsNode().boundsInRoot.top
+
+        firstCard.performTouchInput { down(center) }
+        compose.runOnIdle {
+            reply.complete(mapOf("protocol" to 1, "generatedAt" to 1000,
+                "rankedRoomIds" to listOf("2", "1"), "rooms" to listOf(
+                    mapOf("id" to "2", "room" to mapOf("title" to "Room 2"), "listenerCount" to 6, "peopleCount" to 8),
+                    mapOf("id" to "1", "room" to mapOf("title" to "Room 1"), "listenerCount" to 3, "peopleCount" to 5),
+                )))
+        }
+        assertTrue(firstIsAboveSecond())
+        firstCard.performTouchInput { up() }
+        assertFalse(firstIsAboveSecond())
+        verify(vm).join("1")
     }
 
     @Test fun audienceChevronRequestsOnlyTheTappedRoomsRoster() {

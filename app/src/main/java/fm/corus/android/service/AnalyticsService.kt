@@ -30,6 +30,7 @@ enum class SearchSection(val value: String) {
     NewReleaseFilms("new_release_films"),
     TrendingDirectors("trending_directors"),
     ArtistsOnCorus("artists_on_corus"),
+    FeaturedPeople("featured_people"),
 }
 
 @Singleton
@@ -492,7 +493,8 @@ class AnalyticsService @Inject constructor(
     fun logReportMessage(messageId: String, reason: String) = logEvent("report_message", mapOf("message_id" to messageId, "reason" to reason))
     fun logEditProfileSaved() = logEvent("edit_profile_saved")
     fun logAvatarChanged() = logEvent("avatar_changed")
-    fun logProfileSegmentChanged(segment: String) = logEvent("profile_segment_changed", mapOf("segment" to segment))
+    fun logProfileSegmentChanged(segment: String, isOwnProfile: Boolean = true) =
+        logEvent("profile_segment_changed", mapOf("segment" to segment, "is_own_profile" to isOwnProfile))
     fun logFeedPlaylistTapped() = logEvent("feed_playlist_tapped")
     fun logProfilePlaylistTapped(userId: String) = logEvent("profile_playlist_tapped", mapOf("user_id" to userId))
     fun logHashtagPlaylistTapped(hashtag: String) = logEvent("hashtag_playlist_tapped", mapOf("hashtag" to hashtag))

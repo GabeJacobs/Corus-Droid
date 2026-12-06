@@ -259,6 +259,7 @@ class RemoteConfigService @Inject constructor(
     val mapEnabled: Boolean get() = flagWithDefault("map_enabled", false)
     val artistMerchEnabled: Boolean get() = flagWithDefault("artist_merch_enabled", false)
     val trophyCaseDisabled: Boolean get() = flagWithDefault("trophy_case_disabled", false)
+    val hidePublicProfileLikes: Boolean get() = flagWithDefault("hide_public_profile_likes", false)
     val profileCollectionEnabled: Boolean get() = flagWithDefault("profile_collection_enabled", false)
     val profileHeaderStyleEnabled: Boolean get() = flagWithDefault("profile_header_style_enabled", false)
 
@@ -777,6 +778,7 @@ class RemoteConfigService @Inject constructor(
             DebugFeatureFlag("profile_sharing_v2") { profileSharingV2 },
             DebugFeatureFlag("reposters_list_enabled") { repostersListEnabled },
             DebugFeatureFlag("review_prompt_enabled") { reviewPromptEnabled },
+            DebugFeatureFlag("hide_public_profile_likes") { hidePublicProfileLikes },
             DebugFeatureFlag("profile_collection_enabled") { profileCollectionEnabled },
             DebugFeatureFlag("profile_header_style_enabled") { profileHeaderStyleEnabled },
             DebugFeatureFlag("save_cap_enforced") { saveCapEnforced },
@@ -1157,6 +1159,7 @@ class RemoteConfigService @Inject constructor(
             "mapkit_js_token" to "",
             "artist_merch_enabled" to false,
             "trophy_case_disabled" to false,
+            "hide_public_profile_likes" to false,
             "profile_collection_enabled" to false,
             "profile_header_style_enabled" to false,
             "movie_mode" to true,

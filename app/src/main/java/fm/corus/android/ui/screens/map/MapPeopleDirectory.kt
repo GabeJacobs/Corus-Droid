@@ -126,7 +126,7 @@ fun MapPeopleDirectory(cities: List<MapCitySummary>, state: MapScreenState, mode
                         Text("${city.regionName} · ${city.countryCode}", style = CorusFont.caption, color = CorusColors.Secondary)
                     }
                     run {
-                        LaunchedEffect(city.cityId, state.currentDeviceCityId) { model.loadDirectoryChat(city.cityId) }
+                        LaunchedEffect(city.cityId, state.directoryChatRevision) { model.loadDirectoryChat(city.cityId) }
                         state.directoryChats[city.cityId]?.takeIf { it.available }?.let { value ->
                             Button(
                                 onClick = { onChat(city, value) },

@@ -678,4 +678,11 @@
     <string name="corus_live_host_is_muted">"%1$s está com o microfone silenciado"</string>
     <string name="messages_preview_shared_setlist">"Compartilhou um setlist"</string>
     <string name="corus_live_room_name_rejected">"Escolha um nome para a sala sem termos ofensivos."</string>
+    <string name="corus_auth_apple_signin_browser_required">"Para entrar com a Apple, instale ou ative um navegador."</string>
+    <string name="corus_song_save_action">"Salvar no Corus"</string>
+    <string name="corus_song_save_error">"Não foi possível atualizar os itens salvos"</string>
+    <string name="corus_song_save_header">"Salvo"</string>
+    <string name="corus_live_take_over_on_this_device">"Assumir o controle neste dispositivo"</string>
+    <string name="search_section_featured_people">"Perfis em destaque"</string>
+    <string name="search_section_featured_people_heading">"PERFIS EM DESTAQUE"</string>
 </resources>

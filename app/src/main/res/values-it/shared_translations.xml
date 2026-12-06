@@ -747,4 +747,11 @@
     <string name="corus_live_host_is_muted">"%1$s ha il microfono disattivato"</string>
     <string name="messages_preview_shared_setlist">"Ha condiviso una scaletta"</string>
     <string name="corus_live_room_name_rejected">"Scegli un nome per la stanza che non contenga termini offensivi."</string>
+    <string name="corus_auth_apple_signin_browser_required">"Per accedere con Apple, installa o attiva un browser web."</string>
+    <string name="corus_song_save_action">"Salva su Corus"</string>
+    <string name="corus_song_save_error">"Impossibile aggiornare gli elementi salvati"</string>
+    <string name="corus_song_save_header">"Salvato"</string>
+    <string name="corus_live_take_over_on_this_device">"Prendi il controllo su questo dispositivo"</string>
+    <string name="search_section_featured_people">"Profili in evidenza"</string>
+    <string name="search_section_featured_people_heading">"PROFILI IN EVIDENZA"</string>
 </resources>

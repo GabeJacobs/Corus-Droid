@@ -277,6 +277,7 @@ fun SearchScreen(
     val newUsers by viewModel.newUsers.collectAsState()
     val clubMembers by viewModel.clubMembers.collectAsState()
     val artistsOnCorus by viewModel.artistsOnCorus.collectAsState()
+    val featuredPeople by viewModel.featuredPeople.collectAsState()
     val artistsOnCorusSectionEnabled = viewModel.artistsOnCorusSectionEnabled
     val trendingArtistsSectionEnabled = viewModel.trendingArtistsSectionEnabled
     val hashtagSearchResults by viewModel.hashtagSearchResults.collectAsState()
@@ -704,8 +705,7 @@ fun SearchScreen(
                             showNoContactMatches = showNoContactMatches,
                             newUsers = newUsers,
                             clubMembers = clubMembers,
-                            artistsOnCorus = artistsOnCorus,
-                            artistsOnCorusSectionEnabled = artistsOnCorusSectionEnabled,
+                            featuredPeople = featuredPeople,
                             allFollowedIds = allFollowedIds,
                             isSuggestedLoading = isSuggestedLoading,
                             isTasteMatchPolling = isTasteMatchPolling,
@@ -799,6 +799,17 @@ fun SearchScreen(
                                 onWindowChange = { viewModel.setTrendingSongsWindow(it) },
                                 onSongTap = navigateToSong,
                                 nowPlaying = viewModel.nowPlayingManager,
+                                beforeHeader = {
+                                    if (artistsOnCorusSectionEnabled) {
+                                        artistsOnCorusSection(
+                                            artists = artistsOnCorus,
+                                            allFollowedIds = allFollowedIds,
+                                            viewModel = viewModel,
+                                            onNavigateToUser = navigateToUser,
+                                            onNavigateToSuggestedUsers = onNavigateToSuggestedUsers,
+                                        )
+                                    }
+                                },
                             )
                         }
                     }
@@ -1361,8 +1372,7 @@ private fun SuggestedUsersContent(
     showNoContactMatches: Boolean,
     newUsers: List<CymbalUser>,
     clubMembers: List<CymbalUser>,
-    artistsOnCorus: List<CymbalUser>,
-    artistsOnCorusSectionEnabled: Boolean,
+    featuredPeople: List<CymbalUser>,
     allFollowedIds: Set<String>,
     isSuggestedLoading: Boolean,
     isTasteMatchPolling: Boolean,
@@ -1437,15 +1447,14 @@ private fun SuggestedUsersContent(
             onNavigateToSuggestedUsers = onNavigateToSuggestedUsers,
         )
 
-        if (artistsOnCorusSectionEnabled) {
-            artistsOnCorusSection(
-                artists = artistsOnCorus,
-                allFollowedIds = allFollowedIds,
-                viewModel = viewModel,
-                onNavigateToUser = onNavigateToUser,
-                onNavigateToSuggestedUsers = onNavigateToSuggestedUsers,
-            )
-        }
+        artistsOnCorusSection(
+            artists = featuredPeople,
+            allFollowedIds = allFollowedIds,
+            viewModel = viewModel,
+            onNavigateToUser = onNavigateToUser,
+            onNavigateToSuggestedUsers = onNavigateToSuggestedUsers,
+            featured = true,
+        )
 
         clubMembersSection(
             clubMembers = clubMembers,
@@ -1778,17 +1787,26 @@ private fun LazyListScope.artistsOnCorusSection(
     viewModel: SearchViewModel,
     onNavigateToUser: (CymbalUser) -> Unit,
     onNavigateToSuggestedUsers: (title: String, useRowLayout: Boolean, source: String) -> Unit,
+    featured: Boolean = false,
 ) {
     if (artists.isEmpty()) return
+    val section = if (featured) SearchSection.FeaturedPeople else SearchSection.ArtistsOnCorus
+    val source = if (featured) "featuredPeople" else "artistsOnCorus"
     item {
-        val title = stringResource(fm.corus.android.localization.CorusStrings.search_section_artists_on_corus)
+        val title = stringResource(
+            if (featured) fm.corus.android.localization.CorusStrings.search_section_featured_people
+            else fm.corus.android.localization.CorusStrings.search_section_artists_on_corus,
+        )
         SectionHeader(
-            icon = "mic",
-            title = stringResource(fm.corus.android.localization.CorusStrings.search_section_artists_on_corus_ee1b8916),
+            icon = if (featured) "people" else "mic",
+            title = stringResource(
+                if (featured) fm.corus.android.localization.CorusStrings.search_section_featured_people_heading
+                else fm.corus.android.localization.CorusStrings.search_section_artists_on_corus_ee1b8916,
+            ),
             showSeeAll = true,
             onSeeAll = {
-                viewModel.logSearchSectionSeeAllTapped(SearchSection.ArtistsOnCorus)
-                onNavigateToSuggestedUsers(title, false, "artistsOnCorus")
+                viewModel.logSearchSectionSeeAllTapped(section)
+                onNavigateToSuggestedUsers(title, false, source)
             },
         )
     }
@@ -1798,13 +1816,13 @@ private fun LazyListScope.artistsOnCorusSection(
             users = artists,
             followedIds = allFollowedIds,
             onUserTap = { user ->
-                viewModel.logSearchSectionUserTapped(SearchSection.ArtistsOnCorus, user.id)
+                viewModel.logSearchSectionUserTapped(section, user.id)
                 onNavigateToUser(user)
             },
-            onFollowTap = { user -> viewModel.toggleFollow(user, SearchSection.ArtistsOnCorus) },
+            onFollowTap = { user -> viewModel.toggleFollow(user, section) },
             memberSinceLabel = { "" },
             preserveOrder = true,
-            viewModelKey = "artistsOnCorus",
+            viewModelKey = source,
             preferDisplayName = true,
             subtitleForUser = { user ->
                 context.resources.getQuantityString(
@@ -3334,6 +3352,7 @@ internal fun TrendingSongsContent(
     onSongTap: (CymbalTrack) -> Unit,
     nowPlaying: fm.corus.android.domain.NowPlayingManager,
     modifier: Modifier = Modifier,
+    beforeHeader: LazyListScope.() -> Unit = {},
 ) {
     // Chart as play queue so mini-player Next walks the list. TIDAL/Deezer
     // exclusives are excluded — link-out only, same as iOS trendingSongQueue().
@@ -3348,6 +3367,7 @@ internal fun TrendingSongsContent(
     }
     if (isLoading) {
         LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(top = CorusSpacing.md, bottom = CorusSpacing.xxxl)) {
+            beforeHeader()
             item { header() }
             items(5) { SkeletonTrendingSongRow() }
         }
@@ -3357,6 +3377,7 @@ internal fun TrendingSongsContent(
         // Keep the header with its picker visible so the user can pick a
         // different window when one is empty (e.g. nothing trending this week).
         LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(top = CorusSpacing.md, bottom = CorusSpacing.xxxl)) {
+            beforeHeader()
             item { header() }
             item {
                 Box(modifier = Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
@@ -3370,6 +3391,7 @@ internal fun TrendingSongsContent(
         }
     } else {
         LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(top = CorusSpacing.md, bottom = CorusSpacing.xxxl)) {
+            beforeHeader()
             item { header() }
             itemsIndexed(songs) { index, song ->
                 CatalogTrackRow(discovery = true, discoveryRank = index + 1, discoveryPeopleCount = song.distinctAuthors, track = song.track, nowPlaying = nowPlaying, queue = queue,

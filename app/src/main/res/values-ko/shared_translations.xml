@@ -746,4 +746,11 @@
     <string name="corus_live_host_is_muted">"%1$s 님이 마이크를 음소거했어요"</string>
     <string name="messages_preview_shared_setlist">"세트리스트를 공유함"</string>
     <string name="corus_live_room_name_rejected">"모욕적인 표현이 없는 방 이름을 입력해 주세요."</string>
+    <string name="corus_auth_apple_signin_browser_required">"Apple로 로그인하려면 웹 브라우저를 설치하거나 활성화하세요."</string>
+    <string name="corus_song_save_action">"Corus에 저장"</string>
+    <string name="corus_song_save_error">"저장한 항목을 업데이트하지 못했어요"</string>
+    <string name="corus_song_save_header">"저장됨"</string>
+    <string name="corus_live_take_over_on_this_device">"이 기기에서 진행권 가져오기"</string>
+    <string name="search_section_featured_people">"주목할 만한 프로필"</string>
+    <string name="search_section_featured_people_heading">"주목할 만한 프로필"</string>
 </resources>

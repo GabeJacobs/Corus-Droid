@@ -73,6 +73,7 @@ import fm.corus.android.data.model.CymbalUser
 import fm.corus.android.domain.HapticManager
 import fm.corus.android.domain.TrailerPlaybackCoordinator
 import fm.corus.android.ui.LocalHapticManager
+import fm.corus.android.ui.screens.live.LivePostAuthorAvatar
 import fm.corus.android.ui.theme.CorusColors
 import fm.corus.android.ui.theme.CorusFont
 import fm.corus.android.ui.theme.CorusSpacing
@@ -379,13 +380,14 @@ fun PostCard(
                 .padding(horizontal = CorusSpacing.lg, vertical = CorusSpacing.postHeaderVertical),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            UserAvatarView(
-                avatarURL = displayUser.avatarURL,
-                avatarThumbURL = displayUser.avatarThumbURL,
-                displayName = displayUser.displayName,
-                size = 28.dp,
-                modifier = Modifier.clickable(onClick = onUserTap),
-            )
+            LivePostAuthorAvatar(displayUser.id, onProfileTap = onUserTap) {
+                UserAvatarView(
+                    avatarURL = displayUser.avatarURL,
+                    avatarThumbURL = displayUser.avatarThumbURL,
+                    displayName = displayUser.displayName,
+                    size = 28.dp,
+                )
+            }
 
             Spacer(modifier = Modifier.width(CorusSpacing.sm))
 

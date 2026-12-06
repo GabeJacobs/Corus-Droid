@@ -2,6 +2,9 @@ package fm.corus.android.data.repository
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.util.Log
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -15,6 +18,7 @@ import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.qualifiers.ApplicationContext
 import fm.corus.android.R
+import fm.corus.android.TestEnvironment
 import fm.corus.android.data.local.OnboardingLocalStore
 import fm.corus.android.data.model.CymbalUser
 import fm.corus.android.data.remote.CloudFunctionsDataSource
@@ -26,6 +30,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal class AppleSignInBrowserUnavailableException : IllegalStateException()
 
 @Singleton
 class AuthRepository @Inject constructor(
@@ -136,13 +142,27 @@ class AuthRepository @Inject constructor(
     // ── Apple Sign-In ──
 
     suspend fun signInWithApple(activity: Activity): Boolean {
-        val provider = OAuthProvider.newBuilder("apple.com").apply {
-            scopes = listOf("email", "name")
-        }.build()
         // If a previous attempt was interrupted (e.g. activity recreated),
         // resume it instead of starting a new flow.
-        val pending = auth.pendingAuthResult
-        val result = (pending ?: auth.startActivityForSignInWithProvider(activity, provider)).await()
+        val task = auth.pendingAuthResult ?: run {
+            val handlerUrl = if (TestEnvironment.isActive) {
+                "http://${TestEnvironment.host}:${TestEnvironment.AUTH_PORT}/emulator/auth/handler"
+            } else {
+                val domain = auth.customAuthDomain ?: "${auth.app.options.projectId}.firebaseapp.com"
+                "https://$domain/__/auth/handler"
+            }
+            // Firebase resolves a bare VIEW intent, then opens the auth URL asynchronously.
+            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(handlerUrl))
+            val handler = activity.packageManager.resolveActivity(browserIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            if (handler == null) {
+                throw AppleSignInBrowserUnavailableException()
+            }
+            val provider = OAuthProvider.newBuilder("apple.com", auth).apply {
+                scopes = listOf("email", "name")
+            }.build()
+            auth.startActivityForSignInWithProvider(activity, provider)
+        }
+        val result = task.await()
         _currentUser.value = result.user
         return result.additionalUserInfo?.isNewUser ?: false
     }

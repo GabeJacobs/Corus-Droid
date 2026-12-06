@@ -119,6 +119,9 @@ fun SongDetailScreen(
      *  than the first loaded post's. Null = fall back to the loaded posts. */
     albumName: String? = null,
     durationMs: Int = 0,
+    setlistRoomId: String? = null,
+    setlistPlayRevision: Long? = null,
+    setlistDJId: String? = null,
     viewModel: SongDetailViewModel = hiltViewModel(),
     onBack: () -> Unit = {},
     onNavigateToUser: (String) -> Unit = {},
@@ -263,7 +266,16 @@ fun SongDetailScreen(
         albumId = albumId,
         releaseDate = releaseDate,
         releaseDatePrecision = releaseDatePrecision,
+        audiomackUrl = audiomackUrl,
+        tidalURL = tidalURL,
+        deezerURL = deezerURL,
+        appleMusicId = resolvedTrack.appleMusicId,
     )
+
+    val setlist = setlistRoomId?.let { fm.corus.android.domain.SongSetlistContext(it, setlistPlayRevision, setlistDJId) }
+    val bookmark: @Composable (Color) -> Unit = { tint ->
+        SongBookmarkControl(composeTrack, setlist, tint = tint, viewModel = viewModel)
+    }
 
     if (showLikeAllConfirmation) {
         val count = likeAllEligibleCount ?: 0
@@ -497,6 +509,7 @@ fun SongDetailScreen(
                     }
                 },
                 actions = {
+                    bookmark(CorusColors.Text)
                     Box {
                         var menuExpanded by remember { mutableStateOf(false) }
                         CorusHeaderIconButton(
@@ -596,6 +609,7 @@ fun SongDetailScreen(
                                     source = effectiveSource,
                                     soundcloudId = effectiveSoundcloudId,
                                     soundcloudPermalinkUrl = effectiveSoundcloudPermalinkUrl,
+                                    setlist = setlist,
                                 )
                             },
                         contentAlignment = Alignment.Center,
@@ -1111,6 +1125,7 @@ fun SongDetailScreen(
                 onBack = onBack,
                 topInset = statusBarPadding,
                 actions = { tint ->
+                    bookmark(tint)
                     Box {
                         var menuOpen by remember { mutableStateOf(false) }
                         CorusHeaderIconButton(

@@ -171,6 +171,8 @@ internal fun isReTapOfActiveEntry(
     return activeSourcePostId == tappedSourcePostId
 }
 
+data class SongSetlistContext(val roomId: String, val playRevision: Long?, val djId: String? = null)
+
 data class QueuedTrack(
     val trackId: String,
     val trackName: String,
@@ -219,6 +221,7 @@ data class QueuedTrack(
     val qobuzURL: String? = null,
     val qobuzMatchInput: fm.corus.android.data.model.QobuzMatchInput? = null,
     val qobuzMatchStatus: String? = null,
+    val songSetlist: SongSetlistContext? = null,
 )
 
 /**

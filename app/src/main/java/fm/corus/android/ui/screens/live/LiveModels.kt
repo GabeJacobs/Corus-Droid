@@ -20,6 +20,7 @@ internal data class LiveTrack(
     val playedBy: LivePerson? = null,
     val likes: Long? = null,
     val requestedBy: LivePerson? = null,
+    val saveCount: Int? = null,
 ) {
     val id get() = song.id
     val duration get() = song.durationMs
@@ -45,6 +46,9 @@ internal data class LiveTrack(
         song.soundcloudPermalinkUrl?.let { put("soundcloudPermalinkUrl", it) }
         song.bandcampId?.let { put("bandcampId", it) }
         song.bandcampUrl?.let { put("bandcampUrl", it) }
+        song.audiomackUrl?.let { put("audiomackUrl", it) }
+        song.tidalURL?.let { put("tidalURL", it) }
+        song.deezerURL?.let { put("deezerURL", it) }
     }
 
     companion object {
@@ -54,7 +58,7 @@ internal data class LiveTrack(
         fun parse(fields: LiveFields): LiveTrack? {
             val id = fields.text("id").takeIf(String::isNotBlank) ?: return null
             val title = fields.text("title").takeIf(String::isNotBlank) ?: return null
-            val duration = fields.number("durationMs").takeIf { it in 1..Int.MAX_VALUE } ?: return null
+            val duration = fields.number("durationMs").takeIf { it in 0..Int.MAX_VALUE } ?: return null
             return LiveTrack(
                 CymbalTrack(
                     id = id,
@@ -73,11 +77,15 @@ internal data class LiveTrack(
                     soundcloudPermalinkUrl = fields["soundcloudPermalinkUrl"] as? String,
                     bandcampId = fields["bandcampId"] as? String,
                     bandcampUrl = fields["bandcampUrl"] as? String,
+                    audiomackUrl = fields["audiomackUrl"] as? String,
+                    tidalURL = fields["tidalURL"] as? String,
+                    deezerURL = fields["deezerURL"] as? String,
                 ),
                 fields.number("playRevision"),
                 fields["playedBy"].liveFields()?.let(LivePerson::parse),
                 (fields["likes"] as? Number)?.toLong(),
                 fields["requestedBy"].liveFields()?.let(LivePerson::parse),
+                (fields["saveCount"] as? Number)?.toInt(),
             )
         }
     }
@@ -341,7 +349,12 @@ internal sealed interface LiveSaveItem {
         val pickedBy: LivePerson?,
         val roomId: String,
         val roomTitle: String,
-    ) : LiveSaveItem
+        val playRevision: Long? = null,
+    ) : LiveSaveItem {
+        val setlist get() = pickedBy?.let { dj ->
+            roomId.takeIf(String::isNotBlank)?.let { fm.corus.android.domain.SongSetlistContext(it, playRevision, dj.uid) }
+        }
+    }
 }
 
 internal data class LiveSavesPage(val items: List<LiveSaveItem>, val cursor: LiveFields?)

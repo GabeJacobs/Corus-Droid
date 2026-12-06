@@ -34,11 +34,11 @@ data class MapScreenState(
     val people: List<MapPerson> = emptyList(), val posts: Map<String, CymbalPost?> = emptyMap(),
     val filter: String = "all", val loading: Boolean = true, val peopleLoading: Boolean = false,
     val directoryReady: Boolean = false, val tasteMatchesReady: Boolean = false,
-    val more: String? = null, val peopleReachedEnd: Boolean = false, val chat: MapChatStatus? = null, val chatLoading: Boolean = false,
+    val more: String? = null, val peopleReachedEnd: Boolean = false, val chat: MapChatStatus? = null,
     val user: CymbalUser? = null, val error: String? = null,
     val searchResults: List<MapCity> = emptyList(), val busy: Boolean = false,
     val mode: String? = null, val playing: MapPlaybackItem? = null, val preview: MapPreviewUsage = MapPreviewUsage(),
-    val currentDeviceCityId: String? = null, val ownSource: String? = null,
+    val directoryChatRevision: Int = 0,
     val ownPresenceReady: Boolean = false, val ownAudience: String = "off", val ownCity: MapCity? = null, val paywall: String? = null, val historyIndex: Int = -1, val blocked: Boolean = false, val sessionKey: Int = 0,
     val directorySearchPeople: List<MapPerson> = emptyList(), val directorySearchLoading: Boolean = false,
 )
@@ -59,49 +59,18 @@ class MapExploreViewModel @Inject constructor(
     private var refreshGeneration = 0
     private fun ownPresenceChanged(data: Map<String, Any?>?) {
         generation++; refreshGeneration++
-        updateState { it.copy(ownPresenceReady = true, ownSource = data?.get("source") as? String,
+        updateState { it.copy(ownPresenceReady = true,
             ownAudience = data?.get("audience") as? String ?: "off", ownCity = data?.let(MapCity::decode),
             peopleLoading = false, listLoading = emptySet(), listPreparing = false,
-            directoryChats = emptyMap(), directoryChatsLoading = emptySet()) }
+            directoryChats = emptyMap(), directoryChatsLoading = emptySet(),
+            directoryChatRevision = it.directoryChatRevision + 1) }
+        refreshChat()
         refresh()
     }
     fun community(id: String?) {
         generation++; refreshGeneration++
         updateState { it.copy(selectedCommunityId = id, selected = null, people = emptyList(), cities = emptyList(), listPages = emptyMap(), listLoading = emptySet(), listErrors = emptySet(), listPreparing = false, loading = true, directoryReady = false, directorySearchPeople = emptyList(), directorySearchLoading = false) }
         refresh()
-    }
-    private var deviceCityCheckedAt = 0L
-    fun expireDeviceCity() { if (System.currentTimeMillis() - deviceCityCheckedAt > 90000) clearDeviceCity() }
-    private var locationGeneration = 0
-    fun clearDeviceCity() {
-        locationGeneration++
-        if (mutable.value.currentDeviceCityId != null) {
-            updateState { it.copy(currentDeviceCityId = null, directoryChats = emptyMap(), directoryChatsLoading = emptySet()) }
-        }
-        refreshChat()
-    }
-    fun updateDeviceCity(location: Location) = launch {
-        val request = ++locationGeneration
-        if (kotlin.math.abs(System.currentTimeMillis() - location.time) > 90000 || location.accuracy < 0 || location.accuracy > 5000) {
-            clearDeviceCity(); return@launch
-        }
-        try {
-            val city = repository.resolve(location)
-            if (request != locationGeneration) return@launch
-            deviceCityCheckedAt = location.time
-            if (mutable.value.currentDeviceCityId != city.cityId) {
-                updateState {
-                    it.copy(currentDeviceCityId = city.cityId, directoryChats = emptyMap(), directoryChatsLoading = emptySet())
-                }
-            }
-            refreshChat()
-            val s = mutable.value
-            if (s.ownSource == "device" && s.ownCity != null && s.ownCity.cityId != city.cityId && s.ownAudience != "off") {
-                s.user?.let { repository.share(it, city, s.ownAudience, "device") }
-                refresh()
-            }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { if (request == locationGeneration) clearDeviceCity() }
     }
     val state = mutable.asStateFlow()
     private val uid = auth.currentUser?.uid
@@ -117,7 +86,6 @@ class MapExploreViewModel @Inject constructor(
     var directoryScrollIndex = 0
     var directoryScrollOffset = 0
     private var generation = 0
-    private var chatRequestGeneration = 0
     private var searchGeneration = 0
     private var following = emptyList<String>(); private var taste = emptyList<String>()
     private var candidates = emptyList<Pair<MapCity, MapPerson>>(); private var nextCandidate = 0
@@ -246,16 +214,8 @@ class MapExploreViewModel @Inject constructor(
         repository.event("city_opened", count = mutable.value.cities.firstOrNull { it.city.cityId == city.cityId }?.facets?.get(mutable.value.filter)?.count)
         if (mutable.value.mode != null) stop()
         val gen = ++generation
-        val chatRequest = ++chatRequestGeneration
-        updateState { it.copy(selected = city, people = emptyList(), posts = emptyMap(), peopleLoading = true, chatLoading = true, chat = null, more = null, peopleReachedEnd = false, error = null) }
-        launch {
-            try {
-                val chat = repository.chat(city.cityId, mutable.value.currentDeviceCityId)
-                if (gen == generation && chatRequest == chatRequestGeneration) updateState { it.copy(chat = chat) }
-            } finally {
-                if (gen == generation && chatRequest == chatRequestGeneration) updateState { it.copy(chatLoading = false) }
-            }
-        }
+        updateState { it.copy(selected = city, people = emptyList(), posts = emptyMap(), peopleLoading = true, chat = null, more = null, peopleReachedEnd = false, error = null) }
+        refreshChat()
         launch {
             val page = repository.people(city, mutable.value.filter, following, taste, selectedCommunityId = mutable.value.selectedCommunityId)
             val people = sortedMapPeople(page.people)
@@ -367,12 +327,12 @@ class MapExploreViewModel @Inject constructor(
                 isLoading = cityId in snapshot.directoryChatsLoading,
             )
         ) return
-        val currentDeviceCityId = snapshot.currentDeviceCityId
+        val revision = snapshot.directoryChatRevision
         updateState { it.copy(directoryChatsLoading = it.directoryChatsLoading + cityId) }
         viewModelScope.launch {
             try {
-                val status = repository.chat(cityId, currentDeviceCityId)
-                if (auth.currentUser?.uid == uid && mutable.value.currentDeviceCityId == currentDeviceCityId) {
+                val status = repository.chat(cityId)
+                if (auth.currentUser?.uid == uid && mutable.value.directoryChatRevision == revision) {
                     updateState { it.copy(directoryChats = it.directoryChats + (cityId to status)) }
                 }
             } catch (error: CancellationException) {
@@ -380,7 +340,7 @@ class MapExploreViewModel @Inject constructor(
             } catch (_: Exception) {
                 // A city without a confirmed status simply has no chat action.
             } finally {
-                if (mutable.value.currentDeviceCityId == currentDeviceCityId) {
+                if (mutable.value.directoryChatRevision == revision) {
                     updateState { it.copy(directoryChatsLoading = it.directoryChatsLoading - cityId) }
                 }
             }
@@ -403,19 +363,10 @@ class MapExploreViewModel @Inject constructor(
     }
     private fun refreshChat() {
         val city = mutable.value.selected ?: return
-        val gen = generation; val current = mutable.value.currentDeviceCityId
-        val request = ++chatRequestGeneration
-        // Retain the existing result for this city during a background refresh.
-        updateState { it.copy(chatLoading = true) }
+        val gen = generation
         launch {
-            try {
-                val chat = repository.chat(city.cityId, current)
-                if (gen == generation && request == chatRequestGeneration && current == mutable.value.currentDeviceCityId) updateState { it.copy(chat = chat) }
-            } catch (error: CancellationException) {
-                throw error
-            } finally {
-                if (gen == generation && request == chatRequestGeneration) updateState { it.copy(chatLoading = false) }
-            }
+            val chat = repository.chat(city.cityId)
+            if (gen == generation) updateState { it.copy(chat = chat) }
         }
     }
     fun closeCity() { generation++; updateState { it.copy(selected = null) } }
@@ -521,6 +472,7 @@ class MapExploreViewModel @Inject constructor(
                 listPreparing = false,
                 directoryChats = emptyMap(),
                 directoryChatsLoading = emptySet(),
+                directoryChatRevision = it.directoryChatRevision + 1,
             )
         }
         if (shouldRefreshDirectory) refresh()

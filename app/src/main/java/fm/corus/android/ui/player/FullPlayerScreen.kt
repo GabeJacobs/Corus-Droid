@@ -58,7 +58,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import fm.corus.android.ui.components.qobuzWordmarkColorFilter
 import fm.corus.android.ui.components.CorusModalBottomSheet
 import androidx.compose.material3.Text
 import fm.corus.android.ui.components.rememberGuardedSheetState
@@ -98,7 +97,8 @@ import fm.corus.android.ui.components.rememberGuardedSheetState
 import fm.corus.android.data.model.MusicService
 import fm.corus.android.data.model.TrackSource
 import fm.corus.android.domain.HapticManager
-import fm.corus.android.domain.MusicServiceLinkOut
+import fm.corus.android.domain.toServiceLinkOutTrack
+import fm.corus.android.ui.screens.feed.SongBookmarkControl
 import fm.corus.android.domain.NowPlayingManager
 import fm.corus.android.domain.PostEngagementManager
 import fm.corus.android.domain.PostPlaybackHighlight
@@ -106,8 +106,6 @@ import fm.corus.android.domain.ScrubberClock
 import fm.corus.android.domain.SongPlayRouting
 import fm.corus.android.service.RemoteConfigService
 import fm.corus.android.ui.LocalHapticManager
-import fm.corus.android.ui.components.AudiomackLogo
-import fm.corus.android.ui.components.BandcampLogo
 import fm.corus.android.ui.components.DoubleTapLikeHeartIcon
 import fm.corus.android.ui.components.MarqueeText
 import fm.corus.android.ui.components.ShareMediaSheet
@@ -117,7 +115,6 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import fm.corus.android.ui.components.ShareMediaSubject
 import fm.corus.android.ui.components.ToastManager
 import fm.corus.android.ui.components.MiniPlayerPlaybackModeToggle
-import fm.corus.android.ui.components.SoundCloudAdaptiveLogo
 import fm.corus.android.ui.components.playDoubleTapLikeHeartAnimation
 import fm.corus.android.ui.components.resolveMenuGoToAlbumTap
 import fm.corus.android.ui.components.resolveMenuGoToArtistTap
@@ -169,7 +166,14 @@ fun FullPlayerScreen(
     modifier: Modifier = Modifier,
     fullPlayerViewModel: FullPlayerViewModel = hiltViewModel(),
 ) {
-    val state by nowPlayingManager.state.collectAsState()
+    val playback by nowPlayingManager.state.collectAsState()
+    // The Saves feed uses a synthetic ID to find the playing card.
+    val state = if (playback.sourcePostId?.startsWith("live-save:") == true) {
+        playback.copy(sourcePostId = null)
+    } else playback
+    val queuedSong = nowPlayingManager.currentQueueIndexSnapshot()
+        ?.let { nowPlayingManager.queueSnapshot().getOrNull(it) }
+        ?.takeIf { it.trackId == state.trackId }
     // Read the revision here so flag changes also update a paused player's menus.
     remoteConfig?.revision?.collectAsState()?.value
     val context = LocalContext.current
@@ -432,12 +436,6 @@ fun FullPlayerScreen(
                 isLiked = isLiked,
                 likeable = likeable,
                 showsComposeButton = showsComposeButton,
-                trackSource = state.source,
-                musicService = musicService,
-                showsSaveButton = remoteConfig?.fullPlayerSaveButtonEnabled == true && !state.sourcePostId.isNullOrBlank(),
-                canSave = !state.sourcePostId.isNullOrBlank(),
-                isSaved = isSaved,
-                onSave = { state.sourcePostId?.let(onSavePost) },
                 interactive = interactive,
                 onPrevious = { nowPlayingManager.skipToPreviousOrRestart() },
                 onPlayPause = {
@@ -455,11 +453,28 @@ fun FullPlayerScreen(
                 },
                 onLike = onLikeTap,
                 onCompose = onComposeTrack,
-                onOpenInService = onOpenInService,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 28.dp),
-            )
+            ) {
+                val postId = state.sourcePostId
+                val song = queuedSong?.toServiceLinkOutTrack()
+                    ?: fullPlayerShareTrack(sourcePost?.takeIf { it.id == postId }, state)
+                if (!postId.isNullOrBlank()) {
+                    IconButton(enabled = interactive, onClick = { onSavePost(postId) }) {
+                        Icon(
+                            if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = stringResource(if (isSaved) fm.corus.android.localization.CorusStrings.corus_live_save_unsave else fm.corus.android.localization.CorusStrings.song_save_action),
+                            tint = CorusColors.Text,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                } else if (song != null) {
+                    SongBookmarkControl(song, queuedSong?.songSetlist, CorusColors.Text, interactive, iconSize = 26.dp)
+                } else {
+                    Spacer(Modifier.size(48.dp))
+                }
+            }
 
             Spacer(modifier = Modifier.height(28.dp))
 
@@ -931,20 +946,14 @@ private fun FullPlayerTransport(
     isLiked: Boolean,
     likeable: Boolean,
     showsComposeButton: Boolean,
-    trackSource: TrackSource,
-    musicService: MusicService,
-    showsSaveButton: Boolean,
-    canSave: Boolean,
-    isSaved: Boolean,
-    onSave: () -> Unit,
     interactive: Boolean,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onLike: () -> Unit,
     onCompose: () -> Unit,
-    onOpenInService: () -> Unit,
     modifier: Modifier = Modifier,
+    bookmark: @Composable () -> Unit,
 ) {
     // iOS FullPlayerTransport: light impact on transport press / compose.
     val haptics = LocalHapticManager.current
@@ -1111,67 +1120,7 @@ private fun FullPlayerTransport(
         // so play stays centered. A fixed 24.dp here packed the heart against skip.
         Spacer(modifier = Modifier.weight(1f).widthIn(min = 24.dp))
 
-        // Wide marks (Audiomack) need a non-square hit target — IconButton's
-        // fixed square clips the wave. Mirror mini-player: Box + clickable.
-        Box(
-            modifier = Modifier
-                .height(44.dp)
-                .widthIn(min = 36.dp)
-                .clickable(
-                    enabled = interactive && (!showsSaveButton || canSave),
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = if (showsSaveButton) onSave else onOpenInService,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (showsSaveButton) {
-                Icon(
-                    imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = if (!canSave) "Save loading" else if (isSaved) "Remove from saved" else "Save",
-                    tint = if (canSave) CorusColors.Text else CorusColors.Text.copy(alpha = 0.3f),
-                    modifier = Modifier.size(26.dp),
-                )
-            } else {
-                TransportServiceLogo(trackSource = trackSource, musicService = musicService)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TransportServiceLogo(
-    trackSource: TrackSource,
-    musicService: MusicService,
-) {
-    if (fm.corus.android.ui.components.rememberQobuzEnabled(!trackSource.keepsOriginalService && musicService == MusicService.QOBUZ)) {
-        Image(painter = painterResource(fm.corus.android.R.drawable.qobuz_logo), colorFilter = qobuzWordmarkColorFilter(), contentDescription = "Open in Qobuz", modifier = Modifier.size(26.dp))
-        return
-    }
-    when (trackSource) {
-        TrackSource.SOUNDCLOUD -> SoundCloudAdaptiveLogo(size = 26.dp)
-        TrackSource.AUDIOMACK -> AudiomackLogo(height = 26.dp)
-        TrackSource.BANDCAMP -> BandcampLogo(size = 26.dp)
-        TrackSource.TIDAL -> Image(
-            painter = painterResource(MusicServiceLinkOut.logoRes(MusicService.TIDAL)),
-            contentDescription = null,
-            modifier = Modifier.size(26.dp),
-        )
-        TrackSource.DEEZER -> Image(
-            painter = painterResource(MusicServiceLinkOut.logoRes(MusicService.DEEZER)),
-            contentDescription = null,
-            modifier = Modifier.size(26.dp),
-        )
-        TrackSource.APPLEMUSIC -> Image(
-            painter = painterResource(MusicServiceLinkOut.logoRes(MusicService.APPLE_MUSIC)),
-            contentDescription = null,
-            modifier = Modifier.size(24.dp),
-        )
-        else -> Image(
-            painter = painterResource(MusicServiceLinkOut.logoRes(SongPlayRouting.displayedLinkOutService(trackSource, musicService))),
-            contentDescription = null,
-            modifier = Modifier.size(26.dp),
-        )
+        bookmark()
     }
 }
 

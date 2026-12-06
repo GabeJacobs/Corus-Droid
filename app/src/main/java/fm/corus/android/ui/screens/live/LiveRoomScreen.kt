@@ -594,6 +594,15 @@ internal fun LiveRoomScreen(
                 large = true, sheetToolbar = true, startsHalfExpanded = true,
                 compactTitleSpacing = true,
             ) {
+                val canSave = state.access?.saves == true && state.uid != null
+                val saveIds = remember(room.recent) { room.recent.map(LiveViewModel::saveId).distinct() }
+                var savesReady by remember(state.uid, canSave, saveIds) { mutableStateOf(false) }
+                LaunchedEffect(state.uid, canSave, saveIds) {
+                    if (canSave) {
+                        vm.refreshSavedTracks(saveIds)
+                        savesReady = true
+                    }
+                }
                 val showDJCredit = room.setlist.playedTrackDJs().size > 1
                 if (room.recent.isEmpty()) {
                     Column(
@@ -607,13 +616,12 @@ internal fun LiveRoomScreen(
                 }
                 LazyColumn(Modifier.weight(1f, fill = false), state = historyListState) {
                     items(room.recent, key = { it.playRevision to it.id }) { track ->
-                        LiveTrackRow(
-                            track,
-                            icon = Icons.Outlined.BookmarkBorder,
-                            label = stringResource(R.string.live_save_song),
-                            action = { vm.save(track) },
+                        LiveHistoryTrackRow(
+                            track = track,
+                            state = state,
+                            savesReady = savesReady,
+                            onSave = { vm.save(track) },
                             onTrack = { showSongDetails(track) },
-                            showLikes = true,
                             saveCount = room.savesFor(track.playRevision),
                             showDJCredit = showDJCredit,
                         )
@@ -1112,6 +1120,32 @@ private fun RoomEffectSection(
 }
 
 @Composable
+internal fun LiveHistoryTrackRow(
+    track: LiveTrack,
+    state: LiveUiState,
+    onSave: () -> Unit,
+    onTrack: () -> Unit,
+    saveCount: Int,
+    showDJCredit: Boolean,
+    savesReady: Boolean = true,
+) {
+    val saveId = LiveViewModel.saveId(track)
+    val saved = saveId in state.savedIds
+    LiveTrackRow(
+        track = track,
+        icon = if (state.access?.saves != true || state.uid == null) null
+            else if (saved) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
+        label = stringResource(if (saved) R.string.live_save_unsave else R.string.live_save_song),
+        action = onSave,
+        actionEnabled = savesReady && saveId !in state.pendingSaveIds,
+        onTrack = onTrack,
+        showLikes = true,
+        saveCount = saveCount,
+        showDJCredit = showDJCredit,
+    )
+}
+
+@Composable
 private fun RoomIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     LiveIconButton(icon, label, onClick, tint = CorusColors.Text, touchSize = 48.dp, glyphSize = 20.dp)
 }
@@ -1294,13 +1328,12 @@ internal fun liveTalkStatus(room: LiveRoom, state: LiveUiState, audibleDJs: List
     // micEnabled is the requested state; LiveKit confirms publication separately.
     val micOn = liveMicrophoneIsOn(state)
     val micMuted = canUseMic && !state.micEnabled
-    // Speech takes priority; during silence, identify every DJ with an open mic.
-    val speakers = audibleDJs.ifEmpty {
-        (listOf(room.host) + room.djs.map(LivePerson::parse)).distinctBy { it.uid }.filter {
-            state.voiceConnected && !state.muted && it.uid != state.uid &&
-                it.uid in state.unmutedMicrophoneIDs && it.uid !in state.mutedRemoteMicrophoneIDs
-        }
+    // Open mics keep the label steady through pauses and changes in who's speaking.
+    val openMicDJs = (listOf(room.host) + room.djs.map(LivePerson::parse)).distinctBy { it.uid }.filter {
+        state.voiceConnected && !state.muted && it.uid != state.uid &&
+            it.uid in state.unmutedMicrophoneIDs && it.uid !in state.mutedRemoteMicrophoneIDs
     }
+    val speakers = openMicDJs.ifEmpty { audibleDJs }
     val mutedHostHandle = liveMutedHostHandle(room, state)
     val speakerHandle = (speakers.singleOrNull()?.uid
         ?: state.lastTalkSpeakerUid?.takeIf { state.holdingTalkPresentation })
@@ -1412,10 +1445,18 @@ private fun RoomPlayerCard(
                             }
                         }
                     }
-                    if (!resumingMusic && state.access?.saves == true) RoomIconButton(
-                        if (LiveViewModel.saveId(track) in state.savedIds) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
-                        stringResource(R.string.live_save_song), { vm.save(track) },
-                    )
+                    if (!resumingMusic && state.access?.saves == true) {
+                        val saveId = LiveViewModel.saveId(track)
+                        val saved = saveId in state.savedIds
+                        LiveIconButton(
+                            if (saved) Icons.Default.Bookmark else Icons.Outlined.BookmarkBorder,
+                            stringResource(if (saved) R.string.live_save_unsave else R.string.live_save_song),
+                            { vm.save(track) },
+                            tint = CorusColors.Text,
+                            enabled = saveId !in state.pendingSaveIds,
+                            glyphSize = 20.dp,
+                        )
+                    }
                 }
             }
         }

@@ -150,7 +150,6 @@ class MapMembership {
     fun residents(cityId: String, people: List<MapPerson>): List<MapPerson> = sortedMapPeople(people)
     fun summaries(cities: List<MapCitySummary>): List<MapCitySummary> = cities
 }
-fun showMapChat(cityId: String, currentCityId: String?, status: MapChatStatus): Boolean = status.available
 fun requireMapCommunityVersion(response: Map<String, Any?>) {
     check((response["communityVersion"] as? Number)?.toInt() == 1) { "Please refresh Map after the service is updated." }
 }

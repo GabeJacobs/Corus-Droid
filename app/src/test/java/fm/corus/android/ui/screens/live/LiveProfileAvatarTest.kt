@@ -9,7 +9,9 @@ import org.robolectric.annotation.GraphicsMode
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,10 +32,17 @@ class LiveProfileAvatarTest {
     private var view: android.view.View? = null
     private val room = LiveRoom("show", mapOf(
         "hostId" to "host", "status" to "live",
+        "leaseUntil" to System.currentTimeMillis() + 60_000,
         "djs" to listOf(mapOf("uid" to "guest")),
     ))
 
-    private fun render(uid: String, currentRoom: LiveRoom?, discovery: List<LiveRoom>, loading: Boolean = false): Pair<LiveViewModel, () -> Int> {
+    private fun render(
+        uid: String,
+        currentRoom: LiveRoom?,
+        discovery: List<LiveRoom>,
+        loading: Boolean = false,
+        feed: Boolean = false,
+    ): Pair<LiveViewModel, () -> Int> {
         val vm = mock<LiveViewModel>()
         var photoTaps = 0
         val navigation = LiveNavigation(LiveNavigationState(
@@ -51,7 +60,13 @@ class LiveProfileAvatarTest {
                         Box(Modifier.size(88.dp).testTag("photo"))
                     }
                 }
-                if (loading) {
+                if (feed) {
+                    Box(Modifier.size(80.dp).testTag("post header"), contentAlignment = Alignment.Center) {
+                        LivePostAuthorAvatar(uid, onProfileTap = { photoTaps++ }) {
+                            Box(Modifier.size(28.dp).testTag("photo"))
+                        }
+                    }
+                } else if (loading) {
                     fm.corus.android.ui.components.SkeletonProfileWithAvatar(avatarURL = null, avatar = avatar)
                 } else {
                     avatar()
@@ -116,6 +131,24 @@ class LiveProfileAvatarTest {
         assertLiveDecoration(false)
         compose.onNodeWithTag("photo", useUnmergedTree = true).performClick()
         assertEquals(1, photoTaps())
+        verifyNoInteractions(vm)
+    }
+
+    @Test fun feedHostShowsLiveDecorationAndTappingThePillOpensTheRoom() {
+        val (vm, profileTaps) = render("host", null, listOf(room), feed = true)
+        assertLiveDecoration(true)
+        compose.onNodeWithTag("post header").performTouchInput {
+            click(center + Offset(0f, 16.dp.toPx()))
+        }
+        assertEquals(0, profileTaps())
+        verify(vm).join("show")
+    }
+
+    @Test fun offlineFeedAuthorOpensProfileWithoutLiveDecoration() {
+        val (vm, profileTaps) = render("offline", null, listOf(room), feed = true)
+        assertLiveDecoration(false)
+        compose.onNodeWithTag("photo", useUnmergedTree = true).performClick()
+        assertEquals(1, profileTaps())
         verifyNoInteractions(vm)
     }
 }

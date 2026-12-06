@@ -42,6 +42,7 @@ import fm.corus.android.service.AnalyticsService
 import fm.corus.android.service.NetworkMonitor
 import fm.corus.android.service.RemoteConfigService
 import fm.corus.android.service.SearchSection
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -645,6 +646,9 @@ class SearchViewModel @Inject constructor(
 
     private val _artistsOnCorus = MutableStateFlow<List<CymbalUser>>(emptyList())
     val artistsOnCorus: StateFlow<List<CymbalUser>> = _artistsOnCorus.asStateFlow()
+    private val _featuredPeople = MutableStateFlow<List<CymbalUser>>(emptyList())
+    val featuredPeople: StateFlow<List<CymbalUser>> = _featuredPeople.asStateFlow()
+    private var featuredPeopleJob: Job? = null
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -839,6 +843,7 @@ class SearchViewModel @Inject constructor(
             loadNewUsers()
             loadClubMembers()
             loadArtistsOnCorus()
+            loadFeaturedPeople()
         }
         refreshFollowedHashtags()
         // Classic mode loads trending hashtags lazily on the tab switch; the
@@ -1030,6 +1035,19 @@ class SearchViewModel @Inject constructor(
                 _artistsOnCorus.value = userRepository.fetchArtistsOnCorus()
             } catch (e: Exception) {
                 Log.e("SearchVM", "Failed to load artists on Corus", e)
+            }
+        }
+    }
+
+    private fun loadFeaturedPeople() {
+        featuredPeopleJob?.cancel()
+        featuredPeopleJob = viewModelScope.launch {
+            try {
+                _featuredPeople.value = userRepository.fetchArtistsOnCorus(featured = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SearchVM", "Failed to load featured people", e)
             }
         }
     }

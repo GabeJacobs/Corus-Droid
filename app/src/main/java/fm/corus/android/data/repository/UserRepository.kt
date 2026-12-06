@@ -677,8 +677,8 @@ class UserRepository @Inject constructor(
         return firestoreDataSource.fetchClubMembers(limit, excludeIds)
     }
 
-    suspend fun fetchArtistsOnCorus(): List<CymbalUser> {
-        return cloudFunctions.getArtistsOnCorus()
+    suspend fun fetchArtistsOnCorus(featured: Boolean = false): List<CymbalUser> {
+        return cloudFunctions.getArtistsOnCorus(featured)
     }
 
     // ── Search ──

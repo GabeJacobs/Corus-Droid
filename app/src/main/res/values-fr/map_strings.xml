@@ -38,4 +38,5 @@
     <item quantity="one">%1$d personne</item>
     <item quantity="other">%1$d personnes</item>
   </plurals>
+    <string name="map_chat_location_failed">"Impossible de rejoindre le chat de la ville. Vérifiez l’accès à votre localisation et réessayez."</string>
 </resources>

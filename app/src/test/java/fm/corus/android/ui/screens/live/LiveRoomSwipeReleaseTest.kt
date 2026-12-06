@@ -53,10 +53,11 @@ class LiveRoomSwipeReleaseTest {
     fun liveSongTapsOpenDetailsAndDismissBackToTheirOrigin() {
         val playing = mapOf("id" to "playing", "title" to "Current track", "durationMs" to 180_000)
         val previous = mapOf("id" to "previous", "title" to "Previous track", "durationMs" to 180_000)
+        val access = LiveAccess(false, false, false, false, false, saves = true, sourceTracks = false)
         state.value = LiveUiState(uid = "listener", audioReady = true, room = LiveRoom("room", mapOf(
             "hostId" to "host", "hostUsername" to "host", "title" to "Test Live Set",
             "status" to "playing", "current" to playing, "recent" to listOf(previous),
-        )))
+        )), access = access, savedIds = setOf(LiveViewModel.saveId(requireNotNull(LiveTrack.parse(playing)))))
         whenever(vm.profile).thenReturn(MutableStateFlow(null))
         compose.setContent {
             Box(Modifier.fillMaxSize()) {

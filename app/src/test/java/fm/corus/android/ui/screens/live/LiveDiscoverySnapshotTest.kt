@@ -40,7 +40,7 @@ class LiveDiscoverySnapshotTest {
         assertThrows(IllegalArgumentException::class.java) { LiveDiscoverySnapshot.parse(response() + ("rankedRoomIds" to listOf("solo", "busy"))) }
         assertThrows(IllegalStateException::class.java) { LiveDiscoverySnapshot.parse(response() + ("rooms" to listOf(mapOf("id" to "missing-count", "room" to emptyMap<String, Any>())))) }
     }
-    @Test fun backgroundRankChangesKeepTheSameRoomUnderEachTapTarget() = runBlocking {
+    @Test fun backgroundRankChangesApplyWithoutManualRefresh() = runBlocking {
         val initial = response()
         val rows = initial.rows("rooms")
         val reordered = initial + mapOf(
@@ -52,8 +52,36 @@ class LiveDiscoverySnapshotTest {
         val state = LiveDiscoverySnapshotState()
         state.load(vm, "")
         state.load(vm, "")
-        assertEquals(listOf("busy", "solo"), state.snapshot!!.rooms.map { it.room.id })
-        assertEquals(8, state.snapshot!!.rooms.last().peopleCount)
+        assertEquals(listOf("solo", "busy"), state.snapshot!!.rooms.map { it.room.id })
+        assertEquals(8, state.snapshot!!.rooms.first().peopleCount)
+    }
+    @Test fun interactionDefersCountsAndRankingAndAppliesOnlyTheLatestUpdateWithStableTies() = runBlocking {
+        val initial = response()
+        val (busy, solo) = initial.rows("rooms")
+        val queued = initial + mapOf(
+            "generatedAt" to 2000,
+            "rankedRoomIds" to listOf("solo", "busy"),
+            "rooms" to listOf(solo + ("peopleCount" to 8), busy),
+        )
+        val latest = initial + mapOf(
+            "generatedAt" to 3000,
+            "rankedRoomIds" to listOf("new", "solo", "busy"),
+            "rooms" to listOf(
+                solo + mapOf("id" to "new", "peopleCount" to 12),
+                solo + ("peopleCount" to 10),
+                busy + ("peopleCount" to 10),
+            ),
+        )
+        val vm = mock<LiveViewModel> { onBlocking { loadDiscoverySnapshot("") } doReturn initial doReturn queued doReturn latest }
+        val state = LiveDiscoverySnapshotState()
+        state.load(vm, "")
+        val visible = state.snapshot
+        state.load(vm, "") { false }
+        state.load(vm, "") { false }
+        assertSame(visible, state.snapshot)
+        state.presentPending()
+        assertEquals(listOf("new", "busy", "solo"), state.snapshot!!.rooms.map { it.room.id })
+        assertEquals(listOf(12, 10, 10), state.snapshot!!.rooms.map { it.peopleCount })
     }
     @Test fun songDeadlineDoesNotEndDiscoveryButRoomStatusAndLeaseDo() {
         fun room(status: String, lease: Long, deadline: Long = 1) = LiveRoom("room", mapOf("status" to status, "leaseUntil" to lease, "deadline" to deadline))

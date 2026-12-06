@@ -32,6 +32,15 @@
         <package android:name="com.twitter.android" />
         <package android:name="com.whatsapp" />
         <package android:name="com.spotify.music" />
+        <!-- Firebase's Apple sign-in opens a web page. The auth emulator uses HTTP. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
+        </intent>
     </queries>
 
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" />

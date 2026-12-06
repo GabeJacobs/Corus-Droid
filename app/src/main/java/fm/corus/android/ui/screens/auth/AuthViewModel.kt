@@ -20,6 +20,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import fm.corus.android.R
 import fm.corus.android.data.local.OnboardingLocalStore
 import fm.corus.android.data.local.PreferencesDataStore
+import fm.corus.android.data.repository.AppleSignInBrowserUnavailableException
 import fm.corus.android.data.repository.AuthRepository
 import fm.corus.android.data.repository.ExploreRepository
 import fm.corus.android.data.repository.SubscriptionRepository
@@ -29,6 +30,7 @@ import fm.corus.android.domain.MusicServicePreference
 import fm.corus.android.domain.NowPlayingManager
 import fm.corus.android.domain.PostEngagementManager
 import fm.corus.android.domain.SpotifyFtueExperiment
+import fm.corus.android.localization.CorusStrings
 import fm.corus.android.service.AnalyticsService
 import fm.corus.android.service.AppCheckTokenSource
 import fm.corus.android.service.FeedSwitchHintManager
@@ -674,6 +676,8 @@ class AuthViewModel @Inject constructor(
                 } else {
                     analyticsService.logSignIn("apple")
                 }
+            } catch (_: AppleSignInBrowserUnavailableException) {
+                _error.value = context.getString(CorusStrings.auth_apple_signin_browser_required)
             } catch (e: Exception) {
                 if (!isUserCancelled(e)) {
                     android.util.Log.e("AuthViewModel", "Apple sign-in failed", e)

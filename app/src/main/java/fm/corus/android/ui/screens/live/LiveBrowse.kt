@@ -8,6 +8,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +25,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -111,6 +115,10 @@ internal fun LiveBrowseScreen(
     val scope = if (mine && !searchResults) "mine" else "past"
     val model = remember(ui.uid, scope, normalized) { vm.browseModel(ui.uid, scope, normalized) }
     val activeSnapshot = remember(ui.uid, normalized) { vm.discoverySnapshotModel(ui.uid, normalized) }
+    val touchingGrid = remember(listState) { mutableStateOf(false) }
+    val canPresentSnapshot by rememberUpdatedState {
+        isActive && resumed && !listState.isScrollInProgress && !touchingGrid.value && rosterRoom == null
+    }
     val coroutine = rememberCoroutineScope()
     val columns = if (LocalConfiguration.current.fontScale > 1.3f || normalized.isNotBlank()) 1 else 2
     LaunchedEffect(model, isActive, signedIn) {
@@ -123,20 +131,27 @@ internal fun LiveBrowseScreen(
         if (refreshID > 0 && isActive && signedIn) {
             vm.event("browse_refreshed", source = scope)
             launch { model.load(vm, scope, normalized, reset = true) }
-            launch { activeSnapshot.load(vm, normalized, refreshRanking = true) }
+            launch { activeSnapshot.load(vm, normalized, canPresentSnapshot) }
         }
     }
     LaunchedEffect(activeSnapshot, isActive, resumed, signedIn) {
         if (isActive && resumed && signedIn) {
             if (normalized.isNotBlank()) delay(350)
-            while (true) { activeSnapshot.load(vm, normalized); delay(20_000) }
+            while (true) { activeSnapshot.load(vm, normalized, canPresentSnapshot); delay(20_000) }
         }
     }
     val revisionKey = ui.discovery.joinToString("|") { "${it.id}:${it.revision}:${it.status}:${it.currentDJ?.uid}" }
     var priorRevision by remember(ui.uid, normalized) { mutableStateOf(revisionKey) }
     LaunchedEffect(revisionKey, isActive, resumed) {
-        if (isActive && resumed && signedIn && priorRevision != revisionKey) activeSnapshot.load(vm, normalized)
+        if (isActive && resumed && signedIn && priorRevision != revisionKey) {
+            activeSnapshot.load(vm, normalized, canPresentSnapshot)
+        }
         priorRevision = revisionKey
+    }
+    LaunchedEffect(activeSnapshot, listState) {
+        snapshotFlow { canPresentSnapshot() }.collect {
+            if (canPresentSnapshot()) activeSnapshot.presentPending()
+        }
     }
     LaunchedEffect(isActive) { if (isActive) vm.event("browse_viewed", source = "search_live") }
     val seenRooms = remember(ui.uid, normalized, scope) { mutableSetOf<String>() }
@@ -164,7 +179,7 @@ internal fun LiveBrowseScreen(
                 vm.join(room.id)
             },
             onOpenPast = { vm.openPastRoom(it) },
-            onRetryActive = { coroutine.launch { activeSnapshot.load(vm, normalized) } },
+            onRetryActive = { coroutine.launch { activeSnapshot.load(vm, normalized, canPresentSnapshot) } },
             onRetryPast = { coroutine.launch { model.load(vm, "past", normalized) } },
             onLoadMore = { model.load(vm, "past", normalized) })
         return
@@ -202,6 +217,20 @@ internal fun LiveBrowseScreen(
         }
     }
     LazyVerticalGrid(columns = GridCells.Fixed(columns), state = listState,
+        modifier = Modifier.pointerInput(touchingGrid) {
+            // A press can be in progress before the grid starts scrolling.
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                touchingGrid.value = true
+                try {
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                    } while (event.changes.any { it.pressed })
+                } finally {
+                    touchingGrid.value = false
+                }
+            }
+        },
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp,
             top = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -229,7 +258,7 @@ internal fun LiveBrowseScreen(
             item(key = "active-loading", span = { GridItemSpan(maxLineSpan) }) { LiveBrowseActiveSkeleton() }
         } else if (completeSnapshot == null && activeSnapshot.failed) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                TextButton(onClick = { coroutine.launch { activeSnapshot.load(vm, normalized) } }) {
+                TextButton(onClick = { coroutine.launch { activeSnapshot.load(vm, normalized, canPresentSnapshot) } }) {
                     Text(stringResource(CorusStrings.live_browse_error))
                 }
             }
@@ -340,26 +369,31 @@ internal fun LiveBrowseActiveCard(
             }
         }
         Spacer(Modifier.height(6.dp))
-        val dj = liveBrowseDJ(room)
+        val talking = room.voiceMode == "talk"
+        val lineup = if (talking) (listOf(room.host) + room.djs.map(LivePerson::parse)).distinctBy { it.uid }
+            else liveBrowseLineup(room)
+        val featured = if (talking) lineup.singleOrNull() else liveBrowseDJ(room)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.height(38.dp), horizontalArrangement = Arrangement.spacedBy((-11).dp)) {
-                liveBrowseLineup(room).take(3).forEachIndexed { index, person ->
+                lineup.take(3).forEachIndexed { index, person ->
                     Box(Modifier.zIndex((10 - index).toFloat()).padding(bottom = 4.dp)) {
+                        val isFeatured = person.uid == featured?.uid
                         LiveAvatar(person, 30.dp, ring = true, ringPadding = 2.dp,
-                            ringColor = if (person.uid == dj.uid) CorusColors.Accent else CorusColors.CardBackground)
-                        if (person.uid == dj.uid) Text(stringResource(CorusStrings.corus_live_live),
+                            ringColor = if (isFeatured) CorusColors.Accent else CorusColors.CardBackground)
+                        if (isFeatured) Text(stringResource(CorusStrings.corus_live_live),
                             Modifier.align(Alignment.BottomCenter).offset(y = 5.dp).background(CorusColors.Accent, RoundedCornerShape(4.dp)).padding(horizontal = 3.dp),
                             style = CorusFont.caption.copy(fontSize = 8.sp, fontWeight = FontWeight.ExtraBold), color = Color.White)
                     }
                 }
-                if (liveBrowseLineup(room).size > 3) Box(Modifier.padding(2.dp).size(30.dp)
+                if (lineup.size > 3) Box(Modifier.padding(2.dp).size(30.dp)
                     .background(CorusColors.CardBackground, CircleShape), contentAlignment = Alignment.Center) {
-                    LiveText("+${liveBrowseLineup(room).size - 3}", CorusFont.captionMedium, CorusColors.Secondary)
+                    LiveText("+${lineup.size - 3}", CorusFont.captionMedium, CorusColors.Secondary)
                 }
             }
             Column {
-                Text("@${dj.username.trimStart('@')}", style = CorusFont.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = CorusColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val talking = room.voiceMode == "talk"
+                if (featured != null) {
+                    Text("@${featured.username.trimStart('@')}", style = CorusFont.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = CorusColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (talking) Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(12.dp), tint = CorusColors.Accent)
                     LiveText(stringResource(when {

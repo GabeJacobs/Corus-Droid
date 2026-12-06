@@ -47,6 +47,33 @@ class MapCityChatJoinTest {
         time = System.currentTimeMillis() - ageMs
     }
 
+    @Test fun chatDiscoveryDoesNotRequireLocationBeforeJoin() = runTest {
+        val repository = repository()
+        val getChat = mock<HttpsCallableReference>()
+        val chatResult = mock<HttpsCallableResult>()
+        whenever(functions.getHttpsCallable("getCityChat")).thenReturn(getChat)
+        whenever(getChat.call(any<Any>())).thenReturn(Tasks.forResult(chatResult))
+
+        for (status in listOf(
+            MapChatStatus("chat", member = false, canJoin = true),
+            MapChatStatus("chat", member = true, canJoin = false),
+            MapChatStatus("chat", member = false, canJoin = false, clusterMember = true),
+            MapChatStatus("chat", member = false, canJoin = false),
+        )) {
+            whenever(chatResult.getData()).thenReturn(mapOf(
+                "threadId" to status.threadId,
+                "isMember" to status.member,
+                "canJoin" to status.canJoin,
+                "isClusterMember" to status.clusterMember,
+            ))
+            val discovered = repository.chat(city.cityId)
+            assertEquals(status, discovered)
+            assertEquals(status.member || status.canJoin || status.clusterMember, discovered.available)
+        }
+        verify(getChat, times(4)).call(mapOf("cityId" to city.cityId))
+        verifyNoInteractions(resolve, join)
+    }
+
     @Test fun joiningReusesTheFreshLocationAlreadyResolvedForMapEligibility() = runTest {
         val repository = repository()
         val location = fix()

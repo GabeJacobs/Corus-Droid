@@ -233,7 +233,7 @@ fun ProfileScreen(
         if (current in visibleLogicalTabs) current else visibleLogicalTabs.first()
     }
     val usingMixedSaves = selectedSegment == 3 && liveSaves != null
-    LaunchedEffect(selectedSegment, live?.state?.access?.saves) {
+    LaunchedEffect(selectedSegment, profile?.id, live?.state?.access?.saves) {
         if (selectedSegment == 3) live?.viewModel?.loadMixedSaves(reset = true)
     }
     // Render full 2:3 posters (not square crops) when the grid is films-only:

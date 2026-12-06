@@ -51,6 +51,7 @@ class SuggestedUsersListViewModel @Inject constructor(
         "popular" -> SearchSection.Popular
         "clubMembers" -> SearchSection.ClubMembers
         "artistsOnCorus" -> SearchSection.ArtistsOnCorus
+        "featuredPeople" -> SearchSection.FeaturedPeople
         "new" -> SearchSection.NewOnCorus
         else -> null
     }
@@ -152,7 +153,7 @@ class SuggestedUsersListViewModel @Inject constructor(
                         "popular" -> loadPopularUsersPage(uid, afterDocId = null)
                         "new" -> loadNewUsersPage(uid, afterDocId = null)
                         "clubMembers" -> loadClubMembers(uid)
-                        "artistsOnCorus" -> loadArtistsOnCorus()
+                        "artistsOnCorus", "featuredPeople" -> loadArtistsOnCorus()
                         "tasteMatches" -> loadTasteMatchesPage(reset = true)
                         else -> userRepository.getSuggestedUsers(uid)
                     }
@@ -181,7 +182,7 @@ class SuggestedUsersListViewModel @Inject constructor(
                     "popular" -> loadPopularUsersPage(uid, afterDocId = null)
                     "new" -> loadNewUsersPage(uid, afterDocId = null)
                     "clubMembers" -> loadClubMembers(uid)
-                    "artistsOnCorus" -> loadArtistsOnCorus()
+                    "artistsOnCorus", "featuredPeople" -> loadArtistsOnCorus()
                     "tasteMatches" -> loadTasteMatchesPage(reset = true)
                     // Pull-to-refresh must bypass the 4-hour suggested-matches
                     // cache: serving cached data here returns synchronously (no
@@ -401,7 +402,7 @@ class SuggestedUsersListViewModel @Inject constructor(
     }
 
     private suspend fun loadArtistsOnCorus(): List<SuggestedUserMatch> {
-        val users = userRepository.fetchArtistsOnCorus()
+        val users = userRepository.fetchArtistsOnCorus(featured = source == "featuredPeople")
         val uid = authRepository.currentUserId
         return if (uid != null) matchesWithPostPreviews(users, viewerId = uid)
         else users.map { SuggestedUserMatch(user = it, matchData = null, suggestionReason = null) }

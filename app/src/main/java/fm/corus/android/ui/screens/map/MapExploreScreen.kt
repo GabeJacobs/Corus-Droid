@@ -226,6 +226,14 @@ fun MapExploreScreen(
         dialog = if (presentation.recoverySheet) "location" else ""
         model.error(presentation.genericError)
     }
+    fun locationFailed() {
+        locationAction = null
+        if (joiningChatLocation) {
+            model.error(context.getString(fm.corus.android.R.string.map_chat_location_failed))
+        } else {
+            applyLocationPresentation(cityLocationFailed())
+        }
+    }
     fun locate() {
         val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -233,11 +241,7 @@ fun MapExploreScreen(
             cause?.let { Log.w("MapLocation", message, it) } ?: Log.w("MapLocation", message)
             listener?.let(locationManager::removeUpdates)
             listener = null
-            locationAction = null
-            // The recovery sheet is the single error surface for a location
-            // failure. A generic alert behind it is both redundant and
-            // visually broken on Material's modal stack.
-            applyLocationPresentation(cityLocationFailed())
+            locationFailed()
         }
         if (!hasFine && !hasCoarse) {
             fail("City location requested without permission")
@@ -286,7 +290,9 @@ fun MapExploreScreen(
         } catch (error: SecurityException) { fail("City location provider rejected granted permission", error) }
         catch (error: Exception) { fail("City location request failed", error) }
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result -> if (result.values.any { it }) locate() else { locationAction = null; applyLocationPresentation(cityLocationFailed()) } }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) locate() else locationFailed()
+    }
     fun requestLocation(sharing: Boolean = false, forChat: Boolean = false, action: (Location) -> Unit) {
         if (resolvingCity) return
         model.error(null)
@@ -298,8 +304,9 @@ fun MapExploreScreen(
         locationAttempt = 0
         joiningChatLocation = forChat
         locationAction = action
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) locate()
+        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasFine || (hasCoarse && !forChat)) locate()
         else permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
     }
     fun joinChat(city: MapCity, chat: MapChatStatus) {
@@ -322,8 +329,7 @@ fun MapExploreScreen(
                 locate()
             } else {
                 Log.w("MapLocation", "Timed out waiting for city location after $locationAttempt attempts")
-                locationAction = null
-                applyLocationPresentation(cityLocationFailed())
+                locationFailed()
             }
         }
     }
@@ -338,30 +344,6 @@ fun MapExploreScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     DisposableEffect(Unit) { onDispose { listener?.let(locationManager::removeUpdates); listener = null; locationAction = null; resolvingCity = false } }
-    LaunchedEffect(Unit) { while (true) { delay(30000); model.expireDeviceCity() } }
-    DisposableEffect(lifecycleOwner, locationManager) {
-        val observerLocation = object : LocationListener {
-            override fun onLocationChanged(location: Location) { model.updateDeviceCity(location) }
-            override fun onProviderDisabled(provider: String) { model.clearDeviceCity() }
-        }
-        fun stopLocation() { locationManager.removeUpdates(observerLocation); model.clearDeviceCity() }
-        fun startLocation() {
-            stopLocation()
-            if (androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
-            try {
-                val provider = if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
-                locationManager.requestLocationUpdates(provider, 60000L, 0f, observerLocation, Looper.getMainLooper())
-            } catch (_: SecurityException) { model.clearDeviceCity() }
-        }
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) startLocation()
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) stopLocation()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) startLocation()
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); stopLocation() }
-    }
-
     LaunchedEffect(state.ownAudience, state.ownCity) { audience = model.repository.sheetAudience(state.ownAudience, state.ownCity != null); chosenCity = state.ownCity }
     LaunchedEffect(listState, state.selected?.cityId, state.people) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { row -> state.people.getOrNull(row.index)?.user?.id } }
@@ -707,7 +689,7 @@ fun MapExploreScreen(
                         // eligibility refresh is in flight. The city did not change,
                         // so dropping it causes a distracting Open chat flicker.
                         FilledTonalButton(onClick = { model.start("listen", emptySet(), city.cityId) }, enabled = !state.busy, modifier = Modifier.weight(1f).height(44.dp), colors = ButtonDefaults.filledTonalButtonColors(containerColor = CorusColors.Accent.copy(alpha = .12f), contentColor = CorusColors.Accent)) { Icon(Icons.Default.Headphones, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(parityCopy("Listen"), style = CorusFont.bodyMedium) }
-                        state.chat?.takeIf { showMapChat(city.cityId, state.currentDeviceCityId, it) }?.let { chat -> Button(onClick = { joinChat(city, chat) }, modifier = Modifier.weight(1f).height(44.dp), enabled = !state.busy) { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(parityCopy(if (chat.member) "Open chat" else "Join chat"), style = CorusFont.bodyMedium) } }
+                        state.chat?.takeIf { it.available }?.let { chat -> Button(onClick = { joinChat(city, chat) }, modifier = Modifier.weight(1f).height(44.dp), enabled = !state.busy) { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(parityCopy(if (chat.member) "Open chat" else "Join chat"), style = CorusFont.bodyMedium) } }
                     }
                     LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                         if (state.peopleLoading && state.people.isEmpty()) {

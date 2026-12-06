@@ -747,4 +747,11 @@
     <string name="corus_live_host_is_muted">"%1$s 的麦克风已静音"</string>
     <string name="messages_preview_shared_setlist">"分享了现场歌单"</string>
     <string name="corus_live_room_name_rejected">"请为直播间取一个不含冒犯性用语的名字。"</string>
+    <string name="corus_auth_apple_signin_browser_required">"要使用 Apple 登录，请安装或启用网页浏览器。"</string>
+    <string name="corus_song_save_action">"保存到 Corus"</string>
+    <string name="corus_song_save_error">"无法更新已保存的内容"</string>
+    <string name="corus_song_save_header">"已保存"</string>
+    <string name="corus_live_take_over_on_this_device">"在此设备上接管"</string>
+    <string name="search_section_featured_people">"精选账号"</string>
+    <string name="search_section_featured_people_heading">"精选账号"</string>
 </resources>

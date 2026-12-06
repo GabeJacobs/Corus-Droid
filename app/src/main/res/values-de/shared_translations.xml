@@ -747,4 +747,11 @@
     <string name="corus_live_host_is_muted">"%1$s ist stummgeschaltet"</string>
     <string name="messages_preview_shared_setlist">"Setlist geteilt"</string>
     <string name="corus_live_room_name_rejected">"Wähle einen Raumnamen ohne beleidigende Ausdrücke."</string>
+    <string name="corus_auth_apple_signin_browser_required">"Installiere oder aktiviere einen Browser, um dich mit Apple anzumelden."</string>
+    <string name="corus_song_save_action">"In Corus speichern"</string>
+    <string name="corus_song_save_error">"Gespeicherte Inhalte konnten nicht aktualisiert werden"</string>
+    <string name="corus_song_save_header">"Gespeichert"</string>
+    <string name="corus_live_take_over_on_this_device">"Steuerung auf diesem Gerät übernehmen"</string>
+    <string name="search_section_featured_people">"Profile im Fokus"</string>
+    <string name="search_section_featured_people_heading">"PROFILE IM FOKUS"</string>
 </resources>

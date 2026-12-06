@@ -175,7 +175,7 @@ class FullPlayerViewModel @Inject constructor(
     }
 
     fun onPlaybackIdentityChanged(sourcePostId: String?, trackId: String?) {
-        if (sourcePostId.isNullOrBlank()) {
+        if (sourcePostId.isNullOrBlank() || sourcePostId.startsWith("live-save:")) {
             loadSourcePost(null)
             if (trackId.isNullOrBlank()) {
                 clearCatalogPosts()

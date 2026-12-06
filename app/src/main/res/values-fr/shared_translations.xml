@@ -747,4 +747,11 @@
     <string name="corus_live_host_is_muted">"Le micro de %1$s est coupé"</string>
     <string name="messages_preview_shared_setlist">"A partagé une setlist"</string>
     <string name="corus_live_room_name_rejected">"Choisis un nom de salon sans termes offensants."</string>
+    <string name="corus_auth_apple_signin_browser_required">"Pour vous connecter avec Apple, installez ou activez un navigateur web."</string>
+    <string name="corus_song_save_action">"Enregistrer sur Corus"</string>
+    <string name="corus_song_save_error">"Impossible de mettre à jour les éléments enregistrés"</string>
+    <string name="corus_song_save_header">"Enregistré"</string>
+    <string name="corus_live_take_over_on_this_device">"Prendre le contrôle sur cet appareil"</string>
+    <string name="search_section_featured_people">"Profils à la une"</string>
+    <string name="search_section_featured_people_heading">"PROFILS À LA UNE"</string>
 </resources>

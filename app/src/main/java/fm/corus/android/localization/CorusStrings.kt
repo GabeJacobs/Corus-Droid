@@ -30,6 +30,7 @@ object CorusStrings {
     @StringRes val app_icon_title: Int = R.string.app_icon_title
     @StringRes val app_name: Int = R.string.app_name
     @StringRes val appearance_row_theme_subtitle: Int = R.string.appearance_row_theme_subtitle
+    @StringRes val auth_apple_signin_browser_required: Int = R.string.corus_auth_apple_signin_browser_required
     @StringRes val auth_apple_signin_error: Int = R.string.auth_apple_signin_error
     @StringRes val auth_button_apple: Int = R.string.auth_button_apple
     @StringRes val auth_button_email: Int = R.string.auth_button_email
@@ -587,6 +588,7 @@ object CorusStrings {
     @StringRes val corus_live_switch_to_talk: Int = R.string.live_switch_to_talk
     @StringRes val corus_live_switching_songs: Int = R.string.live_switching_songs
     @StringRes val corus_live_take_over_as_host: Int = R.string.live_take_over_as_host
+    @StringRes val corus_live_take_over_on_this_device: Int = R.string.corus_live_take_over_on_this_device
     @StringRes val corus_live_talk: Int = R.string.corus_live_talk
     @StringRes val corus_live_talk_mode: Int = R.string.live_talk_mode
     @StringRes val corus_live_talk_request: Int = R.string.live_talk_request
@@ -1220,6 +1222,7 @@ object CorusStrings {
     @StringRes val native_165e9250b511: Int = R.string.share_profile_link_preview
     @StringRes val native_1fd9ae1607aa: Int = R.string.corus_native_1fd9ae1607aa
     @StringRes val native_400157a33bff: Int = R.string.corus_native_400157a33bff
+    @StringRes val native_62fea4b12662: Int = R.string.map_chat_location_failed
     @StringRes val native_63608864d52c: Int = R.string.settings_apple_music_library_save_subtitle
     @StringRes val native_84b771e51b43: Int = R.string.corus_native_84b771e51b43
     @StringRes val native_8e62480111b3: Int = R.string.for_you_unlock_club
@@ -1863,6 +1866,8 @@ object CorusStrings {
     @StringRes val search_section_club_members_3667655c: Int = R.string.search_section_club_members
     @StringRes val search_section_curated_film_bots_dd8b24f3: Int = R.string.search_section_curated_film_bots
     @StringRes val search_section_curated_music_bots_77b9ca8e: Int = R.string.search_section_curated_music_bots
+    @StringRes val search_section_featured_people: Int = R.string.search_section_featured_people
+    @StringRes val search_section_featured_people_heading: Int = R.string.search_section_featured_people_heading
     @StringRes val search_section_friends_on_corus: Int = R.string.search_section_friends_on_corus
     @StringRes val search_section_mutual_connections: Int = R.string.search_section_mutual_connections
     @StringRes val search_section_new: Int = R.string.search_section_new
@@ -2043,6 +2048,9 @@ object CorusStrings {
     @StringRes val song_detail_listen_bandcamp: Int = R.string.song_detail_listen_bandcamp
     @StringRes val song_detail_open_in_service: Int = R.string.song_detail_open_in_service
     @StringRes val song_detail_post_song: Int = R.string.song_detail_post_song
+    @StringRes val song_save_action: Int = R.string.corus_song_save_action
+    @StringRes val song_save_error: Int = R.string.corus_song_save_error
+    @StringRes val song_save_header: Int = R.string.corus_song_save_header
     @StringRes val style_disco_dance_party: Int = R.string.style_disco_dance_party
     @StringRes val style_disco_disco_ball: Int = R.string.gift_name_disco_ball
     @StringRes val style_disco_slow_dance: Int = R.string.style_disco_slow_dance

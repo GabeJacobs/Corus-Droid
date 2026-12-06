@@ -259,15 +259,6 @@ class MapParityTest {
         assertEquals(listOf(moved), membership.residents("new", listOf(moved, old)))
         assertEquals("new", sortedMapPeople(listOf(moved, old)).single().city.cityId)
     }
-    @Test fun backendChatStatusPreservesTravelingMembers() {
-        for (member in listOf(false, true)) {
-            val status = MapChatStatus("chat", member, true)
-            assertTrue(showMapChat("old", "new", status))
-            assertTrue(showMapChat("old", null, status))
-            assertTrue(showMapChat("new", "new", status))
-        }
-        assertTrue(showMapChat("old", "new", MapChatStatus("chat", member = false, canJoin = false, clusterMember = true)))
-    }
     @Test fun directoryChatStatusIsRetainedWhileFreshOrRefreshing() {
         assertTrue(shouldLoadDirectoryChat(hasStatus = false, isLoading = false))
         assertFalse(shouldLoadDirectoryChat(hasStatus = true, isLoading = false))

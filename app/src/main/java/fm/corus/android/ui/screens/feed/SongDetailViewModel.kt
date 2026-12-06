@@ -20,11 +20,16 @@ import fm.corus.android.domain.FullSongPlayCoordinator
 import fm.corus.android.domain.SongPlayRouting
 import fm.corus.android.domain.NowPlayingManager
 import fm.corus.android.domain.QueuedTrack
+import fm.corus.android.domain.SongSetlistContext
+import fm.corus.android.domain.toQueuedTrack
 import fm.corus.android.data.local.PreferencesDataStore
 import fm.corus.android.R
 import fm.corus.android.service.AnalyticsService
 import fm.corus.android.ui.components.ToastManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +54,30 @@ class SongDetailViewModel @Inject constructor(
     private val messageRepository: MessageRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+    @Inject internal lateinit var songSavesRepository: fm.corus.android.ui.screens.live.LiveRepository
+    @Inject internal lateinit var appleMusicSaveAutoAdd: fm.corus.android.domain.AppleMusicSaveAutoAdd
+    @Inject internal lateinit var spotifySaveAutoAdd: fm.corus.android.domain.SpotifySaveAutoAdd
+
+    internal val songSaveUserId: String? get() = authRepository.currentUserId
+
+    internal fun observeSongSave(uid: String, track: CymbalTrack) = songSavesRepository.observeSongSave(
+        uid, fm.corus.android.ui.screens.live.LiveViewModel.saveId(fm.corus.android.ui.screens.live.LiveTrack(track)),
+    )
+
+    internal suspend fun updateSongSave(uid: String, track: CymbalTrack, setlist: SongSetlistContext?, saved: Boolean) {
+        songSavesRepository.updateSongSave(uid, fm.corus.android.ui.screens.live.LiveTrack(track), setlist, saved)
+    }
+
+    internal fun addSavedSongToLibrary(track: CymbalTrack, uid: String) {
+        if (authRepository.currentUserId != uid) return
+        appleMusicSaveAutoAdd.handleSaved(track, uid)
+        spotifySaveAutoAdd.handleSaved(track)
+    }
+
+    // Let an in-flight bookmark finish even after leaving the song page.
+    internal fun syncSongBookmark(sync: suspend () -> Unit) {
+        bookmarkScope.launch { sync() }
+    }
 
     /** Prototype gate for the immersive (blurred-cover hero + frosted collapsing
      *  bar) song header. Shares the artist header's debug-on / RC-gated flag. */
@@ -286,6 +315,7 @@ class SongDetailViewModel @Inject constructor(
         source: fm.corus.android.data.model.TrackSource = fm.corus.android.data.model.TrackSource.SPOTIFY,
         soundcloudId: String? = null,
         soundcloudPermalinkUrl: String? = null,
+        setlist: SongSetlistContext? = null,
     ) {
         viewModelScope.launch {
             val track = CymbalTrack(
@@ -307,7 +337,9 @@ class SongDetailViewModel @Inject constructor(
             // Trending (and similar) stages the surrounding list before nav so
             // Next walks the chart after song-detail play — mirrors iOS
             // SongDetailView(queue:).
-            val queue = nowPlayingManager.catalogQueueForPlayback(trackId)
+            val queue = if (setlist != null) {
+                listOf(track.toQueuedTrack().copy(songSetlist = setlist))
+            } else nowPlayingManager.catalogQueueForPlayback(trackId)
             val outcome = FullSongPlayCoordinator.playTapOutcome(
                 track = track,
                 queue = queue,
@@ -451,6 +483,10 @@ class SongDetailViewModel @Inject constructor(
             }
         }
         return sorted
+    }
+
+    private companion object {
+        val bookmarkScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     }
 
 }
