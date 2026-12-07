@@ -1,0 +1,20 @@
+{
+  "release_build": "bundleRelease passed",
+  "release_lint": "lintVitalRelease passed as part of bundleRelease",
+  "signature": "jarsigner verified",
+  "unit_tests": "10 focused Android debug unit tests passed for the bookmark fix. The full suite was not rerun.",
+  "device_testing": "Opened No Fear from Recently Played on a Galaxy A15 using a debug build containing the bookmark fix. The signed release was not installed for this check.",
+  "live_chat_photos": {
+    "remote_config_global_default": false,
+    "tester_allowlist_count": 0
+  },
+  "publishing_overview": {
+    "recorded_at": "2026-12-07T16:14:40-05:00",
+    "section": "Changes in review",
+    "production_release": "1.7.4",
+    "rollout": "Start full rollout",
+    "managed_publishing": "off",
+    "automated_quick_checks": "running",
+    "review_handoff": "Google Play will send the changes for review when quick checks complete successfully"
+  }
+}
