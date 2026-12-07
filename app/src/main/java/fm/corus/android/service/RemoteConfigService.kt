@@ -526,6 +526,9 @@ class RemoteConfigService @Inject constructor(
     val liveShowGoLiveOnLaunch: Boolean
         get() = feedFlag("live_show_go_live_on_launch")
 
+    val liveTrackProgressEnabled: Boolean
+        get() = feedFlag("live_track_progress_enabled")
+
     /// Volume gate for showing the chips (paired with minTypes). Default 8.
     val notificationFiltersMinCount: Int
         get() {
@@ -733,6 +736,7 @@ class RemoteConfigService @Inject constructor(
             DebugFeatureFlag("artists_on_corus_section_enabled") { artistsOnCorusSectionEnabled },
             DebugFeatureFlag("bandcamp_enabled") { bandcampEnabled },
             DebugFeatureFlag("books_enabled") { booksEnabled },
+            DebugFeatureFlag("live_track_progress_enabled") { liveTrackProgressEnabled },
             DebugFeatureFlag("comment_controls_on_posts") { commentControlsOnPosts },
             DebugFeatureFlag("comment_entity_attachments_enabled") { commentEntityAttachmentsEnabled },
             DebugFeatureFlag("compose_unified_search_enabled") { composeUnifiedSearchEnabled },
@@ -1084,6 +1088,7 @@ class RemoteConfigService @Inject constructor(
             .putBoolean("live_free_private_hosting_enabled", remoteConfig.getBoolean("live_free_private_hosting_enabled"))
             .putBoolean("live_past_rooms_free_access_enabled", remoteConfig.getBoolean("live_past_rooms_free_access_enabled"))
             .putBoolean("live_show_go_live_on_launch", remoteConfig.getBoolean("live_show_go_live_on_launch"))
+            .putBoolean("live_track_progress_enabled", remoteConfig.getBoolean("live_track_progress_enabled"))
             .putBoolean("feed_switch_hint_enabled", remoteConfig.getBoolean("feed_switch_hint_enabled"))
             .putBoolean("onboarding_club_offer_enabled", remoteConfig.getBoolean("onboarding_club_offer_enabled"))
             .putBoolean("onboarding_taste_match_enabled", remoteConfig.getBoolean("onboarding_taste_match_enabled"))
@@ -1229,6 +1234,7 @@ class RemoteConfigService @Inject constructor(
             "notification_filters_enabled" to true,
             "books_enabled" to false,
             "live_show_go_live_on_launch" to false,
+            "live_track_progress_enabled" to false,
             "live_free_private_hosting_enabled" to false,
             "live_past_rooms_free_access_enabled" to false,
             "notification_filters_min_count" to 8L,

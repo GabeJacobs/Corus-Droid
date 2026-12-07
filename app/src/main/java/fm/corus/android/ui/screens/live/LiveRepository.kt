@@ -8,6 +8,7 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
 import com.google.firebase.functions.FirebaseFunctions
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.data.remote.CloudFunctionsDataSource
 import fm.corus.android.data.remote.BandcampPlaybackService
 import fm.corus.android.data.remote.FirebaseStorageDataSource
@@ -30,6 +31,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.tasks.await
 
 internal data class LiveChatSnapshot(val messages: List<LiveMessage>, val fromCache: Boolean)
@@ -52,9 +54,11 @@ internal class LiveRepository @Inject constructor(
     private val remoteConfig: RemoteConfigService,
     private val appleMusicPlaylists: LiveAppleMusicPlaylists,
     private val auth: FirebaseAuth,
+    private val songSaveChanges: SongSaveChanges,
 ) {
     val pastRoomsFreeAccessEnabled get() = remoteConfig.livePastRoomsFreeAccessEnabled
-    val pastRoomsConfigRevision get() = remoteConfig.revision
+    val configRevision get() = remoteConfig.revision
+    val trackProgressEnabled get() = remoteConfig.liveTrackProgressEnabled
     fun hostIsBlocked(uid: String) = users.isUserHidden(uid)
     val blockedAuthors get() = users.blockedIds
     val blockedAuthorsReady get() = users.blockedIdsLoaded
@@ -86,7 +90,7 @@ internal class LiveRepository @Inject constructor(
         val fields = call("availability", fields = mapOf(
             "clientProtocol" to 1,
             "freePrivateHostingProtocol" to 1, "savesProtocol" to 1, "djTalkRequestProtocol" to 1, "hostMonetizationProtocol" to 1,
-            "appleMusicHostProtocol" to 1, "appleMusicHostEarlyAdvanceProtocol" to 1,
+            "appleMusicHostProtocol" to 1, "appleMusicHostEarlyAdvanceProtocol" to 1, "chatPhotoProtocol" to 1,
         ))
         val available = fields["available"] as? Boolean ?: error("Missing Live availability.")
         if (!available) return null
@@ -103,6 +107,7 @@ internal class LiveRepository @Inject constructor(
             fields.flag("privateRoomsAvailable"),
             fields["privateRoomsAvailable"] is Boolean,
             fields.flag("freePrivateHostingAvailable"),
+            chatPhotos = fields.flag("chatPhotosAvailable"),
         )
     }
 
@@ -142,6 +147,27 @@ internal class LiveRepository @Inject constructor(
             throw error
         }
         return room
+    }
+
+    suspend fun recoverableGuestDJRoom(id: String, uid: String): LiveRoom? {
+        val room = room(id)?.takeIf {
+            it.host.uid != uid && it.status in setOf("playing", "waiting") && it.djs.any { dj -> dj.text("uid") == uid }
+        } ?: return null
+        val membership = rooms.document(id).collection("members").document(uid).get(Source.SERVER).await().data.orEmpty()
+        if (membership.flag("left") || membership.flag("removed")) return null
+        val inspection = try {
+            call("inspect", id)
+        } catch (error: FirebaseFunctionsException) {
+            when (error.code) {
+                FirebaseFunctionsException.Code.FAILED_PRECONDITION,
+                FirebaseFunctionsException.Code.NOT_FOUND,
+                FirebaseFunctionsException.Code.PERMISSION_DENIED -> return null
+                else -> throw error
+            }
+        }
+        val serverNow = inspection.number("serverNow")
+        check(serverNow > 0) { "Missing Live server time." }
+        return room.takeIf { it.active(serverNow) && membership.number("expiresAt") > serverNow }
     }
 
     fun messages(id: String): Flow<LiveChatSnapshot> = callbackFlow {
@@ -215,17 +241,34 @@ internal class LiveRepository @Inject constructor(
         awaitClose { registration.remove() }
     }
 
-    val songSavesChanged = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val songSavesChanged get() = songSaveChanges.events
 
-    fun observeSongSave(uid: String, id: String): Flow<Boolean> = callbackFlow {
-        val listener = database.document("users_v2/$uid/liveTrackSaves/$id")
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) close(error) else snapshot?.let { trySend(it.exists()) }
-            }
-        awaitClose { listener.remove() }
+    fun observeSongSave(uid: String, track: LiveTrack): Flow<Boolean> {
+        val saves = database.collection("users_v2/$uid/liveTrackSaves")
+        val exact = callbackFlow<Boolean> {
+            val listener = saves.document(LiveViewModel.saveId(track))
+                .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                    if (error != null) close(error)
+                    else if (snapshot != null && (snapshot.exists() || !snapshot.metadata.isFromCache)) trySend(snapshot.exists())
+                }
+            awaitClose { listener.remove() }
+        }
+        val isrcs = songBookmarkIsrcs(track.song.isrc)
+        if (isrcs.isEmpty()) return exact
+        val recording = callbackFlow<Boolean> {
+            val listener = saves.whereIn("track.isrc", isrcs).limit(1)
+                .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                    if (error != null) close(error)
+                    else if (snapshot != null && (!snapshot.isEmpty || !snapshot.metadata.isFromCache)) trySend(!snapshot.isEmpty)
+                }
+            awaitClose { listener.remove() }
+        }
+        return exact.combine(recording) { exactSaved, recordingSaved -> exactSaved || recordingSaved }
     }
 
-    suspend fun updateSongSave(uid: String, track: LiveTrack, setlist: SongSetlistContext?, saved: Boolean) {
+    suspend fun updateSongSave(
+        uid: String, track: LiveTrack, setlist: SongSetlistContext?, saved: Boolean, saveOrigin: SongSaveOrigin? = null, discoveryPostId: String? = null,
+    ) {
         val revision = if (saved && setlist != null) {
             setlist.playRevision ?: call("setlist", setlist.roomId).rows("tracks")
                 .mapNotNull(LiveTrack::parse).lastOrNull {
@@ -234,14 +277,27 @@ internal class LiveRepository @Inject constructor(
                 }?.playRevision ?: error("Setlist play is unavailable")
         } else null
         if (auth.currentUser?.uid != uid) throw CancellationException()
-        when {
-            !saved -> call("unsaveSong", fields = mapOf("saveId" to LiveViewModel.saveId(track)))
+        val saveId = LiveViewModel.saveId(track)
+        val result = when {
+            !saved -> call("unsaveSong", fields = buildMap {
+                put("saveId", saveId)
+                put("songBookmarkProtocol", 1)
+                track.song.isrc?.let { put("recordingIsrc", it) }
+            })
             setlist != null -> call("saveSetlistTrack", setlist.roomId, mapOf(
                 "trackId" to track.id, "trackSource" to track.song.source.raw, "playRevision" to revision,
+                "songBookmarkProtocol" to 1,
             ))
-            else -> call("saveSong", fields = mapOf("track" to track.fields()))
+            else -> call("saveSong", fields = buildMap {
+                put("track", track.fields())
+                put("songBookmarkProtocol", 1)
+                saveOrigin?.let { put("saveOrigin", it.wireValue) }
+                discoveryPostId?.let { put("discoveryPostId", it) }
+            })
         }
-        songSavesChanged.tryEmit(Unit)
+        val removedIds = if (saved) emptySet() else
+            setOf(saveId) + (result["removedSaveIds"] as? List<*>).orEmpty().filterIsInstance<String>()
+        songSaveChanges.publish(uid, removedIds)
     }
 
     suspend fun savedIds(uid: String, ids: List<String>): Set<String> = coroutineScope {
@@ -317,7 +373,12 @@ internal class LiveRepository @Inject constructor(
             when (row.text("kind")) {
                 "liveTrack", "song" -> row["track"].liveFields()?.let(LiveTrack::parse)?.let { track ->
                     LiveSaveItem.Track(row.text("id"), track, row["playedBy"].liveFields()?.let(LivePerson::parse),
-                        row.text("roomId"), row.text("setTitle"), row.number("playRevision").takeIf { it > 0 })
+                        row.text("roomId"), row.text("setTitle"), row.number("playRevision").takeIf { it > 0 },
+                        saveOrigin = SongSaveOrigin.fromWire(row.text("saveOrigin"))
+                            ?: SongSaveOrigin.SEARCH.takeIf { row.flag("savedFromSearch") },
+                        discoveryPostId = row.text("discoveryPostId").takeIf(String::isNotBlank),
+                        discoveryPostUsername = row.text("discoveryPostUsername").takeIf(String::isNotBlank),
+                    )
                 }
                 "post" -> row["post"].liveFields()?.let(CymbalPost::fromCloudData)?.let { LiveSaveItem.Post(it) }
                 else -> null

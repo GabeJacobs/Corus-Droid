@@ -179,6 +179,7 @@ fun FeedScreen(
     onNavigateToLikes: (String) -> Unit = {},
     onNavigateToHashtag: (String) -> Unit = {},
     onNavigateToSong: (CymbalTrack) -> Unit = {},
+    onNavigateToSongFromPost: (CymbalTrack, String) -> Unit = { track, _ -> onNavigateToSong(track) },
     onNavigateToFilm: (String) -> Unit = {},
     onRepost: (CymbalPost) -> Unit = {},
     onShowReposters: (String) -> Unit = {},
@@ -1527,7 +1528,7 @@ fun FeedScreen(
                                 if (post.isMovie) {
                                     onNavigateToFilm(post.movieId ?: "")
                                 } else {
-                                    onNavigateToSong(post.track)
+                                    onNavigateToSongFromPost(post.track, post.id)
                                 }
                             },
                             onVoiceNotePlayed = { viewModel.analyticsService.logVoiceNotePlayed() },
@@ -1741,6 +1742,7 @@ fun FeedScreen(
         musicService = musicService,
         backCoverStateFor = ::backCoverStateFor,
         onNavigateToSong = onNavigateToSong,
+        onNavigateToSongFromPost = onNavigateToSongFromPost,
         onNavigateToFilm = onNavigateToFilm,
         onRepost = onRepost,
         artistPagesEnabled = onNavigateToArtist != null,

@@ -87,7 +87,7 @@ internal fun LiveSavedSetlistScreen(
         }
     }
     val selectedRoom = room
-    val configRevision by vm.pastRoomsConfigRevision.collectAsState()
+    val configRevision by vm.configRevision.collectAsState()
     val canView = remember(selectedRoom, clubAccess, configRevision, openedFromShare) {
         if (openedFromShare) clubAccess else selectedRoom?.let(vm::canViewPastRoom) == true
     }

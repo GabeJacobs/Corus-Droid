@@ -5,26 +5,73 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import fm.corus.android.ui.theme.CorusColors
 import fm.corus.android.ui.theme.CorusFont
 import fm.corus.android.ui.theme.CorusTheme
+import fm.corus.android.ui.screens.live.LiveTrackArtist
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class MarqueeTextLayoutTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `overflowing title starts inset and holds before scrolling left`() {
+        val title = mutableStateOf("The first song title that overflows the player")
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CorusTheme(darkTheme = false) {
+                MarqueeText(
+                    text = title.value,
+                    style = CorusFont.songTitle,
+                    color = CorusColors.Text,
+                    modifier = Modifier.width(140.dp).testTag("marquee"),
+                    pointsPerSecond = 21f,
+                    endpointPauseMs = 1_000,
+                )
+            }
+        }
+
+        val left = compose.onNodeWithTag("marquee").getUnclippedBoundsInRoot().left
+        fun titleLeft() = compose.onNodeWithText(title.value).getUnclippedBoundsInRoot().left
+
+        val start = titleLeft()
+        assertEquals(left + 2.dp, start)
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(start, titleLeft())
+        compose.mainClock.advanceTimeBy(1_000)
+        assertTrue(titleLeft() < start)
+
+        compose.runOnIdle { title.value = "The next song title that overflows the player" }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(start, titleLeft())
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(start, titleLeft())
+        compose.mainClock.advanceTimeBy(1_000)
+        assertTrue(titleLeft() < start)
+
+        compose.runOnIdle { title.value = "Short title" }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(left, titleLeft())
+    }
 
     @Test fun `short artist keeps likes and saves beside its text`() {
         compose.setContent {
@@ -32,8 +79,7 @@ class MarqueeTextLayoutTest {
                 Row(Modifier.width(280.dp).testTag("row"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MarqueeText("Ellisar", CorusFont.artistName, CorusColors.Secondary,
-                        Modifier.weight(1f, fill = false).testTag("artist"), fillWidth = false)
+                    LiveTrackArtist("Ellisar", Modifier.weight(1f, fill = false).testTag("artist"))
                     Text("· ♥ 4", Modifier.testTag("likes"))
                     Text("▣ 2", Modifier.testTag("saves"))
                 }

@@ -737,7 +737,7 @@
     <string name="live_blocked_join_unknown_user">"Utente bloccato"</string>
     <string name="live_leave_and_continue">"Esci e continua"</string>
     <string name="live_leave_to_host_message">"Esci dalla stanza per avviare la tua."</string>
-    <string name="corus_club_feature_past_live_rooms">"Accedi alle stanze Live passate"</string>
+    <string name="corus_club_feature_past_live_rooms">"Accedi alle stanze in diretta precedenti"</string>
     <string name="corus_club_live_export_subtitle">"Esporta le scalette Live come playlist con Corus Club."</string>
     <string name="corus_club_live_history_subtitle">"Visualizza le scalette di tutte le stanze Live passate ed esportale come playlist."</string>
     <string name="corus_live_song_liked_by_pair">"A %1$s e %2$s piace questo brano"</string>
@@ -754,4 +754,17 @@
     <string name="corus_live_take_over_on_this_device">"Prendi il controllo su questo dispositivo"</string>
     <string name="search_section_featured_people">"Profili in evidenza"</string>
     <string name="search_section_featured_people_heading">"PROFILI IN EVIDENZA"</string>
+    <string name="corus_song_save_from_search">"Salvato dalla ricerca"</string>
+    <string name="corus_song_save_from_trending">"Salvato dalle tendenze"</string>
+    <string name="search_tab_people">"Persone"</string>
+    <string name="corus_song_save_from_post">"Salvato dal post di %1$s"</string>
+    <string name="corus_live_chat_photo_action">"Foto"</string>
+    <string name="corus_live_chat_photo_blocked">"Non è stato possibile condividere questa foto. Provane un’altra."</string>
+    <string name="corus_live_chat_photo_consent_message">"Con l’invio autorizzi Corus a condividere le foto di Live con Google Cloud Vision per verificarne il contenuto."</string>
+    <string name="corus_live_chat_photo_failed">"Non è stato possibile inviare la foto. Riprova."</string>
+    <string name="corus_live_chat_photo_paywall_benefit">"Invia foto nelle chat in diretta"</string>
+    <string name="corus_live_chat_photo_paywall_subtitle">"Condividi foto con tutti nella stanza."</string>
+    <string name="corus_live_chat_photo_remove">"Rimuovi foto"</string>
+    <string name="corus_live_chat_photo_sending">"Invio in corso…"</string>
+    <string name="corus_live_chat_photo_caption_placeholder">"Aggiungi una didascalia…"</string>
 </resources>

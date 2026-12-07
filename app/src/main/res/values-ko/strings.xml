@@ -518,7 +518,7 @@
     <string name="search_placeholder_songs">"곡 검색"</string>
     <string name="search_placeholder_films">"영화 검색"</string>
     <string name="search_placeholder_hashtags">"해시태그 검색"</string>
-    <string name="search_placeholder_unified">"사용자, 음악, 영화, 해시태그 검색"</string>
+    <string name="search_placeholder_unified">"음악, 멤버, 영화, 해시태그 검색"</string>
     <string name="search_no_matches">"결과가 없어요."</string>
     <string name="search_filter_all_chip">"전체"</string>
     <string name="search_trending_songs_title">"인기 곡"</string>

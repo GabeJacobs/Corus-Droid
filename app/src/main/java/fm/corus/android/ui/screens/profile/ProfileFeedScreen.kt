@@ -74,6 +74,8 @@ fun ProfileFeedScreen(
     onNavigateToLikes: (String) -> Unit = {},
     onNavigateToHashtag: (String) -> Unit = {},
     onNavigateToSong: (CymbalTrack) -> Unit = {},
+    onNavigateToSongFromPost: (CymbalTrack, String) -> Unit = { track, _ -> onNavigateToSong(track) },
+    onNavigateToDiscoveryPost: (String) -> Unit = {},
     onNavigateToSavedSong: ((CymbalTrack, fm.corus.android.domain.SongSetlistContext) -> Unit)? = null,
     onNavigateToFilm: (String) -> Unit = {},
     onRepost: (CymbalPost) -> Unit = {},
@@ -365,9 +367,11 @@ fun ProfileFeedScreen(
                             val song = saved.track.song.withLiveDisplayArtwork()
                             val setlist = saved.setlist
                             if (setlist != null && onNavigateToSavedSong != null) onNavigateToSavedSong(song, setlist)
+                            else if (saved.discoveryPostId != null) onNavigateToSongFromPost(song, saved.discoveryPostId)
                             else onNavigateToSong(song)
                         },
                         onUser = onNavigateToUser,
+                        onDiscoveryPost = onNavigateToDiscoveryPost,
                         onViewSet = { live.viewModel.showSavedSetlist(saved) },
                         onUnsave = { live.viewModel.removeSavedTrack(saved) },
                         onArtist = onNavigateToArtist,
@@ -513,7 +517,7 @@ fun ProfileFeedScreen(
                         if (post.isMovie) {
                             onNavigateToFilm(post.movieId ?: "")
                         } else {
-                            onNavigateToSong(post.track)
+                            onNavigateToSongFromPost(post.track, post.id)
                         }
                     },
                     onVoiceNotePlayed = { viewModel.analyticsService.logVoiceNotePlayed() },
@@ -600,6 +604,7 @@ fun ProfileFeedScreen(
         musicService = musicService,
         backCoverStateFor = ::backCoverStateFor,
         onNavigateToSong = onNavigateToSong,
+        onNavigateToSongFromPost = onNavigateToSongFromPost,
         onNavigateToFilm = onNavigateToFilm,
         onRepost = onRepost,
         onPostDeleted = { if (posts.size <= 1) onBack() },

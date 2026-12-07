@@ -20,6 +20,7 @@ class CymbalUserToOtherProfileRouteTest {
             avatarURL = "https://example.com/avatar.jpg",
             avatarThumbURL = "https://example.com/thumb.jpg",
             bio = "hello",
+            website = "https://example.com",
             isVerified = true,
             isClubMember = true,
             followerCount = 12,
@@ -35,6 +36,7 @@ class CymbalUserToOtherProfileRouteTest {
         assertEquals("Jacqueline Hall-Benchaib", route.initialDisplayName)
         assertEquals("cliftonhall1983", route.initialUsername)
         assertEquals("hello", route.initialBio)
+        assertEquals(true, route.initialHasWebsite)
         assertEquals(true, route.initialIsVerified)
         assertEquals(true, route.initialIsClubMember)
         assertEquals(true, route.initialIsFollowing)
@@ -58,6 +60,7 @@ class CymbalUserToOtherProfileRouteTest {
         assertNull(route.initialDisplayName)
         assertNull(route.initialUsername)
         assertNull(route.initialBio)
+        assertEquals(false, route.initialHasWebsite)
         assertNull(route.initialIsFollowing)
     }
 }

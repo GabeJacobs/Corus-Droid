@@ -23,6 +23,33 @@ import org.robolectric.annotation.Config
 class LiveMiniPlayerControlsTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun songCreditFollowsTheCurrentDJ() {
+        val vm = mock<LiveViewModel>()
+        whenever(vm.profile).thenReturn(MutableStateFlow(null))
+        whenever(vm.serverTime()).thenReturn(1_000L)
+        val guest = mapOf("uid" to "guest", "displayName" to "isa")
+        val song = mapOf("id" to "song", "title" to "First song", "durationMs" to 180_000)
+        val fields = mapOf(
+            "hostId" to "host", "hostUsername" to "gabe", "status" to "playing",
+            "current" to song, "djs" to listOf(guest), "startedAt" to 1, "deadline" to 180_001,
+        )
+        val state = mutableStateOf(LiveUiState(uid = "listener", room = LiveRoom("room", fields), minimized = true))
+        compose.setContent { LiveMiniPlayer(state.value, vm) }
+        compose.onNodeWithContentDescription("@gabe").assertIsDisplayed()
+
+        compose.runOnIdle {
+            val next = song + mapOf("id" to "next", "title" to "Second song", "playedBy" to guest)
+            state.value = state.value.copy(room = LiveRoom("room", fields + ("current" to next)))
+        }
+        compose.onNodeWithContentDescription("@isa").assertIsDisplayed()
+        compose.onNodeWithContentDescription("@gabe").assertDoesNotExist()
+
+        compose.runOnIdle {
+            state.value = state.value.copy(room = LiveRoom("room", fields + ("status" to "waiting")))
+        }
+        compose.onNodeWithContentDescription("@gabe").assertIsDisplayed()
+    }
+
     @Test fun unavailableSpotifySongDoesNotAskListenerToConnectAProvider() {
         val vm = mock<LiveViewModel>()
         whenever(vm.profile).thenReturn(MutableStateFlow(null))

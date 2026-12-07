@@ -1,5 +1,6 @@
 package fm.corus.android.ui.screens.feed
 
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.domain.collectionArtworkUrl
 import fm.corus.android.ui.components.rememberGuardedSheetState
 
@@ -122,6 +123,8 @@ fun SongDetailScreen(
     setlistRoomId: String? = null,
     setlistPlayRevision: Long? = null,
     setlistDJId: String? = null,
+    saveOrigin: SongSaveOrigin? = null,
+    discoveryPostId: String? = null,
     viewModel: SongDetailViewModel = hiltViewModel(),
     onBack: () -> Unit = {},
     onNavigateToUser: (String) -> Unit = {},
@@ -274,7 +277,7 @@ fun SongDetailScreen(
 
     val setlist = setlistRoomId?.let { fm.corus.android.domain.SongSetlistContext(it, setlistPlayRevision, setlistDJId) }
     val bookmark: @Composable (Color) -> Unit = { tint ->
-        SongBookmarkControl(composeTrack, setlist, tint = tint, viewModel = viewModel)
+        SongBookmarkControl(composeTrack, setlist, tint = tint, viewModel = viewModel, saveOrigin = saveOrigin, discoveryPostId = discoveryPostId)
     }
 
     if (showLikeAllConfirmation) {
@@ -610,6 +613,8 @@ fun SongDetailScreen(
                                     soundcloudId = effectiveSoundcloudId,
                                     soundcloudPermalinkUrl = effectiveSoundcloudPermalinkUrl,
                                     setlist = setlist,
+                                    saveOrigin = saveOrigin,
+                                    discoveryPostId = discoveryPostId,
                                 )
                             },
                         contentAlignment = Alignment.Center,

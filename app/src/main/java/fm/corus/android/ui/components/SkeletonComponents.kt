@@ -2,6 +2,7 @@ package fm.corus.android.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -21,12 +22,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
@@ -34,6 +39,7 @@ import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.valentinilk.shimmer.shimmer
+import fm.corus.android.data.model.VinylStyle
 import fm.corus.android.ui.theme.CorusColors
 import fm.corus.android.ui.theme.CorusMotion
 import fm.corus.android.ui.theme.CorusSpacing
@@ -434,6 +440,7 @@ fun SkeletonProfileView(
     // passing false starts at the avatar row — same as the loaded other profile.
     showIconHeaderRow: Boolean = true,
     reserveCityLine: Boolean = false,
+    showDetails: Boolean = true,
 ) {
     val headerHPad = CorusSpacing.lg
     // Both loaded profile headers render their avatar at 88dp. Keep the
@@ -445,7 +452,7 @@ fun SkeletonProfileView(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shimmer(),
+            .then(if (showIconHeaderRow) Modifier.shimmer() else Modifier),
     ) {
         if (showIconHeaderRow) {
             SkeletonOwnProfileTitleRow()
@@ -458,7 +465,7 @@ fun SkeletonProfileView(
                 .padding(horizontal = identityHPad)
                 .then(
                     if (showIconHeaderRow) Modifier
-                    else Modifier.padding(top = CorusSpacing.sm),
+                    else Modifier.padding(top = CorusSpacing.sm).shimmer(),
                 ),
             verticalAlignment = if (reserveCityLine) Alignment.Top else Alignment.CenterVertically,
         ) {
@@ -474,11 +481,15 @@ fun SkeletonProfileView(
             SkeletonProfileStatsColumn(reserveCityLine = reserveCityLine)
         }
 
-        // Live headers: bio then Edit/Share or Follow/Message + playlist.
-        SkeletonProfileBioBlock(horizontalPadding = identityHPad)
-        SkeletonProfileActionRow(horizontalPadding = headerHPad)
-
-        Spacer(modifier = Modifier.height(CorusSpacing.lg))
+        if (showDetails) {
+            if (showIconHeaderRow) {
+                SkeletonProfileBioBlock(horizontalPadding = identityHPad)
+                SkeletonProfileActionRow(horizontalPadding = headerHPad)
+            } else {
+                OtherProfileSkeletonDetails()
+            }
+            Spacer(modifier = Modifier.height(CorusSpacing.lg))
+        }
     }
 }
 
@@ -488,6 +499,7 @@ fun SkeletonProfileWithAvatar(
     avatarURL: String?,
     avatarThumbURL: String? = null,
     reserveCityLine: Boolean = false,
+    showDetails: Boolean = true,
     avatar: (@Composable () -> Unit)? = null,
 ) {
     val headerHPad = CorusSpacing.lg
@@ -521,12 +533,10 @@ fun SkeletonProfileWithAvatar(
             )
         }
 
-        Column(modifier = Modifier.shimmer()) {
-            SkeletonProfileBioBlock(horizontalPadding = headerHPad)
-            SkeletonProfileActionRow(horizontalPadding = headerHPad)
+        if (showDetails) {
+            OtherProfileSkeletonDetails()
+            Spacer(modifier = Modifier.height(CorusSpacing.lg))
         }
-
-        Spacer(modifier = Modifier.height(CorusSpacing.lg))
     }
 }
 
@@ -666,17 +676,66 @@ private fun SkeletonProfileBioBlock(horizontalPadding: Dp) {
 }
 
 @Composable
-private fun SkeletonProfileActionRow(horizontalPadding: Dp) {
+internal fun OtherProfileSkeletonDetails(
+    reserveBioLine: Boolean = true,
+    reserveWebsiteLine: Boolean = false,
+    showActions: Boolean = true,
+    showMessage: Boolean = true,
+) {
+    val hasInfo = reserveBioLine || reserveWebsiteLine
+    val lineHeight = with(LocalDensity.current) { 18.sp.toDp() }
+    Column(modifier = Modifier.shimmer()) {
+        if (hasInfo) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CorusSpacing.lg)
+                    .padding(top = CorusSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(CorusSpacing.xxs),
+            ) {
+                if (reserveBioLine) ProfileInfoSkeletonLine(width = 150.dp, lineHeight = lineHeight)
+                if (reserveWebsiteLine) ProfileInfoSkeletonLine(width = 140.dp, lineHeight = lineHeight)
+            }
+        }
+        if (showActions) {
+            SkeletonProfileActionRow(
+                horizontalPadding = CorusSpacing.lg,
+                topPadding = CorusSpacing.sm + if (hasInfo) 0.dp else CorusSpacing.profileEmptyInfoActionsExtra,
+                showMessage = showMessage,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileInfoSkeletonLine(width: Dp, lineHeight: Dp) {
+    Box(modifier = Modifier.height(lineHeight), contentAlignment = Alignment.CenterStart) {
+        Box(
+            modifier = Modifier
+                .width(width)
+                .height(12.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(CorusColors.Skeleton),
+        )
+    }
+}
+
+@Composable
+private fun SkeletonProfileActionRow(
+    horizontalPadding: Dp,
+    topPadding: Dp = CorusSpacing.sm,
+    showMessage: Boolean = true,
+) {
     val pillShape = RoundedCornerShape(50)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding)
-            .padding(top = CorusSpacing.sm),
+            .padding(top = topPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CorusSpacing.sm),
     ) {
-        repeat(2) {
+        repeat(if (showMessage) 2 else 1) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -704,6 +763,8 @@ fun SkeletonProfileGrid(
     showFeatured: Boolean = true,
     isFilmStyle: Boolean = false,
     frameStyle: fm.corus.android.data.model.FrameStyle = fm.corus.android.data.model.FrameStyle.BLACK,
+    blendsWithProfileHeader: Boolean = false,
+    featuredVinylStyle: VinylStyle? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -715,7 +776,7 @@ fun SkeletonProfileGrid(
                 // itself isn't shimmered.
                 SkeletonFeaturedMoviePoster(frameStyle = frameStyle)
             } else {
-                SkeletonFeaturedCymbal()
+                SkeletonFeaturedCymbal(blendsWithProfileHeader, featuredVinylStyle)
             }
         }
 
@@ -1698,7 +1759,56 @@ fun SkeletonFeaturedMoviePoster(frameStyle: fm.corus.android.data.model.FrameSty
 
 // 13. SkeletonFeaturedCymbal — Large rectangle for featured post area
 @Composable
-fun SkeletonFeaturedCymbal() {
+fun SkeletonFeaturedCymbal(
+    blendsWithProfileHeader: Boolean = false,
+    vinylStyle: VinylStyle? = null,
+) {
+    if (blendsWithProfileHeader) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().background(featuredMusicBackdrop(true)),
+        ) {
+            val width = maxWidth
+            val canvasHeight = width * (vinylStyle ?: VinylStyle.BLACK).canvasRatio
+            Box(
+                Modifier.fillMaxWidth().height(canvasHeight - CorusSpacing.md).clipToBounds(),
+            ) {
+                if (vinylStyle != null) {
+                    Box(
+                        modifier = Modifier
+                            .offset(y = -CorusSpacing.md)
+                            .wrapContentSize(Alignment.TopStart, unbounded = true)
+                            .size(width, canvasHeight)
+                            .shimmer(),
+                    ) {
+                        Image(
+                            painter = painterResource(featuredVinylDrawable(vinylStyle)),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            colorFilter = ColorFilter.tint(CorusColors.Skeleton),
+                            contentScale = ContentScale.FillBounds,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(x = width * vinylStyle.artXFrac, y = canvasHeight * vinylStyle.artYFrac)
+                                .size(width * vinylStyle.artSizeFrac)
+                                .background(CorusColors.Skeleton),
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = CorusSpacing.lg, vertical = CorusSpacing.sm)
+                    .shimmer(),
+                verticalArrangement = Arrangement.spacedBy(CorusSpacing.xxs),
+            ) {
+                ProfileInfoSkeletonLine(width = 130.dp, lineHeight = 14.dp)
+                ProfileInfoSkeletonLine(width = 90.dp, lineHeight = 11.dp)
+            }
+        }
+        return
+    }
     // Single block matching the real FeaturedCymbalView canvas height
     // (w * 448/585). The real view overlays the title/artist row at the BOTTOM
     // of this same area, so it adds no height below the art. Earlier this

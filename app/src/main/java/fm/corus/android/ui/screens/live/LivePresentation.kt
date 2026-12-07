@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.navigation.NavDestination.Companion.hasRoute
 import fm.corus.android.ui.navigation.LiveSetlistRoute
+import fm.corus.android.ui.navigation.SongDetailRoute
 import androidx.navigation.NavHostController
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
@@ -80,7 +81,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import fm.corus.android.R
-import fm.corus.android.data.model.CymbalTrack
 import fm.corus.android.data.model.MusicService
 import fm.corus.android.domain.AppleMusicPlayback
 import fm.corus.android.domain.SpotifyPlaybackService
@@ -421,16 +421,17 @@ private fun LiveMiniAvatarStack(room: LiveRoom) {
     }
 }
 
+internal fun LiveNavigationState.roomForLiveAvatar(uid: String, now: Long): LiveRoom? {
+    if (uid.isBlank()) return null
+    fun matches(room: LiveRoom) = room.active(now) &&
+        (room.host.uid == uid || room.djs.any { it.text("uid") == uid })
+    return currentRoom?.takeIf(::matches) ?: discovery.firstOrNull(::matches)
+}
+
 @Composable
 internal fun LivePostAuthorAvatar(uid: String, onProfileTap: () -> Unit, avatar: @Composable () -> Unit) {
     val live = LocalLiveNavigation.current
-    val now = System.currentTimeMillis()
-    val room = live?.state?.let { state ->
-        fun matches(room: LiveRoom) = room.host.uid == uid && uid.isNotBlank() &&
-            room.status != "ended" && room.leaseUntil > now
-
-        state.currentRoom?.takeIf(::matches) ?: state.discovery.firstOrNull(::matches)
-    }
+    val room = live?.state?.roomForLiveAvatar(uid, System.currentTimeMillis())
     if (room == null) {
         Box(Modifier.clickable(onClick = onProfileTap)) { avatar() }
         return
@@ -454,17 +455,12 @@ internal fun LivePostAuthorAvatar(uid: String, onProfileTap: () -> Unit, avatar:
 @Composable
 internal fun LiveProfileAvatar(uid: String, showPhoto: () -> Unit, avatar: @Composable () -> Unit) {
     val live = LocalLiveNavigation.current
-    fun matches(room: LiveRoom) = uid.isNotBlank() && room.status != "ended" &&
-        (room.host.uid == uid || room.djs.any { it.text("uid") == uid })
-    // The joined room is authoritative, including private rooms and DJ changes
-    // that have not reached discovery yet.
-    val currentRoom = live?.state?.currentRoom
-    val room = currentRoom?.takeIf(::matches)
-        ?: live?.state?.discovery?.firstOrNull(::matches)
-    if (room == null || live == null) {
+    val room = live?.state?.roomForLiveAvatar(uid, System.currentTimeMillis())
+    if (room == null) {
         Box(Modifier.clickable(onClick = showPhoto)) { avatar() }
         return
     }
+    val currentRoom = live.state.currentRoom
     Box(
         Modifier.drawBehind {
             // iOS strokes an 8-point larger circle inside its bounds, without
@@ -521,8 +517,13 @@ internal fun LiveMiniPlayer(
         }
     }
     val track = room.miniPlayerTrack(now)
+    val playingDJ = if (track != null && room.voiceMode != "talk") liveBrowseDJ(room) else room.host
+    val username = if (playingDJ.uid == room.host.uid) {
+        profile?.username?.takeIf { it.isNotBlank() } ?: room.host.username
+    } else playingDJ.username
+    val djHandle = "@${username.removePrefix("@")}"
     val djs = remember(room.djs) { room.djs.map(LivePerson::parse).filter { it.uid.isNotBlank() } }
-    val ready = state.audioReady || isHost
+    val ready = !mounted || state.audioReady || isHost
     val canLike = mounted && state.audioReady && room.canLikeFromMiniPlayer(state.uid, now)
     val transitioning = room.pendingSkip != null
     val hasNextSong = room.nextTrack != null
@@ -533,19 +534,19 @@ internal fun LiveMiniPlayer(
     val artwork = track?.song?.takeIf { room.pausedAt == null }?.liveDisplayArtwork
     val roomTitle = room.customTitle.trim()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    var showDJNames by remember(room.id, roomTitle) { mutableStateOf(false) }
+    var showDJName by remember(room.id, roomTitle) { mutableStateOf(false) }
     val rotateIdentity = roomTitle.isNotEmpty() && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     LaunchedEffect(room.id, roomTitle, rotateIdentity) {
-        showDJNames = false
+        showDJName = false
         if (rotateIdentity) {
             while (true) {
                 delay(4500)
-                showDJNames = !showDJNames
+                showDJName = !showDJName
             }
         }
     }
     val identityAlpha by animateFloatAsState(
-        if (roomTitle.isEmpty() || showDJNames) 1f else 0f,
+        if (roomTitle.isEmpty() || showDJName) 1f else 0f,
         tween(if (reducedMotion) 0 else 300),
         label = "Live mini player identity",
     )
@@ -591,24 +592,14 @@ internal fun LiveMiniPlayer(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Box(Modifier.clearAndSetSemantics {
-                        contentDescription = (listOf(roomTitle).filter { it.isNotEmpty() } +
-                            (listOf(room.host) + djs).map { "@${it.username.removePrefix("@")}" }).joinToString(" · ")
+                        contentDescription = listOf(roomTitle, djHandle).filter { it.isNotEmpty() }.joinToString(" · ")
                     }) {
                         if (roomTitle.isNotEmpty()) {
                             LiveText(roomTitle, CorusFont.custom(weight = 800, size = 12),
                                 modifier = Modifier.alpha(1f - identityAlpha), lines = 1)
                         }
-                        Row(Modifier.alpha(identityAlpha), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            val nameStyle = CorusFont.custom(weight = 800, size = 12)
-                            LiveText(
-                                "@" + (profile?.username?.takeIf { it.isNotBlank() } ?: room.host.username).removePrefix("@"),
-                                nameStyle, lines = 1,
-                            )
-                            if (djs.isNotEmpty()) {
-                                LiveText(djs.joinToString(separator = " · ", prefix = "· ") { "@${it.username.removePrefix("@")}" },
-                                    nameStyle, lines = 1)
-                            }
-                        }
+                        LiveText(djHandle, CorusFont.custom(weight = 800, size = 12),
+                            modifier = Modifier.alpha(identityAlpha), lines = 1)
                     }
                     MarqueeText(
                         when {
@@ -679,7 +670,7 @@ private fun LiveRoomSheet(
     parkInsetPx: Float,
     showMini: Boolean,
     openProfile: (String) -> Unit,
-    openSongDetails: (CymbalTrack) -> Unit,
+    openSongDetails: (SongDetailRoute) -> Unit,
     showingSongDetails: Boolean,
 ) {
     val dragState = expansion.draggableState
@@ -759,7 +750,7 @@ internal fun BoxScope.LivePresentation(
     vm: LiveViewModel,
     profileDetails: @Composable (String, () -> Unit) -> Unit,
     setlistNavController: NavHostController? = null,
-    songDetails: @Composable (CymbalTrack, () -> Unit) -> Unit,
+    songDetails: @Composable (SongDetailRoute, () -> Unit) -> Unit,
     roomExpansion: PlayerExpansionState,
     parkInsetPx: Float,
     showMini: Boolean = true,
@@ -771,7 +762,7 @@ internal fun BoxScope.LivePresentation(
     val visibleRoom = state.presentedRoom
     val expandedRoom = visibleRoom?.takeUnless { state.minimized }
     val darkRoomTheme = LocalCorusDarkTheme.current || state.usesDarkRoomAppearance
-    var selectedSong by remember(state.uid) { mutableStateOf<CymbalTrack?>(null) }
+    var selectedSong by remember(state.uid) { mutableStateOf<SongDetailRoute?>(null) }
     var profileUserId by remember(state.uid, visibleRoom?.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(state.minimized) {
         if (state.minimized) profileUserId = null
@@ -814,8 +805,8 @@ internal fun BoxScope.LivePresentation(
             profileUserId?.takeIf { expandedRoom != null }?.let { userId ->
                 profileDetails(userId) { profileUserId = null }
             }
-            selectedSong?.let { track ->
-                songDetails(track) { selectedSong = null }
+            selectedSong?.let { route ->
+                songDetails(route) { selectedSong = null }
             }
         }
     }

@@ -89,6 +89,8 @@ const val CATALOG_SCROLL_TO_TRACK_KEY = "catalogScrollToTrack"
     val setlistRoomId: String? = null,
     val setlistPlayRevision: Long? = null,
     val setlistDJId: String? = null,
+    val saveOrigin: String? = null,
+    val discoveryPostId: String? = null,
 )
 @Serializable data class FilmDetailRoute(
     val movieId: String,
@@ -119,6 +121,8 @@ const val CATALOG_SCROLL_TO_TRACK_KEY = "catalogScrollToTrack"
     val initialIsFollowing: Boolean? = null,
     /** Map → profile: reserve the city-height identity skeleton (iOS `expectMapCity`). */
     val expectMapCity: Boolean = false,
+    val initialHasWebsite: Boolean = false,
+    val initialMediaTabs: List<Int> = emptyList(),
 )
 @Serializable data class ProfileByUsernameRoute(val username: String)
 @Serializable data class FollowListRoute(
@@ -178,6 +182,7 @@ const val CATALOG_SCROLL_TO_TRACK_KEY = "catalogScrollToTrack"
     /** Mini-player "return to origin": scroll the Popular list to this catalog
      *  track id once the page loads. Null for ordinary artist-page navigation. */
     val scrollToTrackId: String? = null,
+    val saveOrigin: String? = null,
 )
 @Serializable data class AlbumPageRoute(
     /** Spotify album id, or `am:{appleAlbumId}` for Apple-resolved albums —

@@ -871,7 +871,7 @@ fun MainTabScreen(
         )
     }
 
-    // A recovered room opens setup before it can be expanded as a mounted Live room.
+    // A recovered room can show the mini-player before its Live session is mounted.
     if (showLiveMini && liveState.room == null && !citySheetOpen) {
         LiveMiniPlayer(
             liveState, liveViewModel,
@@ -1231,7 +1231,7 @@ fun MainTabScreen(
             }
         },
         setlistNavController = navControllers[selectedTab],
-        songDetails = { track, close ->
+        songDetails = { route, close ->
             val songNav = rememberNavController()
             fun leaveSheetFor(action: () -> Unit) {
                 close()
@@ -1243,7 +1243,7 @@ fun MainTabScreen(
                 sheetState = rememberGuardedSheetState(skipPartiallyExpanded = true),
             ) {
                 CorusSystemBars()
-                NavHost(songNav, startDestination = track.toSongDetailRoute(), modifier = Modifier.fillMaxHeight(.94f)) {
+                NavHost(songNav, startDestination = route, modifier = Modifier.fillMaxHeight(.94f)) {
                     composable<SongDetailRoute> { entry ->
                         SongDetailDestination(
                             route = entry.toRoute<SongDetailRoute>(),

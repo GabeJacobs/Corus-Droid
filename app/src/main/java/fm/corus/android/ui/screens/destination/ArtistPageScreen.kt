@@ -78,6 +78,7 @@ import fm.corus.android.data.model.CymbalTrack
 import fm.corus.android.data.model.MusicVideo
 import fm.corus.android.data.model.ArtistTourDate
 import fm.corus.android.domain.CatalogPlaybackOrigin
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.domain.toQueuedTrack
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -156,6 +157,7 @@ fun ArtistPageScreen(
     artistId: String,
     nameHint: String? = null,
     imageUrlHint: String? = null,
+    saveOrigin: SongSaveOrigin? = null,
     /** Mini-player "return to origin": scroll the Popular list to this catalog
      *  track id once loaded, expanding the list if it sits below the fold. */
     scrollToTrackId: String? = null,
@@ -604,7 +606,7 @@ fun ArtistPageScreen(
                 // through the rest of the list. Built inline (the LazyListScope
                 // block is not a @Composable context, so no remember here); it
                 // only rebuilds when the screen recomposes, not per playback tick.
-                val popularQueue = topTracks.map { it.toQueuedTrack(artistOrigin) }
+                val popularQueue = topTracks.map { it.toQueuedTrack(artistOrigin).copy(saveOrigin = saveOrigin) }
                 if (topTracks.isNotEmpty()) {
                     item {
                         DestinationSectionHeader(stringResource(fm.corus.android.localization.CorusStrings.destination_popular))
@@ -630,7 +632,8 @@ fun ArtistPageScreen(
                                 } else {
                                     track
                                 }
-                                onNavigateToSong(seeded.toSongDetailRoute())
+                                if (saveOrigin != null) viewModel.nowPlayingManager.stageCatalogQueue(popularQueue)
+                                onNavigateToSong(seeded.toSongDetailRoute().copy(saveOrigin = saveOrigin?.wireValue))
                             },
                             onPreviewStarted = {
                                 viewModel.analyticsService.logArtistSongPreviewed(artistId, track.id)

@@ -622,7 +622,7 @@
     <string name="search_placeholder_songs">"Search for a song"</string>
     <string name="search_placeholder_films">"Search for a film"</string>
     <string name="search_placeholder_hashtags">"Search hashtags"</string>
-    <string name="search_placeholder_unified">"Search users, music, film, hashtags"</string>
+    <string name="search_placeholder_unified">"Search music, people, film, hashtags"</string>
     <string name="search_no_matches">"No matches."</string>
     <string name="search_filter_all_chip">"All"</string>
     <string name="search_trending_songs_title">"Trending songs"</string>

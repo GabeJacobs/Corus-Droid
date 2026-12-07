@@ -1,5 +1,6 @@
 package fm.corus.android.ui.screens.search
 
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.ui.screens.destination.CatalogTrackRow
 
 import android.Manifest
@@ -52,6 +53,8 @@ import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartToy
@@ -85,6 +88,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import fm.corus.android.ui.components.shareCorusInvite
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -162,12 +166,12 @@ import androidx.lifecycle.compose.currentStateAsState
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyRow
 
-enum class SearchTab(val labelRes: Int) {
-    LIVE(fm.corus.android.localization.CorusStrings.live_browse_tab),
-    USERS(fm.corus.android.localization.CorusStrings.search_tab_users),
-    SONGS(fm.corus.android.localization.CorusStrings.search_tab_songs),
-    FILMS(fm.corus.android.localization.CorusStrings.search_tab_films),
-    HASHTAGS(fm.corus.android.localization.CorusStrings.search_tab_hashtags),
+enum class SearchTab(val labelRes: Int, val searchIndex: Int) {
+    LIVE(fm.corus.android.localization.CorusStrings.live_browse_tab, 4),
+    SONGS(fm.corus.android.localization.CorusStrings.search_tab_songs, 1),
+    USERS(fm.corus.android.localization.CorusStrings.search_tab_people, 0),
+    FILMS(fm.corus.android.localization.CorusStrings.search_tab_films, 2),
+    HASHTAGS(fm.corus.android.localization.CorusStrings.search_tab_hashtags, 3),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -180,6 +184,8 @@ fun SearchScreen(
     onNavigateToConcert: (String) -> Unit = {},
     onNavigateToUser: (CymbalUser) -> Unit = {},
     onNavigateToSong: (CymbalTrack) -> Unit = {},
+    onNavigateToSearchSong: (CymbalTrack) -> Unit = onNavigateToSong,
+    onNavigateToTrendingSong: (CymbalTrack) -> Unit = onNavigateToSong,
     onNavigateToFilm: (FilmDetailRoute) -> Unit = {},
     onNavigateToSuggestedUsers: (title: String, useRowLayout: Boolean, source: String) -> Unit = { _, _, _ -> },
     onNavigateToContactFriends: () -> Unit = {},
@@ -215,6 +221,10 @@ fun SearchScreen(
     val navigateToSong: (CymbalTrack) -> Unit = { destination ->
         dismissSearchInput()
         onNavigateToSong(destination)
+    }
+    val navigateToTrendingSong: (CymbalTrack) -> Unit = { destination ->
+        dismissSearchInput()
+        onNavigateToTrendingSong(destination)
     }
     val navigateToFilm: (FilmDetailRoute) -> Unit = { destination ->
         dismissSearchInput()
@@ -351,7 +361,7 @@ fun SearchScreen(
     }
 
     val activeTabIndex by viewModel.activeTab.collectAsState()
-    val activeTab = if (activeTabIndex == 4) SearchTab.LIVE else SearchTab.entries[activeTabIndex + 1]
+    val activeTab = SearchTab.entries.firstOrNull { it.searchIndex == activeTabIndex } ?: SearchTab.LIVE
     val hasSearchQuery = searchQuery.isNotBlank()
     val searchHasError by viewModel.searchHasError.collectAsState()
     val isConnected by viewModel.isConnected.collectAsState()
@@ -402,7 +412,8 @@ fun SearchScreen(
     // nav callbacks is what makes every result type (not just users) show up in
     // the "Recent" list — the user path already records via onUserSelected.
     val recordAndNavArtist: (fm.corus.android.ui.navigation.ArtistPageRoute) -> Unit = { route ->
-        viewModel.recordRecent(RecentSearchItem.fromArtist(route)); navigateToArtist(route)
+        viewModel.recordRecent(RecentSearchItem.fromArtist(route))
+        navigateToArtist(route.copy(saveOrigin = SongSaveOrigin.SEARCH.wireValue))
     }
     val recordAndNavAlbum: (fm.corus.android.ui.navigation.AlbumPageRoute) -> Unit = { route ->
         viewModel.recordRecent(RecentSearchItem.fromAlbum(route)); navigateToAlbum(route)
@@ -414,7 +425,9 @@ fun SearchScreen(
         viewModel.recordRecent(RecentSearchItem.fromFilm(route)); navigateToFilm(route)
     }
     val recordAndNavSong: (CymbalTrack) -> Unit = { track ->
-        viewModel.recordRecent(RecentSearchItem.fromTrack(track)); navigateToSong(track)
+        viewModel.recordRecent(RecentSearchItem.fromTrack(track))
+        dismissSearchInput()
+        onNavigateToSearchSong(track)
     }
     val recordAndNavHashtag: (String) -> Unit = { name ->
         viewModel.recordRecent(RecentSearchItem.fromHashtag(name)); navigateToHashtag(name)
@@ -454,7 +467,7 @@ fun SearchScreen(
     }
     LaunchedEffect(browsePagerState) {
         snapshotFlow { browsePagerState.settledPage }.collect { page ->
-            if (page != pagerActiveTab.value) viewModel.setActiveTab(if (page == 0) 4 else page - 1)
+            if (page != pagerActiveTab.value) viewModel.setActiveTab(SearchTab.entries[page].searchIndex)
         }
     }
     val browsePagerOffset = browsePagerState.currentPage + browsePagerState.currentPageOffsetFraction
@@ -625,7 +638,7 @@ fun SearchScreen(
                         }
                     } else {
                         searchHaptics.impact(HapticManager.ImpactStyle.LIGHT)
-                        viewModel.setActiveTab(if (tab == SearchTab.LIVE) 4 else tab.ordinal - 1)
+                        viewModel.setActiveTab(tab.searchIndex)
                         searchScope.launch {
                             browsePagerState.animateScrollToPage(tab.ordinal, animationSpec = tween(180))
                         }
@@ -729,7 +742,7 @@ fun SearchScreen(
                                     isLoading = isTrendingLoading,
                                     nowPlaying = viewModel.nowPlayingManager,
                                     viewModel = viewModel,
-                                    onSongTap = navigateToSong,
+                                    onSongTap = navigateToTrendingSong,
                                     onSeeAll = { onNavigateToTrending("songs") },
                                 )
                                 compactTrendingAlbumsSection(
@@ -755,7 +768,7 @@ fun SearchScreen(
                                         onArtistTap = { artist ->
                                             searchScope.launch {
                                                 val route = viewModel.resolveTrendingArtist(artist)
-                                                if (route != null) navigateToArtist(route)
+                                                if (route != null) navigateToArtist(route.copy(saveOrigin = SongSaveOrigin.TRENDING.wireValue))
                                                 else android.widget.Toast.makeText(
                                                     searchContext,
                                                     searchContext.getString(fm.corus.android.localization.CorusStrings.post_toast_artist_not_found),
@@ -797,7 +810,7 @@ fun SearchScreen(
                                 isLoading = isTrendingLoading,
                                 window = trendingSongsWindow,
                                 onWindowChange = { viewModel.setTrendingSongsWindow(it) },
-                                onSongTap = navigateToSong,
+                                onSongTap = navigateToTrendingSong,
                                 nowPlaying = viewModel.nowPlayingManager,
                                 beforeHeader = {
                                     if (artistsOnCorusSectionEnabled) {
@@ -917,6 +930,7 @@ fun SearchScreen(
                             )
                             UnifiedSearchFilter.MUSIC -> SongSearchResultsList(
                                 listState = songsListState,
+                                viewModel = viewModel,
                                 tracks = songSearchResults,
                                 isSearching = isSearching,
                                 onSongTap = recordAndNavSong,
@@ -983,12 +997,13 @@ fun SearchScreen(
                             onNavigateToSuggestedUsers = onNavigateToSuggestedUsers,
                             onNavigateToContactFriends = onNavigateToContactFriends,
                             onNavigateToSong = navigateToSong,
+                            onNavigateToTrendingSong = navigateToTrendingSong,
                             onNavigateToFilm = navigateToFilm,
                             onNavigateToHashtag = navigateToHashtag,
                             onNavigateToArtist = { artist ->
                                 searchScope.launch {
                                     val route = viewModel.resolveTrendingArtist(artist)
-                                    if (route != null) navigateToArtist(route)
+                                    if (route != null) navigateToArtist(route.copy(saveOrigin = SongSaveOrigin.TRENDING.wireValue))
                                     else android.widget.Toast.makeText(
                                         searchContext,
                                         searchContext.getString(fm.corus.android.localization.CorusStrings.post_toast_artist_not_found),
@@ -1022,9 +1037,14 @@ fun SearchScreen(
                         // open (the flow reflects storage).
                         when (item) {
                             is RecentSearchItem.UserEntry -> navigateToUser(item.toUser())
-                            is RecentSearchItem.ArtistEntry -> navigateToArtist(item.toRoute())
+                            is RecentSearchItem.ArtistEntry -> navigateToArtist(
+                                item.toRoute().copy(saveOrigin = SongSaveOrigin.SEARCH.wireValue),
+                            )
                             is RecentSearchItem.AlbumEntry -> navigateToAlbum(item.toRoute())
-                            is RecentSearchItem.SongEntry -> navigateToSong(item.toTrack())
+                            is RecentSearchItem.SongEntry -> {
+                                dismissSearchInput()
+                                onNavigateToSearchSong(item.toTrack())
+                            }
                             is RecentSearchItem.FilmEntry -> navigateToFilm(item.toRoute())
                             is RecentSearchItem.DirectorEntry -> navigateToDirector(item.toRoute())
                             is RecentSearchItem.HashtagEntry -> navigateToHashtag(item.tag)
@@ -1978,7 +1998,7 @@ private fun LazyListScope.compactTrendingSongsSection(
         if (!isLoading && songs.isEmpty()) {
             Text(stringResource(fm.corus.android.localization.CorusStrings.search_nothing_trending), style = CorusFont.caption, color = CorusColors.Secondary, modifier = Modifier.padding(horizontal = CorusSpacing.lg, vertical = CorusSpacing.md))
         } else {
-            CompactDiscoverySongs(songs.map { it.track }, isLoading, nowPlaying, ranked = true, peopleCounts = if (viewModel.trendingSongsPreviewContextEnabled) songs.associate { it.track.id to it.distinctAuthors } else emptyMap(), onSong = onSongTap)
+            CompactDiscoverySongs(songs.map { it.track }, isLoading, nowPlaying, ranked = true, saveOrigin = SongSaveOrigin.TRENDING, peopleCounts = if (viewModel.trendingSongsPreviewContextEnabled) songs.associate { it.track.id to it.distinctAuthors } else emptyMap(), onSong = onSongTap)
         }
     }
 
@@ -2494,6 +2514,7 @@ private fun UnifiedZeroStateContent(
     onNavigateToSuggestedUsers: (title: String, useRowLayout: Boolean, source: String) -> Unit,
     onNavigateToContactFriends: () -> Unit,
     onNavigateToSong: (CymbalTrack) -> Unit,
+    onNavigateToTrendingSong: (CymbalTrack) -> Unit,
     onNavigateToFilm: (FilmDetailRoute) -> Unit,
     onNavigateToHashtag: (String) -> Unit,
     onNavigateToArtist: (TrendingArtist) -> Unit,
@@ -2555,7 +2576,7 @@ private fun UnifiedZeroStateContent(
             isLoading = isTrendingLoading,
             nowPlaying = viewModel.nowPlayingManager,
             viewModel = viewModel,
-            onSongTap = onNavigateToSong,
+            onSongTap = onNavigateToTrendingSong,
             onSeeAll = { onNavigateToTrending("songs") },
         )
         compactTrendingAlbumsSection(
@@ -2678,7 +2699,7 @@ private fun UnifiedFilterChipRow(
             val label = when (filter) {
                 UnifiedSearchFilter.LIVE -> stringResource(fm.corus.android.localization.CorusStrings.live_browse_tab)
                 UnifiedSearchFilter.ALL -> stringResource(fm.corus.android.localization.CorusStrings.concert_tab_all)
-                UnifiedSearchFilter.USERS -> stringResource(fm.corus.android.localization.CorusStrings.search_tab_users)
+                UnifiedSearchFilter.USERS -> stringResource(fm.corus.android.localization.CorusStrings.search_tab_people)
                 UnifiedSearchFilter.MUSIC -> stringResource(
                     if (artistPagesEnabled) fm.corus.android.localization.CorusStrings.search_tab_music
                     else fm.corus.android.localization.CorusStrings.search_tab_songs
@@ -2818,7 +2839,7 @@ internal fun UnifiedAllResults(
                 }
                 val visibleSongs = if (soleSectionExpanded) songResults else songResults.take(4)
                 itemsIndexed(visibleSongs, key = { _, track -> "s-${track.id}" }) { index, track ->
-                    SongSearchRow(track = track, onClick = { onNavigateToSong(track) })
+                    SongSearchRow(track = track, viewModel = viewModel, onClick = { onNavigateToSong(track) })
                     if (index < visibleSongs.lastIndex) {
                         HorizontalDivider(modifier = Modifier.padding(start = 72.dp), color = CorusColors.Divider, thickness = 0.5.dp)
                     }
@@ -2870,7 +2891,7 @@ internal fun UnifiedAllResults(
             item {
                 SectionHeader(
                     icon = "people",
-                    title = stringResource(fm.corus.android.localization.CorusStrings.search_tab_users).uppercase(),
+                    title = stringResource(fm.corus.android.localization.CorusStrings.search_tab_people).uppercase(),
                     showSeeAll = true,
                     onSeeAll = { onSelectFilter(UnifiedSearchFilter.USERS) },
                 )
@@ -3360,7 +3381,7 @@ internal fun TrendingSongsContent(
         songs
             .map { it.track }
             .filter { it.source != TrackSource.TIDAL && it.source != TrackSource.DEEZER }
-            .map { it.toQueuedTrack() }
+            .map { it.toQueuedTrack().copy(saveOrigin = SongSaveOrigin.TRENDING) }
     }
     val header: @Composable () -> Unit = {
         TrendingHeader(iconName = "music", window = window, onWindowChange = onWindowChange)
@@ -4000,6 +4021,7 @@ private fun TrendingDirectorRow(
 @Composable
 private fun SongSearchResultsList(
     listState: LazyListState = rememberLazyListState(),
+    viewModel: SearchViewModel,
     tracks: List<CymbalTrack>,
     isSearching: Boolean,
     onSongTap: (CymbalTrack) -> Unit,
@@ -4081,7 +4103,7 @@ private fun SongSearchResultsList(
                 }
             }
             itemsIndexed(tracks) { index, track ->
-                SongSearchRow(track = track, onClick = { onSongTap(track) })
+                SongSearchRow(track = track, viewModel = viewModel, onClick = { onSongTap(track) })
                 if (index < tracks.lastIndex) {
                     HorizontalDivider(modifier = Modifier.padding(start = 84.dp), color = CorusColors.Divider, thickness = 0.5.dp)
                 }
@@ -4289,7 +4311,18 @@ private fun DirectorSearchRow(
 }
 
 @Composable
-private fun SongSearchRow(track: CymbalTrack, onClick: () -> Unit) {
+private fun SongSearchRow(track: CymbalTrack, viewModel: SearchViewModel, onClick: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val player by viewModel.nowPlayingManager.state.collectAsState()
+    val loadingTrackId by viewModel.nowPlayingManager.loadingTrackId.collectAsState()
+    val current = player.trackId == track.id
+    val playing = current && player.isPlaying
+    val loading = loadingTrackId == track.id
+    val externalUrl = track.tidalLinkOutUrl ?: track.deezerLinkOutUrl
+    val playLabel = stringResource(
+        if (playing) fm.corus.android.localization.CorusStrings.compose_pause_preview
+        else fm.corus.android.localization.CorusStrings.compose_play_preview,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -4299,10 +4332,21 @@ private fun SongSearchRow(track: CymbalTrack, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(CorusSpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.size(CorusSpacing.albumArtThumbnail)) {
+        Box(
+            modifier = Modifier
+                .size(CorusSpacing.albumArtThumbnail)
+                .clip(RoundedCornerShape(CorusSpacing.cornerRadius))
+                .clickable(role = Role.Button, onClickLabel = playLabel) {
+                    if (externalUrl != null) {
+                        runCatching { uriHandler.openUri(externalUrl) }
+                    } else {
+                        viewModel.playSongFromSearch(track)
+                    }
+                },
+        ) {
             AsyncImage(
-                model = track.albumArtURL,
-                contentDescription = track.name,
+                model = track.albumArtLargeURL ?: track.albumArtURL,
+                contentDescription = null,
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(CorusSpacing.cornerRadius)),
                 contentScale = ContentScale.Crop,
             )
@@ -4319,6 +4363,21 @@ private fun SongSearchRow(track: CymbalTrack, onClick: () -> Unit) {
                     fm.corus.android.ui.components.AudiomackBadgeOverlay(
                         modifier = Modifier.align(Alignment.BottomEnd),
                     )
+            }
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (current) 0.4f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp, color = Color.White)
+                } else {
+                    Icon(
+                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = playLabel,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
         Column(
@@ -4744,10 +4803,14 @@ private fun CompactDiscoverySongs(
     tracks: List<CymbalTrack>, loading: Boolean,
     nowPlaying: fm.corus.android.domain.NowPlayingManager,
     ranked: Boolean = false,
+    saveOrigin: SongSaveOrigin? = null,
     peopleCounts: Map<String, Int?> = emptyMap(),
     onSong: (CymbalTrack) -> Unit,
 ) {
-    val queue = remember(tracks) { tracks.filter { it.source != TrackSource.TIDAL && it.source != TrackSource.DEEZER }.map { it.toQueuedTrack() } }
+    val queue = remember(tracks, saveOrigin) {
+        tracks.filter { it.source != TrackSource.TIDAL && it.source != TrackSource.DEEZER }
+            .map { it.toQueuedTrack().copy(saveOrigin = saveOrigin) }
+    }
     Column {
         if (loading) repeat(3) { SkeletonTrendingSongRow() }
         else {

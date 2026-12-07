@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Sensors
@@ -51,7 +52,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.revenuecat.purchases.Package
 import com.revenuecat.purchases.models.Period
 import fm.corus.android.R
-import fm.corus.android.data.model.MusicService
 import fm.corus.android.ui.components.ToastManager
 import fm.corus.android.ui.components.VennDiagramIcon
 import fm.corus.android.ui.theme.CorusColors
@@ -434,6 +434,7 @@ fun CymbalClubOfferScreen(
                 Spacer(modifier = Modifier.height(CorusSpacing.sm))
 
                 val subtitleText = when {
+                    source == PaywallSource.LIVE_CHAT_PHOTO -> stringResource(fm.corus.android.localization.CorusStrings.live_chat_photo_paywall_subtitle)
                     source == PaywallSource.LIVE_HISTORY -> stringResource(fm.corus.android.localization.CorusStrings.club_live_history_subtitle)
                     source == PaywallSource.LIVE_EXPORT -> stringResource(fm.corus.android.localization.CorusStrings.club_live_export_subtitle)
                     source == PaywallSource.LIVE_HOST -> stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle else fm.corus.android.localization.CorusStrings.club_live_host_subtitle)
@@ -464,9 +465,6 @@ fun CymbalClubOfferScreen(
                 // customization; "Unlimited posts" sits mid-list now that the free tier
                 // is generous. Badge yields its slot to Taste Matches (mirrors iOS).
                 val tasteMatchesEnabled = viewModel.remoteConfig.tasteMatchesEnabled
-                // Playlist export has no YouTube Music path yet, so don't advertise
-                // it as a Club perk to a viewer who has YouTube Music selected.
-                val musicService by viewModel.musicServicePreference.current.collectAsState()
                 Column(
                     modifier = Modifier.padding(horizontal = CorusSpacing.xl),
                     verticalArrangement = Arrangement.spacedBy(CorusSpacing.md),
@@ -474,7 +472,7 @@ fun CymbalClubOfferScreen(
                     if (isOnboarding) {
                         ClubOnboardingPaywallContract.benefitStringResources(freePrivateHosting).forEach { OnboardingBenefitRow(it) }
                     } else if (source.isGeneralOffer) {
-                        GeneralClubBenefits(musicService, freePrivateHosting, pastRoomsFirst = source.isLiveSetlistOffer)
+                        GeneralClubBenefits(source, freePrivateHosting)
                     } else {
                         if (source == PaywallSource.LIVE_HOST) {
                             FeatureRow(icon = Icons.Filled.GraphicEq, text = stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_host_public_listening_rooms else fm.corus.android.localization.CorusStrings.club_host_live_listening_rooms))
@@ -924,6 +922,7 @@ fun CymbalClubOfferSheet(
             // otherwise the source's default subtitle ("Remove posting limits").
             val trial = trialDurationText(context, selectedPackage)
             val subtitleText = when {
+                    source == PaywallSource.LIVE_CHAT_PHOTO -> stringResource(fm.corus.android.localization.CorusStrings.live_chat_photo_paywall_subtitle)
                     source == PaywallSource.LIVE_HISTORY -> stringResource(fm.corus.android.localization.CorusStrings.club_live_history_subtitle)
                     source == PaywallSource.LIVE_EXPORT -> stringResource(fm.corus.android.localization.CorusStrings.club_live_export_subtitle)
                 isLiveHost -> stringResource(if (freePrivateHosting) fm.corus.android.localization.CorusStrings.club_live_host_public_subtitle else fm.corus.android.localization.CorusStrings.club_live_host_subtitle)
@@ -951,15 +950,12 @@ fun CymbalClubOfferSheet(
             // Taste Matches feed, then profile customization; "Unlimited posts" sits
             // mid-list now that the free tier is generous (mirrors iOS + full paywall).
             val tasteMatchesEnabled = viewModel.remoteConfig.tasteMatchesEnabled
-            // Playlist export has no YouTube Music path yet, so don't advertise
-            // it as a Club perk to a viewer who has YouTube Music selected.
-            val musicService by viewModel.musicServicePreference.current.collectAsState()
             Column(
                 modifier = Modifier.padding(horizontal = CorusSpacing.xl),
                 verticalArrangement = Arrangement.spacedBy(CorusSpacing.sm),
             ) {
                 if (source.isGeneralOffer) {
-                    GeneralClubBenefits(musicService, freePrivateHosting, pastRoomsFirst = source.isLiveSetlistOffer)
+                    GeneralClubBenefits(source, freePrivateHosting)
                 } else {
                     // Source-specific perk leads when present, since it's the reason the
                     // user opened the paywall (e.g. the favorites cap).
@@ -1221,16 +1217,22 @@ private val PaywallSource.isLiveSetlistOffer: Boolean
     get() = this == PaywallSource.LIVE_HISTORY || this == PaywallSource.LIVE_EXPORT
 
 private val PaywallSource.isGeneralOffer: Boolean
-    get() = isLiveSetlistOffer || this in setOf(PaywallSource.DEFAULT, PaywallSource.SETTINGS,
+    get() = isLiveSetlistOffer || this in setOf(PaywallSource.LIVE_CHAT_PHOTO, PaywallSource.DEFAULT, PaywallSource.SETTINGS,
         PaywallSource.FIRST_POST, PaywallSource.THIRD_POST, PaywallSource.TENTH_POST)
 
 @Composable
-private fun GeneralClubBenefits(musicService: MusicService, freePrivateHosting: Boolean, pastRoomsFirst: Boolean = false) {
-    if (pastRoomsFirst) {
+private fun GeneralClubBenefits(source: PaywallSource, freePrivateHosting: Boolean) {
+    if (source.isLiveSetlistOffer) {
         FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_past_live_rooms))
     }
-    ClubOnboardingPaywallContract.benefitStringResources(freePrivateHosting).forEach { OnboardingBenefitRow(it) }
-    if (!pastRoomsFirst) {
+    ClubOnboardingPaywallContract.benefitStringResources(freePrivateHosting).forEach { stringRes ->
+        if (source == PaywallSource.LIVE_CHAT_PHOTO && stringRes == fm.corus.android.localization.CorusStrings.club_feature_unlock_all_taste_matches) {
+            FeatureRow(icon = Icons.Filled.Photo, text = stringResource(fm.corus.android.localization.CorusStrings.live_chat_photo_paywall_benefit))
+        } else {
+            OnboardingBenefitRow(stringRes)
+        }
+    }
+    if (!source.isLiveSetlistOffer) {
         FeatureRow(icon = Icons.Filled.QueueMusic, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_past_live_rooms))
     }
     FeatureRow(icon = Icons.Filled.Favorite, text = stringResource(fm.corus.android.localization.CorusStrings.club_feature_support))

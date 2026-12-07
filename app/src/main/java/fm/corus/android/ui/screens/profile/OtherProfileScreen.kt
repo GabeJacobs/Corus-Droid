@@ -98,6 +98,7 @@ import fm.corus.android.ui.components.ShimmerAsyncImage
 import fm.corus.android.ui.components.OfflineRetryState
 import fm.corus.android.ui.components.ReportContentType
 import fm.corus.android.ui.components.ReportSheet
+import fm.corus.android.ui.components.OtherProfileSkeletonDetails
 import fm.corus.android.ui.components.SkeletonProfileGrid
 import fm.corus.android.ui.components.SkeletonProfileView
 import fm.corus.android.ui.components.SkeletonProfileWithAvatar
@@ -124,6 +125,8 @@ fun OtherProfileScreen(
     initialDisplayName: String? = null,
     initialUsername: String? = null,
     initialBio: String? = null,
+    initialHasWebsite: Boolean = false,
+    initialMediaTabs: List<Int> = emptyList(),
     initialCymbalCount: Int? = null,
     initialFollowerCount: Int? = null,
     initialFollowingCount: Int? = null,
@@ -200,18 +203,17 @@ fun OtherProfileScreen(
     // Android doesn't go through the count() cloud function like iOS does).
     var userSelectedSegment by rememberSaveable { mutableStateOf<Int?>(null) }
     val profileConfigRevision by viewModel.profileConfigRevision.collectAsState()
-    val hideLikes = remember(profileConfigRevision, isOwnProfile) {
-        !isOwnProfile && viewModel.hidePublicProfileLikes
+    // This is the public profile even when the viewer opened their own account.
+    val hideLikes = remember(profileConfigRevision) {
+        viewModel.hidePublicProfileLikes
     }
-    val otherVisibleTabs = when {
-        profile?.isMusicBot == true || profile?.isFilmBot == true -> listOf(0)
-        else -> (profile?.visibleMediaTabIndices() ?: listOf(0, 1)) +
-            if (hideLikes) emptyList() else listOf(2)
-    }
+    val otherVisibleTabs = otherProfileVisibleTabs(profile, initialMediaTabs, hideLikes)
+    val blendsFeaturedMusicWithHeader =
+        !isOwnProfile && profile?.isBot != true && otherVisibleTabs == listOf(0)
     val selectedSegment = (userSelectedSegment
         ?: profile?.preferredProfileSegmentFromPosts(posts, hasMore)
         ?: 0).let { current ->
-        if (current in otherVisibleTabs) current else otherVisibleTabs.first()
+        if (current in otherVisibleTabs) current else otherVisibleTabs.firstOrNull() ?: 0
     }
     // Other-profile views show MUSIC/FILM/LIKES (no Saves). Bots only show
     // their single tab and always map to posts. Segment 2 == LIKES.
@@ -680,217 +682,113 @@ fun OtherProfileScreen(
         val hasInitialData = initialDisplayName != null && initialUsername != null
         val waitForMapCity = viewModel.mapEnabled && !mapCityResolved
         val reserveCityLine = viewModel.expectCitySkeleton(userId, expectMapCity)
-        if ((isLoading && profile == null) || waitForMapCity) {
-            if (hasInitialData && !waitForMapCity) {
-                // Show real header with initial data from the feed; only shimmer the posts grid
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = if (immersive) frost.contentTopPadding else padding.calculateTopPadding()),
-                    // Match the loaded grid: clear the shared frosted bottom bar.
-                    contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
-                ) {
-                    item(span = { GridItemSpan(3) }) {
-                        Column {
-                            // Avatar + display name + stats (Instagram identity)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = headerHPad)
-                                    .padding(top = CorusSpacing.sm),
-                                verticalAlignment = if (reserveCityLine) Alignment.Top else Alignment.CenterVertically,
-                            ) {
-                                headerAvatar()
-
-                                Spacer(modifier = Modifier.width(CorusSpacing.profileAvatarTextGap))
-
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(top = if (reserveCityLine) 4.dp else 0.dp),
-                                    horizontalAlignment = Alignment.Start,
-                                ) {
-                                    Text(
-                                        text = initialDisplayName,
-                                        style = CorusFont.usernameLarge,
-                                        color = CorusColors.Text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (reserveCityLine) {
-                                        Box(
-                                            modifier = Modifier
-                                                .padding(top = 4.dp)
-                                                .width(88.dp)
-                                                .height(11.dp)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .shimmer()
-                                                .background(CorusColors.Skeleton),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(if (reserveCityLine) 8.dp else 4.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Start,
-                                    ) {
-                                        val statMod = Modifier.weight(1f)
-                                        StatItemOrSkeleton(
-                                            count = initialCymbalCount,
-                                            label = stringResource(
-                                                if (initialCymbalCount == 1) fm.corus.android.localization.CorusStrings.post_noun
-                                                else fm.corus.android.localization.CorusStrings.profile_stat_coruses,
-                                            ),
-                                            modifier = statMod,
-                                            instagram = true,
-                                        )
-                                        StatItemOrSkeleton(
-                                            count = initialFollowerCount,
-                                            label = stringResource(fm.corus.android.localization.CorusStrings.hashtag_followers),
-                                            modifier = statMod,
-                                            instagram = true,
-                                        )
-                                        StatItemOrSkeleton(
-                                            count = initialFollowingCount,
-                                            label = stringResource(fm.corus.android.localization.CorusStrings.profile_stat_following),
-                                            modifier = statMod,
-                                            instagram = true,
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (!initialBio.isNullOrBlank()) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = headerHPad)
-                                        .padding(top = CorusSpacing.sm),
-                                ) {
-                                    // Transient skeleton header shown until the live profile
-                                    // lands; cap at 3 lines (no expand) to match the real
-                                    // ExpandableBioText below so the bio doesn't jump on swap.
-                                    Text(
-                                        text = initialBio,
-                                        style = CorusFont.bio,
-                                        color = CorusColors.Secondary,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-
-                            if (!isOwnProfile) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = headerHPad)
-                                        .padding(
-                                            top = CorusSpacing.sm +
-                                                if (initialBio.isNullOrBlank()) {
-                                                    CorusSpacing.profileEmptyInfoActionsExtra
-                                                } else {
-                                                    0.dp
-                                                },
-                                        ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(CorusSpacing.sm),
-                                ) {
-                                    val hintFollowing = initialIsFollowing == true
-                                    ProfileFollowPill(isFollowing = hintFollowing)
-                                    ProfileMessagePill(
-                                        onClick = {
-                                            onNavigateToMessages(
-                                                viewModel.resolveDirectThreadId(userId),
-                                                userId,
-                                            )
-                                        },
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .height(CorusSpacing.profileActionHeight)
-                                            .clip(RoundedCornerShape(50))
-                                            .border(1.dp, CorusColors.Divider, RoundedCornerShape(50))
-                                            .padding(horizontal = CorusSpacing.sm),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.QueueMusic,
-                                            contentDescription = stringResource(fm.corus.android.localization.CorusStrings.profile_playlist_button),
-                                            modifier = Modifier.size(CorusSpacing.profileActionPlaylistIcon),
-                                            tint = CorusColors.Secondary,
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(CorusSpacing.lg))
-
-                            // Segment tabs
-                            val selectedLineColor = CorusColors.Text
-                            val unselectedLineColor = CorusColors.Divider
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                listOf(
-                                    stringResource(fm.corus.android.localization.CorusStrings.profile_tab_music),
-                                    stringResource(fm.corus.android.localization.CorusStrings.profile_tab_film),
-                                    stringResource(fm.corus.android.localization.CorusStrings.profile_tab_likes),
-                                ).forEachIndexed { index, title ->
-                                    val isSelected = index == 0
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .drawBehind {
-                                                val strokeWidth = if (isSelected) 3.dp.toPx() else 0.5.dp.toPx()
-                                                val lineColor = if (isSelected) selectedLineColor else unselectedLineColor
-                                                drawLine(
-                                                    color = lineColor,
-                                                    start = Offset(0f, size.height),
-                                                    end = Offset(size.width, size.height),
-                                                    strokeWidth = strokeWidth,
-                                                )
-                                            }
-                                            .padding(vertical = CorusSpacing.sm),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Text(
-                                            text = title,
-                                            style = CorusFont.tabLabel,
-                                            color = if (isSelected) CorusColors.Text else CorusColors.Tertiary,
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Skeleton grid for posts
-                            SkeletonProfileGrid()
-                        }
-                    }
-                }
-                return@run
-            }
-
-            // No initial data — show full skeleton
+        if (isLoading || waitForMapCity) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .padding(top = if (immersive) frost.contentTopPadding else 0.dp),
+                    .padding(
+                        top = if (immersive) frost.contentTopPadding else padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding(),
+                    ),
             ) {
-                if (initialAvatarURL != null || initialAvatarThumbURL != null) {
+                if (hasInitialData && !waitForMapCity) {
+                    // Avatar + display name + stats (Instagram identity)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = headerHPad)
+                            .padding(top = CorusSpacing.sm),
+                        verticalAlignment = if (reserveCityLine) Alignment.Top else Alignment.CenterVertically,
+                    ) {
+                        headerAvatar()
+
+                        Spacer(modifier = Modifier.width(CorusSpacing.profileAvatarTextGap))
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(top = if (reserveCityLine) 4.dp else 0.dp),
+                            horizontalAlignment = Alignment.Start,
+                        ) {
+                            Text(
+                                text = initialDisplayName,
+                                style = CorusFont.usernameLarge,
+                                color = CorusColors.Text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (reserveCityLine) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .width(88.dp)
+                                        .height(11.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .shimmer()
+                                        .background(CorusColors.Skeleton),
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(if (reserveCityLine) 8.dp else 4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Start,
+                            ) {
+                                val statMod = Modifier.weight(1f)
+                                StatItemOrSkeleton(
+                                    count = initialCymbalCount,
+                                    label = stringResource(
+                                        if (initialCymbalCount == 1) fm.corus.android.localization.CorusStrings.post_noun
+                                        else fm.corus.android.localization.CorusStrings.profile_stat_coruses,
+                                    ),
+                                    modifier = statMod,
+                                    instagram = true,
+                                )
+                                StatItemOrSkeleton(
+                                    count = initialFollowerCount,
+                                    label = stringResource(fm.corus.android.localization.CorusStrings.hashtag_followers),
+                                    modifier = statMod,
+                                    instagram = true,
+                                )
+                                StatItemOrSkeleton(
+                                    count = initialFollowingCount,
+                                    label = stringResource(fm.corus.android.localization.CorusStrings.profile_stat_following),
+                                    modifier = statMod,
+                                    instagram = true,
+                                )
+                            }
+                        }
+                    }
+                } else if (initialAvatarURL != null || initialAvatarThumbURL != null) {
                     SkeletonProfileWithAvatar(
                         avatarURL = initialAvatarURL,
                         avatarThumbURL = initialAvatarThumbURL,
                         reserveCityLine = reserveCityLine,
+                        showDetails = false,
                         avatar = headerAvatar,
                     )
                 } else {
                     SkeletonProfileView(
                         showIconHeaderRow = false,
                         reserveCityLine = reserveCityLine,
+                        showDetails = false,
                     )
                 }
-                SkeletonProfileGrid()
+                val isBot = profile?.isBot == true
+                OtherProfileSkeletonDetails(
+                    reserveBioLine = !initialBio.isNullOrBlank() || (!initialHasWebsite && !isBot),
+                    reserveWebsiteLine = initialHasWebsite,
+                    showActions = !isOwnProfile,
+                    showMessage = !isBot,
+                )
+                Spacer(modifier = Modifier.height(CorusSpacing.lg))
+                OtherProfileSegmentTabs(otherVisibleTabs, selectedSegment)
+                SkeletonProfileGrid(
+                    showFeatured = selectedSegment != 2,
+                    isFilmStyle = selectedSegment == 1,
+                    blendsWithProfileHeader = blendsFeaturedMusicWithHeader,
+                    featuredVinylStyle = profile?.vinylStyle,
+                )
             }
             return@run
         }
@@ -1201,59 +1099,21 @@ fun OtherProfileScreen(
 
                     Spacer(modifier = Modifier.height(CorusSpacing.lg))
 
-                    if (otherVisibleTabs.size > 1) {
-                        val tabSelectedColor = CorusColors.Text
-                        val tabUnselectedColor = CorusColors.Divider
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            otherVisibleTabs.forEach { logicalSegment ->
-                                val title = stringResource(
-                                    when (logicalSegment) {
-                                        0 -> fm.corus.android.localization.CorusStrings.profile_tab_music
-                                        1 -> fm.corus.android.localization.CorusStrings.profile_tab_film
-                                        else -> fm.corus.android.localization.CorusStrings.profile_tab_likes
-                                    },
-                                )
-                                val isSelected = selectedSegment == logicalSegment
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable {
-                                            if (logicalSegment != selectedSegment) {
-                                                haptics.impact(HapticManager.ImpactStyle.LIGHT)
-                                                val analyticsSegment = when (logicalSegment) {
-                                                    0 -> "music"
-                                                    1 -> "film"
-                                                    else -> "likes"
-                                                }
-                                                viewModel.analyticsService.logProfileSegmentChanged(
-                                                    analyticsSegment,
-                                                    isOwnProfile = isOwnProfile,
-                                                )
-                                            }
-                                            userSelectedSegment = logicalSegment
-                                            isFeaturedArtReady = false
-                                        }
-                                        .drawBehind {
-                                            val strokeWidth = if (isSelected) 3.dp.toPx() else 0.5.dp.toPx()
-                                            val lineColor = if (isSelected) tabSelectedColor else tabUnselectedColor
-                                            drawLine(
-                                                color = lineColor,
-                                                start = Offset(0f, size.height),
-                                                end = Offset(size.width, size.height),
-                                                strokeWidth = strokeWidth,
-                                            )
-                                        }
-                                        .padding(vertical = CorusSpacing.sm),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Text(
-                                        text = title,
-                                        style = CorusFont.tabLabel,
-                                        color = if (isSelected) CorusColors.Text else CorusColors.Tertiary,
-                                    )
-                                }
+                    OtherProfileSegmentTabs(otherVisibleTabs, selectedSegment) { logicalSegment ->
+                        if (logicalSegment != selectedSegment) {
+                            haptics.impact(HapticManager.ImpactStyle.LIGHT)
+                            val analyticsSegment = when (logicalSegment) {
+                                0 -> "music"
+                                1 -> "film"
+                                else -> "likes"
                             }
+                            viewModel.analyticsService.logProfileSegmentChanged(
+                                analyticsSegment,
+                                isOwnProfile = isOwnProfile,
+                            )
                         }
+                        userSelectedSegment = logicalSegment
+                        isFeaturedArtReady = false
                     }
 
                     // Filter posts by segment
@@ -1299,7 +1159,10 @@ fun OtherProfileScreen(
                         // Backfill pending — show skeleton (covers featured +
                         // grid) instead of the empty state. The grid block below
                         // emits nothing for it.
-                        SkeletonProfileGrid(isFilmStyle = false)
+                        SkeletonProfileGrid(
+                            blendsWithProfileHeader = blendsFeaturedMusicWithHeader,
+                            featuredVinylStyle = currentProfile.vinylStyle,
+                        )
                     } else if (selectedSegment == 1 && (filmFetchPending || filmFeaturedPost != null)) {
                         val userProfile = profile
                         val featuredEngagement = filmFeaturedPost?.let { engagementStates[it.id] }
@@ -1315,7 +1178,7 @@ fun OtherProfileScreen(
                             onPostTap = { filmFeaturedPost?.let { navigateToFeed(it.id) } },
                         )
                     } else if (filteredPosts.isNotEmpty() && isFeaturedTab) {
-                        // Music tab path (segment 0 or bot): unchanged.
+                        // Music tab path (segment 0 or bot).
                         val featured = filteredPosts.first()
                         val userProfile = profile
                         if (userProfile != null && !isFeaturedArtReady) {
@@ -1329,13 +1192,17 @@ fun OtherProfileScreen(
                                         vinylStyle = userProfile.vinylStyle,
                                         musicService = musicService,
                                         onArtReady = { isFeaturedArtReady = true },
+                                        blendsWithProfileHeader = blendsFeaturedMusicWithHeader,
                                     )
                                 }
-                                SkeletonProfileGrid(isFilmStyle = false)
+                                SkeletonProfileGrid(
+                                    blendsWithProfileHeader = blendsFeaturedMusicWithHeader,
+                                    featuredVinylStyle = userProfile.vinylStyle,
+                                )
                             }
                         } else if (userProfile != null) {
                             val featuredEngagement = engagementStates[featured.id]
-                            val shouldStagger = !didRevealFromSkeleton
+                            val shouldStagger = !didRevealFromSkeleton && !blendsFeaturedMusicWithHeader
                             LaunchedEffect(Unit) { didRevealFromSkeleton = true }
                             val featuredCtx = LocalContext.current
                             val featuredScope = rememberCoroutineScope()
@@ -1389,6 +1256,7 @@ fun OtherProfileScreen(
                                 },
                                 onPostTap = { navigateToFeed(featured.id) },
                                 staggerVinyl = shouldStagger,
+                                blendsWithProfileHeader = blendsFeaturedMusicWithHeader,
                             )
                         }
                     } else if (filteredPosts.isEmpty() && !isLoading
@@ -2054,4 +1922,64 @@ private fun FollowingSheetRow(
             )
         }
     }
+}
+
+@Composable
+private fun OtherProfileSegmentTabs(
+    segments: List<Int>,
+    selectedSegment: Int,
+    onSelect: ((Int) -> Unit)? = null,
+) {
+    if (segments.size < 2) return
+
+    val selectedColor = CorusColors.Text
+    val unselectedColor = CorusColors.Divider
+    Row(modifier = Modifier.fillMaxWidth()) {
+        segments.forEach { segment ->
+            val title = stringResource(
+                when (segment) {
+                    0 -> fm.corus.android.localization.CorusStrings.profile_tab_music
+                    1 -> fm.corus.android.localization.CorusStrings.profile_tab_film
+                    else -> fm.corus.android.localization.CorusStrings.profile_tab_likes
+                },
+            )
+            val selected = selectedSegment == segment
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (onSelect == null) Modifier
+                        else Modifier.clickable { onSelect(segment) },
+                    )
+                    .drawBehind {
+                        drawLine(
+                            color = if (selected) selectedColor else unselectedColor,
+                            start = Offset(0f, size.height),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = if (selected) 3.dp.toPx() else 0.5.dp.toPx(),
+                        )
+                    }
+                    .padding(vertical = CorusSpacing.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = title,
+                    style = CorusFont.tabLabel,
+                    color = if (selected) CorusColors.Text else CorusColors.Tertiary,
+                )
+            }
+        }
+    }
+}
+
+internal fun otherProfileVisibleTabs(
+    profile: CymbalUser?,
+    initialMediaTabs: List<Int>,
+    hideLikes: Boolean,
+): List<Int> {
+    if (profile?.isMusicBot == true || profile?.isFilmBot == true) return listOf(0)
+
+    val mediaTabs = profile?.visibleMediaTabIndices() ?: initialMediaTabs
+    // Without profile preferences, there is no tab bar to render yet.
+    return if (mediaTabs.isEmpty() || hideLikes) mediaTabs else mediaTabs + 2
 }

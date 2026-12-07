@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogProperties
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.ui.components.LocalSkipImageRevealWhenCached
 import fm.corus.android.R
 import androidx.navigation.NavHostController
@@ -190,6 +191,9 @@ fun FeedNavGraph(
                 onNavigateToLikes = { postId -> likesPostId = postId },
                 onNavigateToHashtag = { hashtag -> navController.navigate(HashtagFeedRoute(hashtag)) },
                 onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+                onNavigateToSongFromPost = { track, postId ->
+                    navController.navigate(track.toSongDetailRoute().copy(discoveryPostId = postId))
+                },
                 onNavigateToFilm = { movieId -> navController.navigate(FilmDetailRoute(movieId)) },
                 onRepost = { post -> mainTabViewModel.setRepostOriginalPost(post) },
                 onShowReposters = { repostersPostId = it },
@@ -268,6 +272,8 @@ fun SearchNavGraph(
                     )
                 },
                 onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+                onNavigateToSearchSong = { track -> navController.navigate(track.toSongDetailRoute().copy(saveOrigin = SongSaveOrigin.SEARCH.wireValue)) },
+                onNavigateToTrendingSong = { track -> navController.navigate(track.toSongDetailRoute().copy(saveOrigin = SongSaveOrigin.TRENDING.wireValue)) },
                 onNavigateToFilm = { route -> navController.navigate(route) },
                 onNavigateToSuggestedUsers = { title, useRowLayout, source -> navController.navigate(SuggestedUsersListRoute(title, useRowLayout, source)) },
                 onNavigateToContactFriends = { navController.navigate(ContactFriendsListRoute) },
@@ -594,6 +600,9 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onNavigateToComments = onShowComments,
             onNavigateToLikes = onShowLikes,
             onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+            onNavigateToSongFromPost = { track, postId ->
+                navController.navigate(track.toSongDetailRoute().copy(discoveryPostId = postId))
+            },
             onNavigateToFilm = { movieId -> navController.navigate(FilmDetailRoute(movieId)) },
             onNavigateToHashtag = { hashtag -> navController.navigate(HashtagFeedRoute(hashtag)) },
             onRepost = { post -> mainTabViewModel.setRepostOriginalPost(post) },
@@ -620,6 +629,10 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onNavigateToComments = onShowComments,
             onNavigateToLikes = onShowLikes,
             onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+            onNavigateToSongFromPost = { track, postId ->
+                navController.navigate(track.toSongDetailRoute().copy(discoveryPostId = postId))
+            },
+            onNavigateToDiscoveryPost = { postId -> navController.navigate(PostDetailRoute(postId)) },
             onNavigateToSavedSong = { track, setlist ->
                 navController.navigate(track.toSongDetailRoute().copy(
                     setlistRoomId = setlist.roomId,
@@ -646,6 +659,8 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             initialDisplayName = route.initialDisplayName,
             initialUsername = route.initialUsername,
             initialBio = route.initialBio,
+            initialHasWebsite = route.initialHasWebsite,
+            initialMediaTabs = route.initialMediaTabs,
             initialCymbalCount = route.initialCymbalCount,
             initialFollowerCount = route.initialFollowerCount,
             initialFollowingCount = route.initialFollowingCount,
@@ -795,6 +810,7 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             artistId = route.artistId,
             nameHint = route.name,
             imageUrlHint = route.imageUrl,
+            saveOrigin = SongSaveOrigin.fromWire(route.saveOrigin.orEmpty()),
             scrollToTrackId = route.scrollToTrackId,
             inPlaceScrollTrackId = inPlaceScroll,
             onInPlaceScrollConsumed = {
@@ -1099,6 +1115,8 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onNavigateToMap = { navController.navigate(MapExploreRoute()) },
             onNavigateToUser = { user -> navController.navigate(user.toOtherProfileRoute()) },
             onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+            onNavigateToSearchSong = { track -> navController.navigate(track.toSongDetailRoute().copy(saveOrigin = SongSaveOrigin.SEARCH.wireValue)) },
+            onNavigateToTrendingSong = { track -> navController.navigate(track.toSongDetailRoute().copy(saveOrigin = SongSaveOrigin.TRENDING.wireValue)) },
             onNavigateToFilm = { route -> navController.navigate(route) },
             onNavigateToSuggestedUsers = { title, useRowLayout, source -> navController.navigate(SuggestedUsersListRoute(title, useRowLayout, source)) },
             onNavigateToContactFriends = { navController.navigate(ContactFriendsListRoute) },
@@ -1133,7 +1151,10 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
         TrendingListScreen(
             kind = route.kind,
             onBack = { navController.safePopBackStack() },
-            onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+            onNavigateToSong = { track ->
+                val saveOrigin = SongSaveOrigin.TRENDING.wireValue.takeIf { route.kind == "songs" }
+                navController.navigate(track.toSongDetailRoute().copy(saveOrigin = saveOrigin))
+            },
             onNavigateToFilm = { filmRoute -> navController.navigate(filmRoute) },
             onNavigateToHashtag = { hashtag -> navController.navigate(HashtagFeedRoute(hashtag)) },
             onNavigateToArtist = { route -> navController.navigate(route) },
@@ -1150,6 +1171,9 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onBack = { navController.safePopBackStack() },
             onNavigateToUser = { userId -> navController.navigate(OtherProfileRoute(userId)) },
             onNavigateToSong = { track -> navController.navigate(track.toSongDetailRoute()) },
+            onNavigateToSongFromPost = { track, postId ->
+                navController.navigate(track.toSongDetailRoute().copy(discoveryPostId = postId))
+            },
             onNavigateToFilm = { route -> navController.navigate(route) },
             onNavigateToHashtag = { hashtag -> navController.navigate(HashtagFeedRoute(hashtag)) },
             onNavigateToLikes = onShowLikes,
@@ -1333,6 +1357,8 @@ internal fun SongDetailDestination(
         setlistRoomId = route.setlistRoomId,
         setlistPlayRevision = route.setlistPlayRevision,
         setlistDJId = route.setlistDJId,
+        saveOrigin = SongSaveOrigin.fromWire(route.saveOrigin.orEmpty()),
+        discoveryPostId = route.discoveryPostId,
         onBack = onBack,
         onNavigateToUser = onNavigateToUser,
         onNavigateToPost = onNavigateToPost,

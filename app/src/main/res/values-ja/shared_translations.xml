@@ -754,4 +754,17 @@
     <string name="corus_live_take_over_on_this_device">"このデバイスで操作を引き継ぐ"</string>
     <string name="search_section_featured_people">"注目のプロフィール"</string>
     <string name="search_section_featured_people_heading">"注目のプロフィール"</string>
+    <string name="corus_song_save_from_search">"検索から保存"</string>
+    <string name="corus_song_save_from_trending">"トレンドから保存"</string>
+    <string name="search_tab_people">"メンバー"</string>
+    <string name="corus_song_save_from_post">"%1$sの投稿から保存"</string>
+    <string name="corus_live_chat_photo_action">"写真"</string>
+    <string name="corus_live_chat_photo_blocked">"この写真は共有できませんでした。別の写真をお試しください。"</string>
+    <string name="corus_live_chat_photo_consent_message">"送信すると、CorusがLiveの写真をGoogle Cloud Visionに送り、内容を確認することに同意したことになります。"</string>
+    <string name="corus_live_chat_photo_failed">"写真を送信できませんでした。もう一度お試しください。"</string>
+    <string name="corus_live_chat_photo_paywall_benefit">"ライブチャットに写真を送る"</string>
+    <string name="corus_live_chat_photo_paywall_subtitle">"ルームのみんなと写真を共有できます。"</string>
+    <string name="corus_live_chat_photo_remove">"写真を削除"</string>
+    <string name="corus_live_chat_photo_sending">"送信中…"</string>
+    <string name="corus_live_chat_photo_caption_placeholder">"キャプションを追加…"</string>
 </resources>

@@ -171,6 +171,15 @@ internal fun isReTapOfActiveEntry(
     return activeSourcePostId == tappedSourcePostId
 }
 
+enum class SongSaveOrigin(val wireValue: String) {
+    SEARCH("search"),
+    TRENDING("trending");
+
+    companion object {
+        fun fromWire(value: String): SongSaveOrigin? = entries.firstOrNull { it.wireValue == value }
+    }
+}
+
 data class SongSetlistContext(val roomId: String, val playRevision: Long?, val djId: String? = null)
 
 data class QueuedTrack(
@@ -222,6 +231,8 @@ data class QueuedTrack(
     val qobuzMatchInput: fm.corus.android.data.model.QobuzMatchInput? = null,
     val qobuzMatchStatus: String? = null,
     val songSetlist: SongSetlistContext? = null,
+    val saveOrigin: SongSaveOrigin? = null,
+    val discoveryPostId: String? = null,
 )
 
 /**

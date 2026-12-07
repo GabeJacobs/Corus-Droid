@@ -1,5 +1,12 @@
 package fm.corus.android.ui.screens.live
 
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import android.text.SpannableString
+import android.text.style.URLSpan
+import android.text.util.Linkify
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.text.util.LinkifyCompat
 import androidx.compose.foundation.layout.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -38,7 +45,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import fm.corus.android.R
@@ -211,7 +224,14 @@ internal fun LiveRoomInfoSheet(
                     hostContent?.invoke()
                     LiveText(stringResource(R.string.live_room_info_description), CorusFont.caption, CorusColors.Secondary)
                     SelectionContainer {
-                        LiveText(initialDescription.ifBlank { stringResource(R.string.live_room_info_empty) })
+                        Text(
+                            text = rememberLiveLinkedDescription(
+                                initialDescription.ifBlank { stringResource(R.string.live_room_info_empty) },
+                            ),
+                            style = CorusFont.body,
+                            color = CorusColors.Text,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -258,6 +278,42 @@ internal fun LiveRoomInfoSheet(
         confirmButton = { TextButton(onClick = { discard = false; onDismiss() }) { LiveText(stringResource(R.string.live_room_info_discard)) } },
         dismissButton = { TextButton(onClick = { discard = false }) { LiveText(stringResource(R.string.live_room_info_keep_editing)) } },
     )
+}
+
+@Composable
+internal fun rememberLiveLinkedDescription(description: String): AnnotatedString {
+    val context = LocalContext.current
+    val accent = CorusColors.Accent
+    return remember(description, context, accent) {
+        val links = SpannableString(description)
+        LinkifyCompat.addLinks(links, Linkify.WEB_URLS)
+        buildAnnotatedString {
+            append(description)
+            links.getSpans(0, links.length, URLSpan::class.java).forEach { span ->
+                val start = links.getSpanStart(span)
+                val end = links.getSpanEnd(span)
+                val text = description.substring(start, end)
+                val url = if (text.contains("://")) span.url else "https://$text"
+                val uri = Uri.parse(url)
+                if ((uri.scheme == "https" || uri.scheme == "http") && !uri.host.isNullOrBlank()) {
+                    addLink(
+                        LinkAnnotation.Url(
+                            url,
+                            TextLinkStyles(style = SpanStyle(color = accent, textDecoration = TextDecoration.Underline)),
+                        ) {
+                            try {
+                                CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
+                            } catch (_: ActivityNotFoundException) {
+                                // The device has no browser to handle this link.
+                            }
+                        },
+                        start,
+                        end,
+                    )
+                }
+            }
+        }
+    }
 }
 
 private fun liveCharacterCount(value: String): Int {

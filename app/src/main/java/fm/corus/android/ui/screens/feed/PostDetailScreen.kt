@@ -114,6 +114,7 @@ fun PostDetailScreen(
     onNavigateToComments: (String) -> Unit = {},
     onNavigateToLikes: (String) -> Unit = {},
     onNavigateToSong: (CymbalTrack) -> Unit = {},
+    onNavigateToSongFromPost: (CymbalTrack, String) -> Unit = { track, _ -> onNavigateToSong(track) },
     onNavigateToFilm: (String) -> Unit = {},
     onNavigateToHashtag: (String) -> Unit = {},
     onRepost: (CymbalPost) -> Unit = {},
@@ -304,7 +305,7 @@ fun PostDetailScreen(
                                 if (currentPost.isMovie) {
                                     currentPost.movieId?.let { onNavigateToFilm(it) }
                                 } else {
-                                    onNavigateToSong(currentPost.track)
+                                    onNavigateToSongFromPost(currentPost.track, currentPost.id)
                                 }
                             },
                             onSubtitleTap = fm.corus.android.ui.components.postSubtitleTap(
@@ -398,7 +399,7 @@ fun PostDetailScreen(
                                 if (currentPost.isMovie) {
                                     currentPost.movieId?.let { onNavigateToFilm(it) }
                                 } else {
-                                    onNavigateToSong(currentPost.track)
+                                    onNavigateToSongFromPost(currentPost.track, currentPost.id)
                                 }
                             },
                         )
@@ -555,6 +556,7 @@ fun PostDetailScreen(
         musicService = musicService,
         backCoverStateFor = { backCoverFlipState },
         onNavigateToSong = onNavigateToSong,
+        onNavigateToSongFromPost = onNavigateToSongFromPost,
         onNavigateToFilm = onNavigateToFilm,
         onRepost = onRepost,
         onPostDeleted = { onBack() },

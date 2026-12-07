@@ -1,5 +1,6 @@
 package fm.corus.android.ui.screens.live
 
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.data.model.CymbalTrack
 import fm.corus.android.data.model.TrackSource
 
@@ -248,7 +249,11 @@ internal data class LiveMessage(
     val fields: LiveFields,
     val author: LivePerson = LivePerson.parse(fields),
 ) {
-    val text = fields.text("text")
+    val photo = fields.flag("photo")
+    val photoData = fields["localPhotoData"] as? String
+    val photoAspectRatio = liveGifRatio(fields["photoAspectRatio"])
+    val photoBlocked = fields.flag("photoBlocked")
+    val text = fields.text(if (photo) "photoCaption" else "text")
     val kind = fields.text("kind")
     val isSongLikeNotice get() = kind == "songLiked"
     val likeNoticeHandle get() = fields.text("displayName").takeIf { it.startsWith("@") }
@@ -261,7 +266,7 @@ internal data class LiveMessage(
         if (fields.number("likeCount") > 1 && text.isNotEmpty()) text else localized(likeNoticeHandle)
     val gifUrl = fields["gifURL"] as? String
     val gifAspectRatio = liveGifRatio(fields["gifAspectRatio"])
-    val supportsReactions get() = kind == "songRequest" || (kind.isEmpty() && (text.isNotEmpty() || gifUrl != null))
+    val supportsReactions get() = kind == "songRequest" || (kind.isEmpty() && (text.isNotEmpty() || gifUrl != null || photo))
     val chatReactionEmojis: Set<String>
         get() = fields["chatReactions"].liveFields()?.keys.orEmpty()
     fun reactionUsers(emoji: String): List<String> =
@@ -302,6 +307,7 @@ internal data class LiveAccess(
     val privateRooms: Boolean = false,
     val privacyMetadataSupported: Boolean = false,
     val freePrivateHosting: Boolean = false,
+    val chatPhotos: Boolean = false,
 )
 
 internal data class LiveSearchPage(val tracks: List<LiveTrack>, val nextOffset: Int?)
@@ -350,6 +356,9 @@ internal sealed interface LiveSaveItem {
         val roomId: String,
         val roomTitle: String,
         val playRevision: Long? = null,
+        val saveOrigin: SongSaveOrigin? = null,
+        val discoveryPostId: String? = null,
+        val discoveryPostUsername: String? = null,
     ) : LiveSaveItem {
         val setlist get() = pickedBy?.let { dj ->
             roomId.takeIf(String::isNotBlank)?.let { fm.corus.android.domain.SongSetlistContext(it, playRevision, dj.uid) }

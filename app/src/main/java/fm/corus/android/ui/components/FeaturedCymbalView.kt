@@ -21,9 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -47,6 +52,55 @@ import fm.corus.android.ui.LocalHapticManager
 import fm.corus.android.ui.theme.CorusColors
 import fm.corus.android.ui.theme.CorusFont
 import fm.corus.android.ui.theme.CorusSpacing
+import fm.corus.android.ui.theme.LocalCorusDarkTheme
+
+@Composable
+internal fun featuredMusicBackdrop(blendsWithProfileHeader: Boolean): Brush {
+    val top = CorusColors.FeaturedBackgroundTop
+    val bottom = CorusColors.FeaturedBackgroundBottom
+    val surface = CorusColors.Background
+    return if (blendsWithProfileHeader && LocalCorusDarkTheme.current) {
+        val softenedTop = lerp(surface, top, 0.75f)
+        Brush.verticalGradient(
+            0f to surface,
+            0.28f to softenedTop,
+            0.36f to softenedTop,
+            1f to lerp(surface, bottom, 0.75f),
+        )
+    } else if (blendsWithProfileHeader) {
+        Brush.verticalGradient(
+            0f to surface,
+            0.36f to lerp(surface, top, 0.55f),
+            1f to lerp(surface, bottom, 0.55f),
+        )
+    } else {
+        Brush.verticalGradient(0.36f to top, 1f to bottom)
+    }
+}
+
+internal fun featuredVinylDrawable(style: VinylStyle): Int = when (style) {
+    VinylStyle.BLACK -> R.drawable.vinyl_black
+    VinylStyle.CLEAR -> R.drawable.vinyl_clear
+    VinylStyle.RED_MATTE -> R.drawable.vinyl_red_matte
+    VinylStyle.PURPLE -> R.drawable.vinyl_purple
+    VinylStyle.WHITE -> R.drawable.vinyl_white
+    VinylStyle.GOLD -> R.drawable.vinyl_gold
+    VinylStyle.BLUE -> R.drawable.vinyl_blue
+    VinylStyle.GREEN -> R.drawable.vinyl_green
+    VinylStyle.PINK -> R.drawable.vinyl_pink
+    VinylStyle.ORANGE -> R.drawable.vinyl_orange
+    VinylStyle.YELLOW -> R.drawable.vinyl_yellow
+    VinylStyle.PINK_MATTE -> R.drawable.vinyl_pink_matte
+    VinylStyle.LIME -> R.drawable.vinyl_lime
+    VinylStyle.PURPLE_TIE_DYE -> R.drawable.vinyl_purple_tie_dye
+    VinylStyle.BLUE_TIE_DYE -> R.drawable.vinyl_blue_tie_dye
+    VinylStyle.ORANGE_TIE_DYE -> R.drawable.vinyl_orange_tie_dye
+    VinylStyle.ICY_BLUE -> R.drawable.vinyl_icy_blue
+    VinylStyle.GALAXY -> R.drawable.vinyl_galaxy
+    VinylStyle.PEACH -> R.drawable.vinyl_peach
+    VinylStyle.LAVENDER -> R.drawable.vinyl_lavender
+    VinylStyle.BLOOD_RED -> R.drawable.vinyl_blood_red
+}
 
 /**
  * Featured music post with vinyl overlay, matching iOS FeaturedCymbalView.
@@ -67,6 +121,7 @@ fun FeaturedCymbalView(
     onArtReady: () -> Unit = {},
     staggerVinyl: Boolean = false,
     modifier: Modifier = Modifier,
+    blendsWithProfileHeader: Boolean = false,
 ) {
     val qobuzSelected = rememberQobuzEnabled(!post.track.source.keepsOriginalService && musicService == fm.corus.android.data.model.MusicService.QOBUZ)
     val qobuzContext = androidx.compose.ui.platform.LocalContext.current
@@ -93,32 +148,6 @@ fun FeaturedCymbalView(
     var showDoubleTapHeart by remember { mutableStateOf(false) }
     val haptics = LocalHapticManager.current
 
-    val vinylDrawable = remember(vinylStyle) {
-        when (vinylStyle) {
-            VinylStyle.BLACK -> R.drawable.vinyl_black
-            VinylStyle.CLEAR -> R.drawable.vinyl_clear
-            VinylStyle.RED_MATTE -> R.drawable.vinyl_red_matte
-            VinylStyle.PURPLE -> R.drawable.vinyl_purple
-            VinylStyle.WHITE -> R.drawable.vinyl_white
-            VinylStyle.GOLD -> R.drawable.vinyl_gold
-            VinylStyle.BLUE -> R.drawable.vinyl_blue
-            VinylStyle.GREEN -> R.drawable.vinyl_green
-            VinylStyle.PINK -> R.drawable.vinyl_pink
-            VinylStyle.ORANGE -> R.drawable.vinyl_orange
-            VinylStyle.YELLOW -> R.drawable.vinyl_yellow
-            VinylStyle.PINK_MATTE -> R.drawable.vinyl_pink_matte
-            VinylStyle.LIME -> R.drawable.vinyl_lime
-            VinylStyle.PURPLE_TIE_DYE -> R.drawable.vinyl_purple_tie_dye
-            VinylStyle.BLUE_TIE_DYE -> R.drawable.vinyl_blue_tie_dye
-            VinylStyle.ORANGE_TIE_DYE -> R.drawable.vinyl_orange_tie_dye
-            VinylStyle.ICY_BLUE -> R.drawable.vinyl_icy_blue
-            VinylStyle.GALAXY -> R.drawable.vinyl_galaxy
-            VinylStyle.PEACH -> R.drawable.vinyl_peach
-            VinylStyle.LAVENDER -> R.drawable.vinyl_lavender
-            VinylStyle.BLOOD_RED -> R.drawable.vinyl_blood_red
-        }
-    }
-
     val artXFrac = vinylStyle.artXFrac
     val artYFrac = vinylStyle.artYFrac
     val artSizeFrac = vinylStyle.artSizeFrac
@@ -127,14 +156,7 @@ fun FeaturedCymbalView(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.36f to CorusColors.FeaturedBackgroundTop,
-                        1.0f to CorusColors.FeaturedBackgroundBottom,
-                    ),
-                ),
-            )
+            .background(featuredMusicBackdrop(blendsWithProfileHeader))
             .pointerInput(post.id, isLiked) {
                 detectTapGestures(
                     onTap = { onPostTap() },
@@ -157,90 +179,117 @@ fun FeaturedCymbalView(
     ) {
         val w = maxWidth
         val h = w * vinylStyle.canvasRatio
+        val artworkInset = if (blendsWithProfileHeader) CorusSpacing.md else 0.dp
 
         // Vinyl + album art composite
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(h)
+                .height(h - artworkInset)
                 .clipToBounds(),
         ) {
-            // Shadow
-            Image(
-                painter = painterResource(R.drawable.featured_shadow),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.FillBounds,
-            )
-
-            // Vinyl record
-            Image(
-                painter = painterResource(vinylDrawable),
-                contentDescription = null,
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(vinylAlpha),
-                contentScale = ContentScale.FillBounds,
-            )
+                    .offset(y = -artworkInset)
+                    .wrapContentSize(Alignment.TopStart, unbounded = true)
+                    .size(w, h),
+            ) {
+                // Shadow
+                Image(
+                    painter = painterResource(R.drawable.featured_shadow),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.FillBounds,
+                )
 
-            // Album art on label (circular)
-            val artUrl = post.displayImageLargeURL ?: post.displayImageURL
-            if (artUrl != null) {
-                // Disable crossfade so returning to the profile (back-nav)
-                // doesn't replay a fade-in when Coil serves from disk cache at
-                // a fresh size — the featured view should restore instantly.
-                val ctx = LocalContext.current
-                val artRequest = remember(artUrl) {
-                    ImageRequest.Builder(ctx)
-                        .data(artUrl)
-                        .crossfade(false)
-                        .build()
-                }
-                AsyncImage(
-                    model = artRequest,
+                // Vinyl record
+                Image(
+                    painter = painterResource(featuredVinylDrawable(vinylStyle)),
                     contentDescription = null,
                     modifier = Modifier
-                        .offset(
-                            x = w * vinylStyle.labelXFrac,
-                            y = h * vinylStyle.labelYFrac,
-                        )
-                        .size(
-                            width = w * vinylStyle.labelWFrac,
-                            height = h * vinylStyle.labelHFrac,
-                        )
-                        .clip(CircleShape)
+                        .fillMaxSize()
                         .alpha(vinylAlpha),
-                    contentScale = ContentScale.Crop,
+                    contentScale = ContentScale.FillBounds,
                 )
 
-                // Big album art
-                AsyncImage(
-                    model = artRequest,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .offset(x = w * artXFrac, y = h * artYFrac)
-                        .size(w * artSizeFrac),
-                    contentScale = ContentScale.Crop,
-                    onSuccess = { onArtReady() },
-                )
+                // Album art on label (circular)
+                val artUrl = post.displayImageLargeURL ?: post.displayImageURL
+                if (artUrl != null) {
+                    // Disable crossfade so returning to the profile (back-nav)
+                    // doesn't replay a fade-in when Coil serves from disk cache at
+                    // a fresh size — the featured view should restore instantly.
+                    val ctx = LocalContext.current
+                    val artRequest = remember(artUrl) {
+                        ImageRequest.Builder(ctx)
+                            .data(artUrl)
+                            .crossfade(false)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = artRequest,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .offset(
+                                x = w * vinylStyle.labelXFrac,
+                                y = h * vinylStyle.labelYFrac,
+                            )
+                            .size(
+                                width = w * vinylStyle.labelWFrac,
+                                height = h * vinylStyle.labelHFrac,
+                            )
+                            .clip(CircleShape)
+                            .alpha(vinylAlpha),
+                        contentScale = ContentScale.Crop,
+                    )
+
+                    // Big album art
+                    AsyncImage(
+                        model = artRequest,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .offset(x = w * artXFrac, y = h * artYFrac)
+                            .size(w * artSizeFrac),
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { onArtReady() },
+                    )
+                }
             }
 
-            // Weather / disco effects overlay
+            val effectOverlay = Modifier.matchParentSize().then(
+                if (blendsWithProfileHeader) Modifier
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithCache {
+                        val mask = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.White),
+                            endY = CorusSpacing.xl.toPx(),
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(mask, blendMode = BlendMode.DstIn)
+                        }
+                    }
+                else Modifier,
+            )
             if (rainIntensity != RainIntensity.OFF) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(Color.Black.copy(alpha = if (rainIntensity == RainIntensity.HEAVY) 0.15f else 0.10f)),
-                )
-                RainEffectView(intensity = rainIntensity, modifier = Modifier.matchParentSize())
+                if (!blendsWithProfileHeader) {
+                    Box(
+                        modifier = Modifier.matchParentSize()
+                            .background(Color.Black.copy(alpha = if (rainIntensity == RainIntensity.HEAVY) 0.15f else 0.10f)),
+                    )
+                }
+                RainEffectView(intensity = rainIntensity, modifier = effectOverlay)
             }
             if (snowIntensity != SnowIntensity.OFF) {
-                Box(modifier = Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.06f)))
-                SnowEffectView(intensity = snowIntensity, modifier = Modifier.matchParentSize())
+                if (!blendsWithProfileHeader) {
+                    Box(modifier = Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.06f)))
+                }
+                SnowEffectView(intensity = snowIntensity, modifier = effectOverlay)
             }
             if (discoIntensity != DiscoIntensity.OFF) {
-                DiscoScrim(intensity = discoIntensity, modifier = Modifier.matchParentSize())
-                DiscoEffectView(intensity = discoIntensity, modifier = Modifier.matchParentSize())
+                if (!blendsWithProfileHeader) {
+                    DiscoScrim(intensity = discoIntensity, modifier = Modifier.matchParentSize())
+                }
+                DiscoEffectView(intensity = discoIntensity, modifier = effectOverlay)
             }
 
             // Double-tap-to-like heart overlay

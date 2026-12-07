@@ -38,6 +38,9 @@ import fm.corus.android.data.repository.TMDBRepository
 import fm.corus.android.data.repository.UserRepository
 import fm.corus.android.domain.DestinationResolvingOverlay
 import fm.corus.android.domain.NowPlayingManager
+import fm.corus.android.domain.SongPlayRouting
+import fm.corus.android.domain.SongSaveOrigin
+import fm.corus.android.domain.toQueuedTrack
 import fm.corus.android.service.AnalyticsService
 import fm.corus.android.service.NetworkMonitor
 import fm.corus.android.service.RemoteConfigService
@@ -66,9 +69,9 @@ import javax.inject.Inject
  */
 enum class UnifiedSearchFilter(val value: String) {
     ALL("all"),
-    USERS("users"),
-    MUSIC("songs"),
     LIVE("live"),
+    MUSIC("songs"),
+    USERS("users"),
     FILM("films"),
     HASHTAGS("hashtags"),
 }
@@ -101,6 +104,30 @@ class SearchViewModel @Inject constructor(
      * the monitor available — this just re-exports it for SearchScreen.
      */
     val isConnected: StateFlow<Boolean> = networkMonitor.isConnected
+
+    fun playSongFromSearch(track: CymbalTrack) {
+        if (nowPlayingManager.loadingTrackId.value == track.id) {
+            nowPlayingManager.cancelLoading()
+            return
+        }
+        if (nowPlayingManager.state.value.trackId == track.id) {
+            nowPlayingManager.togglePlayPause()
+            return
+        }
+
+        val selected = track.toQueuedTrack().copy(saveOrigin = SongSaveOrigin.SEARCH)
+        val results = _songSearchResults.value
+        val queue = if (results.any { it.id == track.id }) {
+            results.filter { it.tidalLinkOutUrl == null && it.deezerLinkOutUrl == null }
+                .map { it.toQueuedTrack().copy(saveOrigin = SongSaveOrigin.SEARCH) }
+        } else {
+            listOf(selected)
+        }
+        val preferFullSong = SongPlayRouting.preferFullPlaybackOnCatalog(preferencesDataStore)
+        nowPlayingManager.routePlayTap(track = track, queue = queue, preferFullSong = preferFullSong) {
+            nowPlayingManager.play(track = selected, queue = queue, preferFullSong = preferFullSong)
+        }
+    }
 
     // Tab state
     private val _activeTab = MutableStateFlow(4) // 4=Live, 0=Users, 1=Songs, 2=Films, 3=Hashtags

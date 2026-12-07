@@ -3,11 +3,13 @@ package fm.corus.android.ui.screens.live
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -52,7 +54,9 @@ class LiveRoomSwipeReleaseTest {
     @Test
     fun liveSongTapsOpenDetailsAndDismissBackToTheirOrigin() {
         val playing = mapOf("id" to "playing", "title" to "Current track", "durationMs" to 180_000)
-        val previous = mapOf("id" to "previous", "title" to "Previous track", "durationMs" to 180_000)
+        val previous = mapOf(
+            "id" to "previous", "title" to "Previous track", "durationMs" to 180_000, "playRevision" to 12,
+        )
         val access = LiveAccess(false, false, false, false, false, saves = true, sourceTracks = false)
         state.value = LiveUiState(uid = "listener", audioReady = true, room = LiveRoom("room", mapOf(
             "hostId" to "host", "hostUsername" to "host", "title" to "Test Live Set",
@@ -63,8 +67,10 @@ class LiveRoomSwipeReleaseTest {
             Box(Modifier.fillMaxSize()) {
                 LivePresentation(
                     state.value, vm, profileDetails = { _, _ -> },
-                    songDetails = { track, close ->
-                        LiveSheet("Details for ${track.id}", close, showCloseButton = true) {}
+                    songDetails = { route, close ->
+                        LiveSheet("Details for ${route.trackId}", close, showCloseButton = true) {
+                            route.setlistRoomId?.let { Text("Live play $it/${route.setlistPlayRevision}") }
+                        }
                     },
                     roomExpansion = rememberLiveRoomExpansion(state.value), parkInsetPx = 80f,
                 )
@@ -79,12 +85,11 @@ class LiveRoomSwipeReleaseTest {
         compose.onNodeWithText("Recently Played").performClick()
         compose.onNodeWithText("Previous track").assertIsDisplayed().performClick()
         compose.onNodeWithText("Details for previous").assertIsDisplayed()
+        compose.onNodeWithText("Live play room/12").assertIsDisplayed()
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithText("Details for previous").assertDoesNotExist()
         compose.onNodeWithText("Previous track").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Save song").performClick()
-        verify(vm).save(requireNotNull(state.value.room).recent.single())
-        compose.onNodeWithText("Details for previous").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Save song").assertDoesNotExist()
         verify(vm, never()).minimize()
     }
 
@@ -103,6 +108,57 @@ class LiveRoomSwipeReleaseTest {
             }
         }
     }
+
+    @Test
+    fun expiredHostOfferClosesAndStaysGoneWhenRejoining() {
+        whenever(vm.serverTime()).thenAnswer { compose.mainClock.currentTime }
+        val expiresAt = compose.mainClock.currentTime + 4_000
+        val offer = mapOf("id" to "old-offer", "hostId" to "host", "expiresAt" to expiresAt)
+        val joined = LiveUiState(uid = "dj", room = roomWithGuestDJ(), membership = mapOf("hostHandoff" to offer))
+        state.value = joined
+        showRoom()
+
+        val prompt = compose.onNodeWithText("Take over as host?")
+        prompt.assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(4_000)
+        prompt.assertDoesNotExist()
+        verify(vm, never()).action("declineHost", mapOf("offerId" to "old-offer"))
+
+        compose.onNodeWithText("Swipe left for chat").performTouchInput { click() }
+        compose.onNodeWithText("Say something…").assertIsDisplayed()
+
+        compose.runOnIdle { state.value = LiveUiState(uid = "dj") }
+        compose.waitForIdle()
+        compose.runOnIdle { state.value = joined }
+        prompt.assertDoesNotExist()
+
+        val freshOffer = offer + mapOf("id" to "new-offer", "expiresAt" to compose.mainClock.currentTime + 4_000)
+        compose.runOnIdle { state.value = joined.copy(membership = mapOf("hostHandoff" to freshOffer)) }
+        prompt.assertIsDisplayed()
+        compose.onNodeWithText("Accept").performClick()
+        verify(vm).action("acceptHost", mapOf("offerId" to "new-offer"))
+    }
+
+    @Test
+    fun dismissingHostOfferUnblocksRoomBeforeMembershipUpdates() {
+        val offer = mapOf("id" to "offer", "hostId" to "host", "expiresAt" to 45_000L)
+        state.value = LiveUiState(uid = "dj", room = roomWithGuestDJ(), membership = mapOf("hostHandoff" to offer))
+        showRoom()
+
+        compose.onNodeWithText("Take over as host?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Close sheet").performTouchInput {
+            click(Offset(center.x, 80f))
+        }
+        compose.onNodeWithText("Take over as host?").assertDoesNotExist()
+        verify(vm).action("declineHost", mapOf("offerId" to "offer"))
+        compose.onNodeWithText("Swipe left for chat").performTouchInput { click() }
+        compose.onNodeWithText("Say something…").assertIsDisplayed()
+    }
+
+    private fun roomWithGuestDJ() = LiveRoom("room", mapOf(
+        "hostId" to "host", "hostUsername" to "host", "status" to "waiting", "title" to "Test Live Set",
+        "djs" to listOf(mapOf("uid" to "dj", "displayName" to "Guest DJ")),
+    ))
 
     @Test
     fun joiningReplacesLoadingWithTheFullyExpandedRoomOnTheFirstFrame() {

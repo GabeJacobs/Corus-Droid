@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.data.model.CymbalPost
 import fm.corus.android.data.model.CymbalTrack
 import fm.corus.android.data.model.ShareRecipient
@@ -61,11 +62,13 @@ class SongDetailViewModel @Inject constructor(
     internal val songSaveUserId: String? get() = authRepository.currentUserId
 
     internal fun observeSongSave(uid: String, track: CymbalTrack) = songSavesRepository.observeSongSave(
-        uid, fm.corus.android.ui.screens.live.LiveViewModel.saveId(fm.corus.android.ui.screens.live.LiveTrack(track)),
+        uid, fm.corus.android.ui.screens.live.LiveTrack(track),
     )
 
-    internal suspend fun updateSongSave(uid: String, track: CymbalTrack, setlist: SongSetlistContext?, saved: Boolean) {
-        songSavesRepository.updateSongSave(uid, fm.corus.android.ui.screens.live.LiveTrack(track), setlist, saved)
+    internal suspend fun updateSongSave(
+        uid: String, track: CymbalTrack, setlist: SongSetlistContext?, saved: Boolean, saveOrigin: SongSaveOrigin?, discoveryPostId: String?,
+    ) {
+        songSavesRepository.updateSongSave(uid, fm.corus.android.ui.screens.live.LiveTrack(track), setlist, saved, saveOrigin, discoveryPostId)
     }
 
     internal fun addSavedSongToLibrary(track: CymbalTrack, uid: String) {
@@ -316,6 +319,8 @@ class SongDetailViewModel @Inject constructor(
         soundcloudId: String? = null,
         soundcloudPermalinkUrl: String? = null,
         setlist: SongSetlistContext? = null,
+        saveOrigin: SongSaveOrigin? = null,
+        discoveryPostId: String? = null,
     ) {
         viewModelScope.launch {
             val track = CymbalTrack(
@@ -339,7 +344,14 @@ class SongDetailViewModel @Inject constructor(
             // SongDetailView(queue:).
             val queue = if (setlist != null) {
                 listOf(track.toQueuedTrack().copy(songSetlist = setlist))
-            } else nowPlayingManager.catalogQueueForPlayback(trackId)
+            } else {
+                val catalogQueue = nowPlayingManager.catalogQueueForPlayback(trackId)
+                if (saveOrigin != null || discoveryPostId != null) {
+                    catalogQueue.ifEmpty { listOf(track.toQueuedTrack()) }.map { entry ->
+                        if (entry.trackId == trackId) entry.copy(saveOrigin = saveOrigin, discoveryPostId = discoveryPostId) else entry
+                    }
+                } else catalogQueue
+            }
             val outcome = FullSongPlayCoordinator.playTapOutcome(
                 track = track,
                 queue = queue,

@@ -5,15 +5,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
@@ -21,7 +19,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -31,7 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Text
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -59,102 +55,49 @@ fun MarqueeText(
     val textMeasurer = rememberTextMeasurer()
     val reduceMotion = isSystemReduceMotionEnabled()
 
-    val textWidthPx = remember(text, style) {
-        textMeasurer.measure(
-            text = text,
-            style = style,
-            softWrap = false,
-        ).size.width.toFloat()
-    }
-
-    var containerWidthPx by remember { mutableFloatStateOf(0f) }
+    val textWidthPx = textMeasurer.measure(
+        text = text,
+        style = style,
+        softWrap = false,
+    ).size.width
     val fadePx = with(density) { fadeWidth.toPx() }
 
-    // Key on (text, style) — same keys as `textWidthPx` above. Without this,
-    // the derivedStateOf's closure captures the *first* composition's
-    // textWidthPx Float (Floats aren't tracked State, so derivedStateOf only
-    // re-runs when containerWidthPx changes), and a song change leaves the
-    // overflow check measuring against the *previous* track's width — that's
-    // why the second song would render with "…" instead of marquee-scrolling.
-    val overflows by remember(text, style) {
-        derivedStateOf { containerWidthPx > 0f && textWidthPx > containerWidthPx + 0.5f }
-    }
-    val shouldAnimate = overflows && !reduceMotion
+    BoxWithConstraints(
+        modifier = modifier.then(if (fillWidth) Modifier.fillMaxWidth() else Modifier),
+    ) {
+        val containerWidthPx = constraints.maxWidth
+        if (!reduceMotion && containerWidthPx > 0 && textWidthPx > containerWidthPx) {
+            // Start at the leading fade on the first layout, including on song changes.
+            val startOffset = fadePx
+            val endOffset = -(textWidthPx - containerWidthPx + fadePx)
+            val travel = startOffset - endOffset
+            val durationMs = (travel / pointsPerSecond * 1000f).roundToInt().coerceAtLeast(1)
+            val offset = remember(text, startOffset, endOffset, durationMs, endpointPauseMs) {
+                Animatable(startOffset)
+            }
 
-    val offset = remember { Animatable(0f) }
+            LaunchedEffect(offset) {
+                val animation = tween<Float>(durationMillis = durationMs, easing = LinearEasing)
+                delay(endpointPauseMs)
+                while (true) {
+                    offset.animateTo(endOffset, animation)
+                    delay(endpointPauseMs)
+                    offset.animateTo(startOffset, animation)
+                    delay(endpointPauseMs)
+                }
+            }
 
-    LaunchedEffect(text, shouldAnimate, textWidthPx, containerWidthPx) {
-        if (!shouldAnimate) {
-            offset.snapTo(0f)
-            return@LaunchedEffect
-        }
-        val scrollDistance = textWidthPx - containerWidthPx
-        if (scrollDistance <= 0f) {
-            offset.snapTo(0f)
-            return@LaunchedEffect
-        }
-        // Park the text past each fade so the leading/trailing characters sit
-        // just outside the gradient at both endpoints.
-        val startOffset = fadePx
-        val endOffset = -(scrollDistance + fadePx)
-        val travel = startOffset - endOffset
-        val durationMs = (travel / pointsPerSecond * 1000f).roundToInt().coerceAtLeast(1)
-
-        offset.snapTo(startOffset)
-        delay(endpointPauseMs)
-        while (true) {
-            offset.animateTo(
-                targetValue = endOffset,
-                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
-            )
-            delay(endpointPauseMs)
-            offset.animateTo(
-                targetValue = startOffset,
-                animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
-            )
-            delay(endpointPauseMs)
-        }
-    }
-
-    val edgeFadeModifier = if (shouldAnimate && fadePx > 0f) {
-        Modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val w = size.width
-                if (w <= 0f) return@drawWithContent
-                val leadingFraction = (fadePx / w).coerceIn(0f, 0.5f)
-                val trailingStart = (1f - leadingFraction).coerceIn(0.5f, 1f)
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0f to Color.Transparent,
-                        leadingFraction to Color.Black,
-                        trailingStart to Color.Black,
-                        1f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
+            Box(Modifier.marqueeEdgeFade(fadePx)) {
+                Text(
+                    text = text,
+                    style = style,
+                    color = color,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
+                    modifier = Modifier.offset { IntOffset(offset.value.roundToInt(), 0) },
                 )
             }
-    } else {
-        Modifier
-    }
-
-    Box(
-        modifier = modifier
-            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-            .onSizeChanged { containerWidthPx = it.width.toFloat() }
-            .then(edgeFadeModifier),
-    ) {
-        if (shouldAnimate) {
-            Text(
-                text = text,
-                style = style,
-                color = color,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Visible,
-                modifier = Modifier.offset { IntOffset(offset.value.roundToInt(), 0) },
-            )
         } else {
             Text(
                 text = text,
@@ -167,6 +110,27 @@ fun MarqueeText(
             )
         }
     }
+}
+
+private fun Modifier.marqueeEdgeFade(fadePx: Float): Modifier {
+    if (fadePx <= 0f) return this
+
+    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val w = size.width
+            if (w <= 0f) return@drawWithContent
+            val leadingFraction = (fadePx / w).coerceIn(0f, 0.5f)
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    leadingFraction to Color.Black,
+                    (1f - leadingFraction) to Color.Black,
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 }
 
 @Composable

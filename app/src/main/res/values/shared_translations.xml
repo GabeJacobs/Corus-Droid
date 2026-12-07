@@ -480,7 +480,7 @@
     <string name="live_blocked_join_unknown_user">"Blocked user"</string>
     <string name="live_leave_and_continue">"Leave and continue"</string>
     <string name="live_leave_to_host_message">"Leave the room to start your own."</string>
-    <string name="corus_club_feature_past_live_rooms">"Access past Live rooms"</string>
+    <string name="corus_club_feature_past_live_rooms">"Access past live rooms"</string>
     <string name="corus_club_live_export_subtitle">"Export Live setlists as playlists with Corus Club."</string>
     <string name="corus_club_live_history_subtitle">"View setlists from all past Live rooms and export them as playlists."</string>
     <string name="corus_live_song_liked_by_pair">"%1$s and %2$s liked this song"</string>
@@ -497,4 +497,17 @@
     <string name="corus_live_take_over_on_this_device">"Take over on this device"</string>
     <string name="search_section_featured_people">"Featured Profiles"</string>
     <string name="search_section_featured_people_heading">"FEATURED PROFILES"</string>
+    <string name="corus_song_save_from_search">"Saved from Search"</string>
+    <string name="corus_song_save_from_trending">"Saved from Trending"</string>
+    <string name="search_tab_people">"People"</string>
+    <string name="corus_song_save_from_post">"Saved from %1$s’s post"</string>
+    <string name="corus_live_chat_photo_action">"Photo"</string>
+    <string name="corus_live_chat_photo_blocked">"This photo couldn’t be shared. Try a different one."</string>
+    <string name="corus_live_chat_photo_consent_message">"By sending, you let Corus share Live photos with Google Cloud Vision for content screening."</string>
+    <string name="corus_live_chat_photo_failed">"Couldn’t send the photo. Try again."</string>
+    <string name="corus_live_chat_photo_paywall_benefit">"Send photos in live chats"</string>
+    <string name="corus_live_chat_photo_paywall_subtitle">"Share photos with everyone in the room."</string>
+    <string name="corus_live_chat_photo_remove">"Remove photo"</string>
+    <string name="corus_live_chat_photo_sending">"Sending…"</string>
+    <string name="corus_live_chat_photo_caption_placeholder">"Add a caption…"</string>
 </resources>

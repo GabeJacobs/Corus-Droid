@@ -89,6 +89,7 @@ fun PostMenuSheets(
     actions: PostMenuActions,
     backCoverStateFor: (postId: String) -> BackCoverFlipState,
     onNavigateToSong: (CymbalTrack) -> Unit,
+    onNavigateToSongFromPost: (CymbalTrack, String) -> Unit = { track, _ -> onNavigateToSong(track) },
     onNavigateToFilm: (String) -> Unit,
     onRepost: (CymbalPost) -> Unit,
     onPostDeleted: (CymbalPost) -> Unit = {},
@@ -261,7 +262,7 @@ fun PostMenuSheets(
                 onAddToQueue = {
                     if (onAddToQueue(post)) pendingAddedToQueueToast = true
                 },
-                onViewSongPage = { onNavigateToSong(post.track) },
+                onViewSongPage = { onNavigateToSongFromPost(post.track, post.id) },
                 onViewFilmPage = { onNavigateToFilm(post.movieId ?: "") },
                 showBackCoverOption = actions.remoteConfig.vinylFlipEnabled && !post.isMovie && post.track.source != TrackSource.SOUNDCLOUD && post.track.source != TrackSource.AUDIOMACK && post.track.source != TrackSource.BANDCAMP && post.track.source != TrackSource.TIDAL && post.track.source != TrackSource.DEEZER,
                 isBackCoverFlipped = backCoverStateFor(post.id).isFlipped,
@@ -289,7 +290,7 @@ fun PostMenuSheets(
                     post = post,
                     artistPagesEnabled = artistPagesEnabled,
                     onNavigateToAlbum = onNavigateToAlbum,
-                    onNavigateToSong = { onNavigateToSong(post.track) },
+                    onNavigateToSong = { onNavigateToSongFromPost(post.track, post.id) },
                     prereleaseAlbumPagesEnabled = actions.remoteConfig.prereleaseAlbumPagesEnabled,
                     scope = scope,
                     resolveDestinations = actions::resolveTrackDestinationsForTrack,

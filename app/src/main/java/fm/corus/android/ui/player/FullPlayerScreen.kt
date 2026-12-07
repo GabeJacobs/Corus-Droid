@@ -460,7 +460,7 @@ fun FullPlayerScreen(
                 val postId = state.sourcePostId
                 val song = queuedSong?.toServiceLinkOutTrack()
                     ?: fullPlayerShareTrack(sourcePost?.takeIf { it.id == postId }, state)
-                if (!postId.isNullOrBlank()) {
+                if (!postId.isNullOrBlank() && queuedSong?.discoveryPostId == null) {
                     IconButton(enabled = interactive, onClick = { onSavePost(postId) }) {
                         Icon(
                             if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
@@ -470,7 +470,11 @@ fun FullPlayerScreen(
                         )
                     }
                 } else if (song != null) {
-                    SongBookmarkControl(song, queuedSong?.songSetlist, CorusColors.Text, interactive, iconSize = 26.dp)
+                    SongBookmarkControl(
+                        song, queuedSong?.songSetlist, CorusColors.Text, interactive, iconSize = 26.dp,
+                        saveOrigin = queuedSong?.saveOrigin,
+                        discoveryPostId = queuedSong?.discoveryPostId,
+                    )
                 } else {
                     Spacer(Modifier.size(48.dp))
                 }

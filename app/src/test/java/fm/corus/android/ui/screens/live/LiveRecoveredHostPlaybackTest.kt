@@ -1,10 +1,14 @@
 package fm.corus.android.ui.screens.live
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.google.firebase.auth.FirebaseUser
+import fm.corus.android.data.model.MusicService
 import fm.corus.android.data.repository.AuthRepository
+import fm.corus.android.data.repository.SubscriptionRepository
+import fm.corus.android.domain.MusicServicePreference
 import fm.corus.android.domain.NowPlayingManager
 import fm.corus.android.domain.SaveChangedEvent
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +16,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -24,6 +29,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
@@ -36,20 +42,32 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class LiveRecoveredHostPlaybackTest {
+    private fun repository() = mock<LiveRepository> {
+        on { songSavesChanged } doReturn SongSaveChanges().events
+        on { discovery(any()) } doReturn emptyFlow()
+    }
+
+    private fun viewModel(repository: LiveRepository, auth: AuthRepository, player: NowPlayingManager = mock()): LiveViewModel {
+        val music = mock<MusicServicePreference> { on { current } doReturn MutableStateFlow(MusicService.SPOTIFY) }
+        val subscriptions = mock<SubscriptionRepository> { on { hasFullAccessFlow } doReturn MutableStateFlow(false) }
+        return LiveViewModel(ApplicationProvider.getApplicationContext(), repository, auth, mock(), mock(), player,
+            music, mock(), mock(), subscriptions, SaveChangedEvent(), spotifySaveAutoAdd = mock(), appleMusicSaveAutoAdd = mock())
+    }
+
     @Test
     fun startupLookupRetriesAndShowsTheHostedRoomWithoutMountingIt() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val repository = mock<LiveRepository>()
+        val repository = repository()
         val user = mock<FirebaseUser> { on { uid } doReturn "host" }
         val auth = mock<AuthRepository> {
             on { currentUser } doReturn MutableStateFlow<FirebaseUser?>(user)
+            on { currentUserId } doReturn "host"
         }
         val room = LiveRoom("room", mapOf("hostId" to user.uid, "status" to "waiting"))
         whenever(repository.hostedRoom("host")).thenThrow(IllegalStateException("Offline")).thenReturn(room, null)
-        val vm = LiveViewModel(ApplicationProvider.getApplicationContext(), repository, auth, mock(),
-            mock(), mock(), mock(), mock(), mock(), mock(), SaveChangedEvent(), spotifySaveAutoAdd = mock(), appleMusicSaveAutoAdd = mock())
+        val vm = viewModel(repository, auth)
         try {
-            val lookup = async { vm.refreshHostedRoomPreview("host") }
+            val lookup = async { vm.refreshRoomPreview("host") }
             runCurrent()
             assertNull(vm.state.value.miniPlayerRoom)
             advanceTimeBy(10_001)
@@ -66,9 +84,46 @@ class LiveRecoveredHostPlaybackTest {
     }
 
     @Test
+    fun startupRestoresTheGuestDJMiniPlayerUntilMembershipEnds() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("corus_live_last_joined_room", Context.MODE_PRIVATE)
+        prefs.edit().putString("guest", "room").commit()
+        val repository = repository()
+        val user = mock<FirebaseUser> { on { uid } doReturn "guest" }
+        val auth = mock<AuthRepository> {
+            on { currentUser } doReturn MutableStateFlow<FirebaseUser?>(user)
+            on { currentUserId } doReturn "guest"
+        }
+        val room = LiveRoom("room", mapOf("hostId" to "host", "status" to "waiting",
+            "djs" to listOf(mapOf("uid" to "guest"))))
+        whenever(repository.hostedRoom("guest")).thenReturn(null)
+        whenever(repository.recoverableGuestDJRoom("room", "guest")).thenReturn(room, null)
+        val vm = viewModel(repository, auth)
+        try {
+            runCurrent()
+            val lookup = async { vm.refreshRoomPreview("guest") }
+            runCurrent()
+            assertEquals(room, vm.state.value.miniPlayerRoom)
+            assertNull(vm.state.value.room)
+            assertTrue(prefs.contains("guest"))
+
+            advanceTimeBy(10_001)
+            assertNull(vm.state.value.miniPlayerRoom)
+            assertFalse(prefs.contains("guest"))
+            lookup.await()
+        } finally {
+            prefs.edit().clear().commit()
+            vm.viewModelScope.cancel()
+            LiveViewModel::class.java.getDeclaredMethod("onCleared").apply { isAccessible = true }.invoke(vm)
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun recoveredHostMustConfirmBeforePlayback() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val repository = mock<LiveRepository>()
+        val repository = repository()
         val player = mock<NowPlayingManager>()
         val user = mock<FirebaseUser> { on { uid } doReturn "host" }
         val users = MutableStateFlow<FirebaseUser?>(null)
@@ -76,8 +131,7 @@ class LiveRecoveredHostPlaybackTest {
             on { currentUser } doReturn users
             on { currentUserId } doReturn "host"
         }
-        val vm = LiveViewModel(ApplicationProvider.getApplicationContext(), repository, auth, mock(),
-            mock(), player, mock(), mock(), mock(), mock(), SaveChangedEvent(), spotifySaveAutoAdd = mock(), appleMusicSaveAutoAdd = mock())
+        val vm = viewModel(repository, auth, player)
         try {
             runCurrent()
             val room = LiveRoom("room", mapOf("hostId" to user.uid, "status" to "waiting"))

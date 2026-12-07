@@ -104,6 +104,7 @@ fun SinglePostCommentsScreen(
     onBack: () -> Unit = {},
     onNavigateToUser: (String) -> Unit = {},
     onNavigateToSong: (CymbalTrack) -> Unit = {},
+    onNavigateToSongFromPost: (CymbalTrack, String) -> Unit = { track, _ -> onNavigateToSong(track) },
     onNavigateToFilm: (FilmDetailRoute) -> Unit = {},
     onNavigateToHashtag: (String) -> Unit = {},
     onNavigateToLikes: (String) -> Unit = {},
@@ -742,7 +743,7 @@ fun SinglePostCommentsScreen(
                             if (p.isMovie) {
                                 p.movieId?.let { onNavigateToFilm(FilmDetailRoute(movieId = it)) }
                             } else {
-                                onNavigateToSong(p.track)
+                                onNavigateToSongFromPost(p.track, p.id)
                             }
                         },
                         onFilmPageTap = { p.movieId?.let { onNavigateToFilm(FilmDetailRoute(movieId = it)) } },
@@ -878,6 +879,7 @@ fun SinglePostCommentsScreen(
         musicService = musicService,
         backCoverStateFor = { backCoverFlipState },
         onNavigateToSong = onNavigateToSong,
+        onNavigateToSongFromPost = onNavigateToSongFromPost,
         onNavigateToFilm = { movieId -> onNavigateToFilm(FilmDetailRoute(movieId = movieId)) },
         onRepost = onRepost,
         onPostDeleted = { onBack() },

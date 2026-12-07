@@ -737,7 +737,7 @@
     <string name="live_blocked_join_unknown_user">"已屏蔽的用户"</string>
     <string name="live_leave_and_continue">"离开并继续"</string>
     <string name="live_leave_to_host_message">"离开当前房间，创建自己的房间。"</string>
-    <string name="corus_club_feature_past_live_rooms">"访问历史直播房间"</string>
+    <string name="corus_club_feature_past_live_rooms">"查看以往的直播房间"</string>
     <string name="corus_club_live_export_subtitle">"加入 Corus Club，即可将直播曲目单导出为歌单。"</string>
     <string name="corus_club_live_history_subtitle">"查看所有历史直播房间的曲目单，并将其导出为歌单。"</string>
     <string name="corus_live_song_liked_by_pair">"%1$s和%2$s赞了这首歌"</string>
@@ -754,4 +754,17 @@
     <string name="corus_live_take_over_on_this_device">"在此设备上接管"</string>
     <string name="search_section_featured_people">"精选账号"</string>
     <string name="search_section_featured_people_heading">"精选账号"</string>
+    <string name="corus_song_save_from_search">"从搜索中保存"</string>
+    <string name="corus_song_save_from_trending">"从热门歌曲中保存"</string>
+    <string name="search_tab_people">"成员"</string>
+    <string name="corus_song_save_from_post">"来自 %1$s 的帖子"</string>
+    <string name="corus_live_chat_photo_action">"照片"</string>
+    <string name="corus_live_chat_photo_blocked">"无法分享这张照片，请换一张试试。"</string>
+    <string name="corus_live_chat_photo_consent_message">"发送即表示你同意 Corus 将 Live 照片发送给 Google Cloud Vision 进行内容审核。"</string>
+    <string name="corus_live_chat_photo_failed">"照片发送失败，请重试。"</string>
+    <string name="corus_live_chat_photo_paywall_benefit">"在直播聊天中发送照片"</string>
+    <string name="corus_live_chat_photo_paywall_subtitle">"和房间里的每个人分享照片。"</string>
+    <string name="corus_live_chat_photo_remove">"移除照片"</string>
+    <string name="corus_live_chat_photo_sending">"正在发送…"</string>
+    <string name="corus_live_chat_photo_caption_placeholder">"添加说明文字…"</string>
 </resources>

@@ -112,6 +112,14 @@ data class CymbalUser(
         initialDisplayName = displayName.takeIf { it.isNotBlank() },
         initialUsername = username.takeIf { it.isNotBlank() },
         initialBio = bio.takeIf { it.isNotBlank() },
+        initialHasWebsite = !website.isNullOrBlank(),
+        // Feed author previews may omit tab preferences. A missing preference
+        // is not evidence that both tabs are visible while the profile loads.
+        initialMediaTabs = if (!isBot && (profileTabOrder.isNotEmpty() || hiddenProfileTabs.isNotEmpty())) {
+            visibleMediaTabIndices()
+        } else {
+            emptyList()
+        },
         initialIsVerified = isVerified,
         initialIsClubMember = isClubMember,
         initialIsFollowing = isFollowing,

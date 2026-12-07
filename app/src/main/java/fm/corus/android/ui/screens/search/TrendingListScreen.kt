@@ -25,6 +25,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.data.local.PreferencesDataStore
 import fm.corus.android.data.model.CymbalTrack
 import fm.corus.android.data.model.TrendingAlbum
@@ -534,7 +535,7 @@ fun TrendingListScreen(
                     onArtistTap = { artist ->
                         scope.launch {
                             val route = viewModel.resolveTrendingArtist(artist)
-                            if (route != null) onNavigateToArtist(route)
+                            if (route != null) onNavigateToArtist(route.copy(saveOrigin = SongSaveOrigin.TRENDING.wireValue))
                             else android.widget.Toast.makeText(
                                 context,
                                 context.getString(fm.corus.android.localization.CorusStrings.post_toast_artist_not_found),

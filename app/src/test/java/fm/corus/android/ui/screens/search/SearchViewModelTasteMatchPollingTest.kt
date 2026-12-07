@@ -104,7 +104,10 @@ class SearchViewModelTasteMatchPollingTest {
         userRepository = mock {
             on { followingIds } doReturn MutableStateFlow(emptySet())
         }
-        exploreRepository = mock()
+        exploreRepository = mock {
+            onBlocking { fetchTrendingSongs(any(), any()) } doReturn emptyList()
+            onBlocking { fetchTrendingMovies(any(), any()) } doReturn emptyList()
+        }
         cloudFunctions = mock()
         musicSearchRepository = mock()
         tmdbRepository = mock()

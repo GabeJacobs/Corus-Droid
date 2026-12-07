@@ -111,7 +111,7 @@ class LiveSetlistNavigationTest {
             }
         }
         compose.onNodeWithText("Play").performScrollTo().performClick()
-        org.mockito.kotlin.verify(vm).playSetlist(tracks)
+        org.mockito.kotlin.verify(vm).playSetlist("play-room", tracks)
     }
 
     @Test fun appleMusicExportUsesFullHistoryWithTheSharedButtonLabel() {

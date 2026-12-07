@@ -466,7 +466,7 @@
     <string name="search_placeholder_songs">"曲を検索"</string>
     <string name="search_placeholder_films">"映画を検索"</string>
     <string name="search_placeholder_hashtags">"ハッシュタグを検索"</string>
-    <string name="search_placeholder_unified">"ユーザー、音楽、映画、ハッシュタグを検索"</string>
+    <string name="search_placeholder_unified">"音楽、メンバー、映画、ハッシュタグを検索"</string>
     <string name="search_no_matches">"一致なし。"</string>
     <string name="search_filter_all_chip">"すべて"</string>
     <string name="search_trending_songs_title">"トレンドの曲"</string>

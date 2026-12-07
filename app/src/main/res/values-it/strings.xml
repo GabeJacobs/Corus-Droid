@@ -518,7 +518,7 @@
     <string name="search_placeholder_songs">"Cerca un brano"</string>
     <string name="search_placeholder_films">"Cerca un film"</string>
     <string name="search_placeholder_hashtags">"Cerca hashtag"</string>
-    <string name="search_placeholder_unified">"Cerca persone, musica, film, hashtag"</string>
+    <string name="search_placeholder_unified">"Cerca musica, persone, film e hashtag"</string>
     <string name="search_no_matches">"Nessun risultato."</string>
     <string name="search_filter_all_chip">"Tutti"</string>
     <string name="search_trending_songs_title">"Brani di tendenza"</string>

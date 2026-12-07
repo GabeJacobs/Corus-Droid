@@ -1058,7 +1058,7 @@
     <string name="edit_profile_field_featured_tab">"ABA EM DESTAQUE"</string>
     <string name="search_cd_filter_popular_users">"Filtrar usuários populares"</string>
     <string name="search_placeholder_hashtags">"Buscar hashtags"</string>
-    <string name="search_placeholder_unified">"Busque pessoas, músicas, filmes, hashtags"</string>
+    <string name="search_placeholder_unified">"Busque músicas, pessoas, filmes e hashtags"</string>
     <string name="search_no_matches">"Nenhum resultado."</string>
     <string name="search_filter_all_chip">"Todos"</string>
     <string name="search_trending_songs_title">"Músicas em alta"</string>

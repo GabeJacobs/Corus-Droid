@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.R
 import fm.corus.android.data.model.FlairStyle
 import fm.corus.android.data.model.TrackSource
@@ -65,7 +66,7 @@ internal fun LiveSaveItem.matches(filter: ProfileMediaFilter): Boolean = when (t
 }
 
 internal fun LiveSaveItem.queuedTrack(): QueuedTrack? = when (this) {
-    is LiveSaveItem.Track -> track.song.withLiveDisplayArtwork().toQueuedTrack().copy(sourcePostId = feedId, songSetlist = setlist)
+    is LiveSaveItem.Track -> track.song.withLiveDisplayArtwork().toQueuedTrack().copy(sourcePostId = feedId, songSetlist = setlist, saveOrigin = saveOrigin, discoveryPostId = discoveryPostId)
     is LiveSaveItem.Post -> post.takeIf { it.isTrack }?.toQueuedTrack()
 }
 
@@ -79,6 +80,7 @@ internal fun LiveSavedTrackCard(
     onPlay: () -> Unit,
     onSong: () -> Unit,
     onUser: (String) -> Unit,
+    onDiscoveryPost: (String) -> Unit,
     onViewSet: () -> Unit,
     onUnsave: () -> Unit,
     onArtist: ((ArtistPageRoute) -> Unit)?,
@@ -157,16 +159,33 @@ internal fun LiveSavedTrackCard(
                 }
             } else {
                 Box(
-                    Modifier.size(24.dp).background(CorusColors.Accent.copy(alpha = 0.12f), CircleShape),
+                    Modifier.size(24.dp).background(CorusColors.Secondary.copy(alpha = 0.12f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Bookmark, contentDescription = null, modifier = Modifier.size(11.dp), tint = CorusColors.Accent)
+                    Icon(
+                        Icons.Filled.Bookmark,
+                        contentDescription = null,
+                        modifier = Modifier.size(11.dp),
+                        tint = CorusColors.Secondary,
+                    )
                 }
+                val postId = saved.discoveryPostId
+                val username = saved.discoveryPostUsername
+                val header = if (postId != null && username != null) {
+                    stringResource(CorusStrings.song_save_from_post, "@$username")
+                } else stringResource(when (saved.saveOrigin) {
+                        SongSaveOrigin.SEARCH -> CorusStrings.song_save_from_search
+                        SongSaveOrigin.TRENDING -> CorusStrings.song_save_from_trending
+                        null -> CorusStrings.song_save_header
+                    })
                 LiveText(
-                    stringResource(CorusStrings.song_save_header),
+                    header,
                     CorusFont.caption,
                     CorusColors.Secondary,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(
+                        if (postId != null && username != null) Modifier.clickable { onDiscoveryPost(postId) }
+                        else Modifier
+                    ),
                     lines = 1,
                 )
             }

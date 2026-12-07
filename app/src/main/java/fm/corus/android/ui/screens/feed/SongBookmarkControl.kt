@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import fm.corus.android.domain.SongSaveOrigin
 import fm.corus.android.data.model.CymbalTrack
 import fm.corus.android.domain.SongSetlistContext
 import fm.corus.android.localization.CorusStrings
@@ -28,13 +29,15 @@ internal fun SongBookmarkControl(
     interactive: Boolean = true,
     iconSize: Dp = 24.dp,
     viewModel: SongDetailViewModel = hiltViewModel(),
+    saveOrigin: SongSaveOrigin? = null,
+    discoveryPostId: String? = null,
 ) {
     val saveUser = viewModel.songSaveUserId
-    var confirmedSave by remember(saveUser, track.id, track.source, setlist) { mutableStateOf<Boolean?>(null) }
-    var requestedSave by remember(saveUser, track.id, track.source, setlist) { mutableStateOf<Boolean?>(null) }
+    var confirmedSave by remember(saveUser, track.id, track.source, track.isrc, setlist) { mutableStateOf<Boolean?>(null) }
+    var requestedSave by remember(saveUser, track.id, track.source, track.isrc, setlist) { mutableStateOf<Boolean?>(null) }
     val saved = requestedSave ?: confirmedSave ?: false
     val saveError = stringResource(CorusStrings.song_save_error)
-    LaunchedEffect(saveUser, track.id, track.source, setlist) {
+    LaunchedEffect(saveUser, track.id, track.source, track.isrc, setlist) {
         if (saveUser == null) return@LaunchedEffect
         viewModel.observeSongSave(saveUser, track).catch {
             ToastManager.show(saveError)
@@ -42,7 +45,7 @@ internal fun SongBookmarkControl(
     }
     if (saveUser != null) {
         IconButton(
-            enabled = interactive && (saved || setlist != null || track.name.isNotBlank()),
+            enabled = interactive && confirmedSave != null && (saved || setlist != null || track.name.isNotBlank()),
             onClick = {
                 val syncing = requestedSave != null
                 requestedSave = !(requestedSave ?: confirmedSave ?: false)
@@ -53,7 +56,7 @@ internal fun SongBookmarkControl(
                         while (true) {
                             val target = requestedSave ?: break
                             if (target == confirmedSave) break
-                            viewModel.updateSongSave(saveUser, track, setlist, target)
+                            viewModel.updateSongSave(saveUser, track, setlist, target, saveOrigin, discoveryPostId)
                             confirmedSave = target
                             wroteSave = wroteSave || target
                         }

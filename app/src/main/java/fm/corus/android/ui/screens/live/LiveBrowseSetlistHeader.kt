@@ -192,12 +192,14 @@ private fun LiveBrowseDescription(room: LiveRoom, vm: LiveViewModel) {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val accent = CorusColors.Accent
     val body = room.roomDescription.trim()
-    val text = buildAnnotatedString {
-        append(if (!expanded && cut != null) body.take(cut!!).trimEnd() + "… " else body)
-        if (!expanded && cut != null) withStyle(SpanStyle(color = accent)) { append(more) }
+    val linked = rememberLiveLinkedDescription(body)
+    val collapsedLength = cut?.takeUnless { expanded }
+    val text = if (collapsedLength == null) linked else buildAnnotatedString {
+        append(body.take(collapsedLength).trimEnd() + "… ")
+        withStyle(SpanStyle(color = accent)) { append(more) }
     }
     Text(text, modifier = Modifier.fillMaxWidth().animateContentSize(tween(if (reduced) 0 else 200), Alignment.TopCenter)
-        .then(if (!expanded && cut != null) Modifier.clickable {
+        .then(if (collapsedLength != null) Modifier.clickable {
             expanded = true
             vm.event("setlist_description_toggled", "expanded", "setlist", room.id)
         } else Modifier), style = CorusFont.body, color = CorusColors.Secondary, textAlign = TextAlign.Center,

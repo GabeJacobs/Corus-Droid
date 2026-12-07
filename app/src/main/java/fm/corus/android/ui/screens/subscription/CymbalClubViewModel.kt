@@ -36,6 +36,7 @@ enum class PaywallSource(val subtitle: String, val analyticsName: String) {
     SAVE_LIMIT("Unlock unlimited saves.", "save_limit"),
     LIVE_HOST("", "live_host"),
     LIVE_HISTORY("", "live_history"),
+    LIVE_CHAT_PHOTO("", "live_chat_photo"),
     LIVE_EXPORT("", "live_export"),
     FAVORITE_LIMIT("Unlock unlimited favorites.", "favorite_people_cap"),
     GIFT("Get 3 Gifts to thank people for great recommendations.", "gift"),

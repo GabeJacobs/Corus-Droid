@@ -518,7 +518,7 @@
     <string name="search_placeholder_songs">"搜索歌曲"</string>
     <string name="search_placeholder_films">"搜索电影"</string>
     <string name="search_placeholder_hashtags">"搜索话题标签"</string>
-    <string name="search_placeholder_unified">"搜索用户、音乐、电影、话题标签"</string>
+    <string name="search_placeholder_unified">"搜索音乐、成员、电影、话题标签"</string>
     <string name="search_no_matches">"没有匹配结果。"</string>
     <string name="search_filter_all_chip">"全部"</string>
     <string name="search_trending_songs_title">"热门歌曲"</string>

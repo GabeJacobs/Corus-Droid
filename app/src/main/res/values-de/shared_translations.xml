@@ -754,4 +754,17 @@
     <string name="corus_live_take_over_on_this_device">"Steuerung auf diesem Gerät übernehmen"</string>
     <string name="search_section_featured_people">"Profile im Fokus"</string>
     <string name="search_section_featured_people_heading">"PROFILE IM FOKUS"</string>
+    <string name="corus_song_save_from_search">"Aus der Suche gespeichert"</string>
+    <string name="corus_song_save_from_trending">"Aus den Trends gespeichert"</string>
+    <string name="search_tab_people">"Personen"</string>
+    <string name="corus_song_save_from_post">"Aus dem Beitrag von %1$s gespeichert"</string>
+    <string name="corus_live_chat_photo_action">"Foto"</string>
+    <string name="corus_live_chat_photo_blocked">"Dieses Foto konnte nicht geteilt werden. Versuch es mit einem anderen."</string>
+    <string name="corus_live_chat_photo_consent_message">"Mit dem Senden erlaubst du Corus, deine Live-Fotos zur Inhaltsprüfung an Google Cloud Vision zu übermitteln."</string>
+    <string name="corus_live_chat_photo_failed">"Das Foto konnte nicht gesendet werden. Versuch es noch einmal."</string>
+    <string name="corus_live_chat_photo_paywall_benefit">"Fotos in Live-Chats senden"</string>
+    <string name="corus_live_chat_photo_paywall_subtitle">"Teile Fotos mit allen im Raum."</string>
+    <string name="corus_live_chat_photo_remove">"Foto entfernen"</string>
+    <string name="corus_live_chat_photo_sending">"Wird gesendet …"</string>
+    <string name="corus_live_chat_photo_caption_placeholder">"Bildunterschrift hinzufügen…"</string>
 </resources>

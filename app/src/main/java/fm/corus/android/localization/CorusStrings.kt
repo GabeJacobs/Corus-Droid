@@ -1042,6 +1042,15 @@ object CorusStrings {
     @StringRes val live_browse_yours: Int = R.string.corus_live_browse_yours
     @StringRes val live_cancel_scheduled_talk: Int = R.string.live_cancel_scheduled_talk
     @StringRes val live_chat_new_messages: Int = R.string.corus_live_chat_new_messages
+    @StringRes val live_chat_photo_action: Int = R.string.corus_live_chat_photo_action
+    @StringRes val live_chat_photo_blocked: Int = R.string.corus_live_chat_photo_blocked
+    @StringRes val live_chat_photo_caption_placeholder: Int = R.string.corus_live_chat_photo_caption_placeholder
+    @StringRes val live_chat_photo_consent_message: Int = R.string.corus_live_chat_photo_consent_message
+    @StringRes val live_chat_photo_failed: Int = R.string.corus_live_chat_photo_failed
+    @StringRes val live_chat_photo_paywall_benefit: Int = R.string.corus_live_chat_photo_paywall_benefit
+    @StringRes val live_chat_photo_paywall_subtitle: Int = R.string.corus_live_chat_photo_paywall_subtitle
+    @StringRes val live_chat_photo_remove: Int = R.string.corus_live_chat_photo_remove
+    @StringRes val live_chat_photo_sending: Int = R.string.corus_live_chat_photo_sending
     @StringRes val live_chat_retry: Int = R.string.corus_live_chat_retry
     @StringRes val live_confirm_delete_message: Int = R.string.corus_live_confirm_delete_message
     @StringRes val live_connecting_audio: Int = R.string.live_connecting_audio
@@ -1894,6 +1903,7 @@ object CorusStrings {
     @StringRes val search_tab_films: Int = R.string.search_tab_films
     @StringRes val search_tab_hashtags: Int = R.string.search_tab_hashtags
     @StringRes val search_tab_music: Int = R.string.parity_131260cbfbb0
+    @StringRes val search_tab_people: Int = R.string.search_tab_people
     @StringRes val search_tab_songs: Int = R.string.search_tab_songs
     @StringRes val search_tab_users: Int = R.string.search_tab_users
     @StringRes val search_taste_matches_feed_cta_body: Int = R.string.search_taste_matches_feed_cta_body
@@ -2050,6 +2060,9 @@ object CorusStrings {
     @StringRes val song_detail_post_song: Int = R.string.song_detail_post_song
     @StringRes val song_save_action: Int = R.string.corus_song_save_action
     @StringRes val song_save_error: Int = R.string.corus_song_save_error
+    @StringRes val song_save_from_post: Int = R.string.corus_song_save_from_post
+    @StringRes val song_save_from_search: Int = R.string.corus_song_save_from_search
+    @StringRes val song_save_from_trending: Int = R.string.corus_song_save_from_trending
     @StringRes val song_save_header: Int = R.string.corus_song_save_header
     @StringRes val style_disco_dance_party: Int = R.string.style_disco_dance_party
     @StringRes val style_disco_disco_ball: Int = R.string.gift_name_disco_ball
