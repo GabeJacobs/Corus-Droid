@@ -767,4 +767,5 @@
     <string name="corus_live_chat_photo_remove">"写真を削除"</string>
     <string name="corus_live_chat_photo_sending">"送信中…"</string>
     <string name="corus_live_chat_photo_caption_placeholder">"キャプションを追加…"</string>
+    <string name="corus_live_setlist_playlist_description_with_djs">"Corusのライブセット。参加DJは%1$sです。"</string>
 </resources>

@@ -17,6 +17,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class LiveChatSnapshotsTest {
+    @Test fun hostControlsBelongToOneDeviceWhileLegacyRoomsStillUseTheAccount() {
+        val fields = mapOf("hostId" to "host", "status" to "playing")
+        val legacy = LiveUiState(uid = "host", roomSessionId = "phone", room = LiveRoom("room", fields))
+        assertEquals(true, legacy.hosting)
+
+        val modern = legacy.copy(room = LiveRoom("room", fields + ("hostControlSessionId" to "desktop")))
+        assertEquals(false, modern.hosting)
+        assertEquals(true, modern.canTakeOverHostSession)
+        assertEquals(true, modern.copy(roomSessionId = "desktop").hosting)
+        assertEquals(false, modern.copy(uid = "listener").canTakeOverHostSession)
+    }
+
     @Test fun serverConfirmationOfEmptyCacheIsDeliveredAndCancellationRemovesListener() = runTest {
         val query = mock<Query>()
         val registration = mock<ListenerRegistration>()
@@ -31,7 +43,7 @@ class LiveChatSnapshotsTest {
         val database = mock<FirebaseFirestore> { on { collection("corusLiveRooms") } doReturn rooms }
         val repository = LiveRepository(
             database, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(),
-            auth = mock(), songSaveChanges = SongSaveChanges(),
+            auth = mock(), songSaveChanges = SongSaveChanges(), session = LiveRoomSession("test-session"),
         )
         val snapshots = mutableListOf<LiveChatSnapshot>()
         val watch = launch { repository.messages("room").collect { snapshots += it } }

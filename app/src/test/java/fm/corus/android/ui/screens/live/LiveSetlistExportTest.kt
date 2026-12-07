@@ -30,8 +30,16 @@ class LiveSetlistExportTest {
         val subscriptions = mock<SubscriptionRepository> { on { hasFullAccessFlow } doReturn MutableStateFlow(false) }
         val room = LiveRoom("long-show", mapOf("hostUsername" to "dj", "title" to "Long show", "status" to "ended"))
         whenever(repository.room("long-show")).thenReturn(room)
+        val tracksWithNoCredits = (1..145).map {
+            mapOf("id" to "song-$it", "title" to "Song $it", "artist" to "Artist", "source" to "spotify", "durationMs" to 180000)
+        }
+        val tracksWithCredits = tracksWithNoCredits.map {
+            it + ("playedBy" to mapOf("uid" to "first", "displayName" to "first-dj"))
+        } + (tracksWithNoCredits.last() + mapOf(
+            "source" to "soundcloud", "playedBy" to mapOf("uid" to "second", "displayName" to "@second-dj"),
+        ))
         whenever(repository.call("setlist", "long-show")).thenReturn(mapOf(
-            "tracks" to (1..145).map { mapOf("id" to "song-$it", "title" to "Song $it", "artist" to "Artist", "source" to "spotify", "durationMs" to 180000) },
+            "tracks" to tracksWithCredits,
             "complete" to true,
         ))
         whenever(apple.exportPlaylist(any(), any(), any(), any())).thenReturn("https://music.apple.com/playlist/full")
@@ -46,13 +54,17 @@ class LiveSetlistExportTest {
             whenever(subscriptions.hasFullAccess).thenReturn(true)
             assertEquals("https://music.apple.com/playlist/full", vm.exportSetlist("long-show"))
             val tracks = argumentCaptor<List<QueuedTrack>>()
-            verify(apple).exportPlaylist(eq("live_long-show"), eq("Corus Live · Long show"), any(), tracks.capture())
+            verify(apple).exportPlaylist(eq("live_long-show"), eq("Corus Live · Long show"),
+                eq("A live set on Corus featuring @first-dj and @second-dj."), tracks.capture())
             assertEquals((1..145).map { "Song $it" }, tracks.firstValue.map { it.trackName })
             whenever(repository.room("long-show")).thenReturn(
                 LiveRoom("long-show", mapOf("hostUsername" to "guest-dj", "status" to "ended")),
             )
+            whenever(repository.call("setlist", "long-show")).thenReturn(mapOf(
+                "tracks" to tracksWithNoCredits, "complete" to true,
+            ))
             vm.exportSetlist("long-show")
-            verify(apple).exportPlaylist(eq("live_long-show"), eq("Corus Live · Setlist"), any(), any())
+            verify(apple).exportPlaylist(eq("live_long-show"), eq("Corus Live · Setlist"), eq("A live set on Corus"), any())
             verify(repository, never()).exportSetlist(any())
         } finally { vm.viewModelScope.cancel(); Dispatchers.resetMain() }
     }

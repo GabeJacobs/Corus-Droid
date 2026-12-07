@@ -767,4 +767,5 @@
     <string name="corus_live_chat_photo_remove">"移除照片"</string>
     <string name="corus_live_chat_photo_sending">"正在发送…"</string>
     <string name="corus_live_chat_photo_caption_placeholder">"添加说明文字…"</string>
+    <string name="corus_live_setlist_playlist_description_with_djs">"Corus 直播曲目，由 %1$s 选播。"</string>
 </resources>

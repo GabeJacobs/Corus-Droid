@@ -51,6 +51,7 @@ class LiveSongBookmarksTest {
     private fun repository(database: FirebaseFirestore = mock(), functions: FirebaseFunctions = mock()) =
         LiveRepository(
             database, functions, mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), mock(), auth, changes,
+            session = LiveRoomSession("test-session"),
         )
 
     @Test fun lookupRecognizesSavedRecordingWithDifferentCatalogId() = runTest {

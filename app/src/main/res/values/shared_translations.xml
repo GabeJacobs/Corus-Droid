@@ -510,4 +510,5 @@
     <string name="corus_live_chat_photo_remove">"Remove photo"</string>
     <string name="corus_live_chat_photo_sending">"Sending…"</string>
     <string name="corus_live_chat_photo_caption_placeholder">"Add a caption…"</string>
+    <string name="corus_live_setlist_playlist_description_with_djs">"A live set on Corus featuring %1$s."</string>
 </resources>

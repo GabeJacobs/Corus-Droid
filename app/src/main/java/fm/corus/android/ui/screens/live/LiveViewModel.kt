@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Resources
+import android.icu.text.ListFormatter
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -90,6 +91,7 @@ internal class PendingLiveChatReaction(val active: Boolean)
 
 internal data class LiveUiState(
     val uid: String? = null,
+    val roomSessionId: String? = null,
     val access: LiveAccess? = null,
     val accessResolved: Boolean = false,
     val cachedMenuAccess: Boolean = false,
@@ -246,7 +248,8 @@ internal data class LiveUiState(
             return (messages + privateRequests).sortedBy { it.createdAt }
         }
 
-    val hosting get() = room?.host?.uid == uid && room != null
+    val hosting get() = room?.controlledBy(uid, roomSessionId) == true
+    val canTakeOverHostSession get() = room?.host?.uid == uid && room?.hostControlSessionId != null && !hosting
 
     val hasLikedCurrentSong: Boolean
         get() = room?.revision?.let { revision ->
@@ -349,6 +352,7 @@ internal class LiveViewModel @Inject constructor(
     private val _state = MutableStateFlow(
         LiveUiState(
             uid = auth.currentUser.value?.uid,
+            roomSessionId = repository.roomSessionId,
             cachedMenuAccess = auth.currentUser.value?.uid?.let { menuAccessPrefs.getBoolean(it, false) } == true,
         ),
     )
@@ -517,6 +521,7 @@ internal class LiveViewModel @Inject constructor(
                 pendingJoin = null
                 _state.value = LiveUiState(
                     uid = uid,
+                    roomSessionId = repository.roomSessionId,
                     setlistExportProvider = musicService.current.value,
                     cachedMenuAccess = uid?.let { menuAccessPrefs.getBoolean(it, false) } == true,
                 )
@@ -798,6 +803,12 @@ internal class LiveViewModel @Inject constructor(
     }
 
     private suspend fun resumeHostedRoom(existing: LiveRoom): Boolean {
+        if (!existing.controlledBy(state.value.uid, repository.roomSessionId)) {
+            val room = repository.room(existing.id)?.takeIf { it.active(now) } ?: return false
+            liveProvider = selectedLiveProvider()
+            mount(room)
+            return true
+        }
         try {
             command("tick", existing.id, mapOf("hostActivity" to "foreground"))
         } catch (error: FirebaseFunctionsException) {
@@ -1195,7 +1206,7 @@ internal class LiveViewModel @Inject constructor(
                 exitCurrent(end = state.value.hosting, showSetlist = false)
             }
             liveProvider = selectedLiveProvider()
-            if (original.host.uid == state.value.uid && liveProvider == MusicService.SPOTIFY &&
+            if (original.controlledBy(state.value.uid, repository.roomSessionId) && liveProvider == MusicService.SPOTIFY &&
                 original.current?.playsFromSource != true
             ) {
                 try {
@@ -1207,7 +1218,7 @@ internal class LiveViewModel @Inject constructor(
                     liveProvider = null
                 }
             }
-            if (original.host.uid == state.value.uid) {
+            if (original.controlledBy(state.value.uid, repository.roomSessionId)) {
                 command("tick", id, mapOf("hostActivity" to "foreground"))
                 val room = repository.room(id) ?: original
                 finishEntrance()
@@ -1480,7 +1491,9 @@ internal class LiveViewModel @Inject constructor(
     private suspend fun requestRoomExit(joiningAnotherRoom: Boolean, startingRoom: Boolean = false): Boolean {
         if (playbackExit != null) return false
         val current = state.value
-        val recovered = current.recoverableHostRoom?.takeIf { current.room == null && it.host.uid == current.uid }
+        val recovered = current.recoverableHostRoom?.takeIf {
+            current.room == null && it.controlledBy(current.uid, repository.roomSessionId)
+        }
         val target = current.room ?: recovered
         if (target == null) {
             playbackRelease?.join()
@@ -1595,6 +1608,15 @@ internal class LiveViewModel @Inject constructor(
         }
         pendingListenerLeaves[room.id] = cleanup
         cleanup.start()
+    }
+
+    fun takeOverHostSession() = runOperation {
+        val current = state.value
+        val room = current.room ?: return@runOperation
+        val controller = room.hostControlSessionId ?: return@runOperation
+        if (current.canTakeOverHostSession) {
+            command("takeOverHostSession", room.id, mapOf("expectedHostSessionId" to controller))
+        }
     }
 
     fun leave() = runOperation {
@@ -2708,15 +2730,25 @@ internal class LiveViewModel @Inject constructor(
                         ?: state.value.ended?.takeIf { it.id == id }
                         ?: cachedSetlistRoom(id)
                         ?: checkNotNull(repository.room(id))
-                    val tracks = fullSetlist(id).first.filterNot { it.playsFromSource }
+                    val tracks = fullSetlist(id).first
+                    val handles = tracks.playedTrackDJs().mapNotNull { dj ->
+                        val username = dj.username.trim().trimStart('@')
+                        username.takeIf { it.isNotEmpty() && it != "…" }?.let { "@$it" }
+                    }
+                    val description = if (handles.isEmpty()) {
+                        context.getString(fm.corus.android.localization.CorusStrings.live_setlist_playlist_description)
+                    } else {
+                        val list = ListFormatter.getInstance(context.resources.configuration.locales[0]).format(handles)
+                        context.getString(fm.corus.android.localization.CorusStrings.live_setlist_playlist_description_with_djs, list)
+                    }
                     val title = room.customTitle.trim().ifBlank {
                         context.getString(fm.corus.android.localization.CorusStrings.corus_live_live_setlist)
                     }
                     appleMusic.exportPlaylist(
                         slot = "live_$id",
                         name = "Corus Live · $title",
-                        description = context.getString(fm.corus.android.localization.CorusStrings.live_setlist_playlist_description),
-                        tracks = tracks.map { it.song.toQueuedTrack() },
+                        description = description,
+                        tracks = tracks.filterNot { it.playsFromSource }.map { it.song.toQueuedTrack() },
                     )
                 }
                 else -> error("Unsupported setlist export service")
@@ -2888,10 +2920,16 @@ internal class LiveViewModel @Inject constructor(
                     return@collect
                 }
                 val previous = state.value.room
-                val stillHosting = next.host.uid == uid
-                if (!stillHosting && previous?.host?.uid == uid) cancelEffectSaves()
-                val queuedTalkMic = foreground && hasMicrophonePermission() && next.startsQueuedTalkAfter(previous, state.value.uid)
-                val enableMic = consumeHostTalkMicIntent(next) || queuedTalkMic
+                val wasHosting = previous?.controlledBy(uid, repository.roomSessionId) == true
+                val stillHosting = next.controlledBy(uid, repository.roomSessionId)
+                val controllerChanged = wasHosting != stillHosting
+                if (controllerChanged) {
+                    voice.disconnect()
+                    if (wasHosting) cancelEffectSaves()
+                }
+                val queuedTalkMic = stillHosting && foreground && hasMicrophonePermission() &&
+                    next.startsQueuedTalkAfter(previous, state.value.uid)
+                val enableMic = stillHosting && (consumeHostTalkMicIntent(next) || queuedTalkMic)
                 var pairedHearts = 0L
                 if (previous != null) {
                     for (event in next.reactionEvents) {
@@ -2917,7 +2955,7 @@ internal class LiveViewModel @Inject constructor(
                         queueUpdating = queueUpdating && hosting == stillHosting && !(queuePreviewVersion?.let { acknowledged ->
                             (if (stillHosting) next.queueVersion else next.djs.firstOrNull { it.text("uid") == uid }?.number("version") ?: Long.MAX_VALUE) >= acknowledged
                         } == true),
-                        micEnabled = enableMic || micEnabled,
+                        micEnabled = enableMic || (micEnabled && !controllerChanged),
                         talkScheduleChange = talkScheduleChange?.takeIf {
                             stillHosting && it.appliesTo(next) && next.talkAfterSongArmed != it.enabled
                         },
@@ -2926,14 +2964,14 @@ internal class LiveViewModel @Inject constructor(
                     )
                 }
                 refreshReactionPresentation(id)
-                if (previous?.host?.uid != next.host.uid) observeHostRecords(next, uid)
+                if (controllerChanged || previous?.host?.uid != next.host.uid) observeHostRecords(next, uid)
                 if (previous?.revision != next.revision) refreshSaves(listOfNotNull(next.current))
                 if (previous?.revision != next.revision || previous.status != next.status ||
                     previous.pausedAt != next.pausedAt || previous.startedAt != next.startedAt ||
                     previous.pendingSkip != next.pendingSkip || previous.voiceMode != next.voiceMode ||
-                    previous.host.uid != next.host.uid
-                ) synchronize(next)
-                if (enableMic || previous?.voiceSession != next.voiceSession || previous?.voiceMode != next.voiceMode ||
+                    previous.host.uid != next.host.uid || controllerChanged
+                ) synchronize(next, force = controllerChanged)
+                if (controllerChanged || enableMic || previous?.voiceSession != next.voiceSession || previous?.voiceMode != next.voiceMode ||
                     previous?.host?.uid != next.host.uid || previous?.djs != next.djs
                 ) synchronizeVoice(next)
             }
@@ -3083,7 +3121,7 @@ internal class LiveViewModel @Inject constructor(
     private fun observeHostRecords(room: LiveRoom, uid: String) {
         hostRecords?.cancel()
         update { copy(pendingDJs = emptyList(), djRequests = emptyList()) }
-        if (room.host.uid != uid || !room.collaborative) return
+        if (!room.controlledBy(uid, repository.roomSessionId) || !room.collaborative) return
         hostRecords = viewModelScope.launch {
             launch {
                 repository.roomRecords(room.id, "collaboration").catch { }.collect { records ->
