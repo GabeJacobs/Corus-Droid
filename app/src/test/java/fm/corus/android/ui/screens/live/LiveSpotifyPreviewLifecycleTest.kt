@@ -34,7 +34,9 @@ class LiveSpotifyPreviewLifecycleTest {
         whenever(spotify.isLiveListenerPreviewSuspended).thenAnswer { previewing }
         val player = mock<NowPlayingManager>()
         whenever(player.endLiveSpotifyPlayback(any())).thenReturn(Job())
-        val repository = mock<LiveRepository>()
+        val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
+        }
         whenever(repository.discovery(any())).thenReturn(emptyFlow())
         whenever(repository.invites(any())).thenReturn(emptyFlow())
         val auth = mock<AuthRepository> {

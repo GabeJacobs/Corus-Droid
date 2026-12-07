@@ -61,6 +61,7 @@ class LiveUnavailableSongTest {
         }
         val commands = mutableListOf<Pair<String, LiveFields>>()
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             onBlocking { call(any(), eq("room"), any()) } doSuspendableAnswer {
                 commands += it.getArgument<String>(0) to it.getArgument<LiveFields>(2)
                 emptyMap()

@@ -34,6 +34,7 @@ class LiveChatRecoveryTest {
         val original = LiveMessage("original", mapOf("uid" to "author", "text" to "Hello", "createdAt" to 1L))
         val recovered = LiveMessage("recovered", mapOf("uid" to "author", "text" to "Back", "createdAt" to 2L))
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             on { messages("room") } doReturn flow {
                 attempts++
                 if (attempts == 1) {

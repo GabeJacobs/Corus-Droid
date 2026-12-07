@@ -42,7 +42,9 @@ class LiveAppleMusicBackgroundTest {
     @Test
     fun lockingPreservesTheNativeQueueAndReportsTheTrackThatStarted() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val repository = mock<LiveRepository>()
+        val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
+        }
         val appleMusic = mock<AppleMusicPlayback>()
         val auth = mock<AuthRepository> {
             on { currentUser } doReturn MutableStateFlow(null)

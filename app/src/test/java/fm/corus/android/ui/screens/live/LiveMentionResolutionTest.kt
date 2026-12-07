@@ -32,6 +32,7 @@ class LiveMentionResolutionTest {
     @Test fun loadedRoomProfileResolvesWithoutAUsernameQuery() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             on { cachedChatReactionPeople(any()) } doReturn mapOf("gabe-id" to LivePerson("gabe-id", "gabe", null))
         }
         val auth = mock<AuthRepository> {

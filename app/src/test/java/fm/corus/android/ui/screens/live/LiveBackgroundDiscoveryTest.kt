@@ -39,7 +39,9 @@ import org.robolectric.annotation.Config
 class LiveBackgroundDiscoveryTest {
     @Test fun startupListenersRetryWithoutAlertAndStopWhenAccountChanges() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val repository = mock<LiveRepository>()
+        val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
+        }
         val auth = mock<AuthRepository> { on { currentUser } doReturn MutableStateFlow(null) }
         val musicService = mock<MusicServicePreference> { on { current } doReturn MutableStateFlow(MusicService.SPOTIFY) }
         val subscriptions = mock<SubscriptionRepository> { on { hasFullAccessFlow } doReturn MutableStateFlow(false) }

@@ -33,6 +33,7 @@ class LiveSongRequestTest {
         val pending = CompletableDeferred<LiveFields>()
         val lookup = CompletableDeferred<Boolean>()
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             onBlocking { queueTrackUnavailableOnSpotify(any()) } doSuspendableAnswer { lookup.await() }
             on { discovery(any()) } doReturn emptyFlow()
             on { invites(any()) } doReturn emptyFlow()

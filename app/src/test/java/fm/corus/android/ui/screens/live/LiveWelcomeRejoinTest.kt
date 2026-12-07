@@ -39,6 +39,7 @@ class LiveWelcomeRejoinTest {
         val url = "https://example.test/welcome.m4a"
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(url), ShadowMediaPlayer.MediaInfo(5_000, 0))
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             on { observeRoom(any()) } doReturn emptyFlow()
             on { messages(any()) } doReturn emptyFlow()
             on { membership(any(), any()) } doReturn emptyFlow()

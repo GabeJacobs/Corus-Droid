@@ -41,6 +41,7 @@ class LiveQueueAdditionTest {
             source = TrackSource.SOUNDCLOUD, soundcloudId = "1"))
         val sent = mutableListOf<LiveFields>()
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             onBlocking { sourceAudioUrl(track) } doSuspendableAnswer { audio.await() }
             onBlocking { call(eq("queue"), eq("room"), any()) } doSuspendableAnswer {
                 sent += it.getArgument<LiveFields>(2)

@@ -65,6 +65,7 @@ class LiveRoomSwitchTest {
         val lookUp = CompletableDeferred<LiveRoom?>()
         val calls = mutableListOf<Pair<String, String>>()
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             onBlocking { room("B") } doSuspendableAnswer { lookUp.await() }
             onBlocking { call(any(), any(), any()) } doSuspendableAnswer {
                 val action = it.getArgument<String>(0)
@@ -117,6 +118,7 @@ class LiveRoomSwitchTest {
         val leaveB = CompletableDeferred<LiveFields>()
         val calls = mutableListOf<Pair<String, String>>()
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             onBlocking { room(any()) } doSuspendableAnswer { room(it.getArgument(0)) }
             onBlocking { call(any(), any(), any()) } doSuspendableAnswer {
                 val action = it.getArgument<String>(0)
@@ -161,6 +163,7 @@ class LiveRoomSwitchTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val calls = mutableListOf<Pair<String, String>>()
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             onBlocking { room(any()) } doSuspendableAnswer { room(it.getArgument(0)) }
             onBlocking { call(any(), any(), any()) } doSuspendableAnswer {
                 calls += it.getArgument<String>(0) to it.getArgument<String>(1)
@@ -208,6 +211,7 @@ class LiveRoomSwitchTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val calls = mutableListOf<Pair<String, String>>()
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             onBlocking { room(any()) } doSuspendableAnswer { room(it.getArgument(0)) }
             onBlocking { call(any(), any(), any()) } doSuspendableAnswer {
                 calls += it.getArgument<String>(0) to it.getArgument<String>(1)

@@ -36,6 +36,7 @@ class LiveChatSendTest {
         val firstRequest = CompletableDeferred<LiveFields>()
         val requests = mutableListOf<LiveFields>()
         val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
             onBlocking { call(eq("chat"), eq("room"), any()) } doSuspendableAnswer {
                 requests += it.getArgument<LiveFields>(2)
                 if (requests.size == 1) firstRequest.await() else emptyMap()

@@ -23,7 +23,9 @@ import org.robolectric.annotation.Config
 class LiveSetlistExportTest {
     @Test fun appleMusicGetsAll145SongsInsteadOfCallingSpotify() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val repository = mock<LiveRepository>()
+        val repository = mock<LiveRepository> {
+            on { songSavesChanged } doReturn SongSaveChanges().events
+        }
         val apple = mock<AppleMusicPlayback>()
         val preferences = mock<MusicServicePreference> { on { current } doReturn MutableStateFlow(MusicService.APPLE_MUSIC) }
         val auth = mock<AuthRepository> { on { currentUser } doReturn MutableStateFlow(null) }
