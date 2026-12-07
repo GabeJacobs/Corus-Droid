@@ -1,0 +1,16 @@
+{
+  "release_build": "bundleRelease passed",
+  "release_lint": "lintVitalRelease passed as part of bundleRelease",
+  "signature": "jarsigner verified",
+  "unit_tests": "Six focused Android bookmark tests passed. The full suite was not rerun.",
+  "device_testing": "The signed Android release was not installed on a physical device.",
+  "publishing_overview": {
+    "recorded_at": "2026-12-07T18:06:22.891236-05:00",
+    "section": "Changes in review",
+    "production_release": "1.7.5",
+    "rollout": "Start full rollout",
+    "managed_publishing": "off",
+    "automated_quick_checks": "running",
+    "review_handoff": "Google Play will send the changes for review when quick checks complete successfully"
+  }
+}

@@ -1,0 +1,1 @@
+Improved reliability when checking if a song is saved.

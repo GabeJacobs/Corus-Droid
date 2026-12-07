@@ -1,0 +1,16 @@
+{
+  "version": "1.7.5",
+  "build": 165,
+  "source_commit": "0fd4c69c7d1de8322ed18bed7bf74ca53e3a96b6",
+  "archive_path": "app/release/1.7.5-165/Corus-1.7.5-165.aab",
+  "sha256": "b409651fe0c00319c43e26f416d9349f885411e30d56afbe4a391c48efe8437d",
+  "size_bytes": 99287615,
+  "signed": true,
+  "r8_mapping_files": [
+    "configuration.txt",
+    "mapping.txt",
+    "resources.txt",
+    "seeds.txt",
+    "usage.txt"
+  ]
+}

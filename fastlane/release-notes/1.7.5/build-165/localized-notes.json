@@ -1,0 +1,8 @@
+{
+  "version": "1.7.5",
+  "build": 165,
+  "notes": {
+    "en-US": "Improved reliability when checking if a song is saved.",
+    "pt-BR": "Melhoramos a verificação para saber se uma música está salva."
+  }
+}

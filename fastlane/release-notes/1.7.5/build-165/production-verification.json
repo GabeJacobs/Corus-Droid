@@ -1,0 +1,56 @@
+{
+  "verified_at": "2026-12-07T23:06:20.983017+00:00",
+  "lifecycle": {
+    "releases": [
+      {
+        "releaseName": "1.7.5",
+        "activeArtifacts": [
+          {
+            "versionCode": 165
+          }
+        ],
+        "releaseLifecycleState": "RELEASE_LIFECYCLE_STATE_IN_REVIEW",
+        "track": "production"
+      },
+      {
+        "releaseName": "1.7.4",
+        "activeArtifacts": [
+          {
+            "versionCode": 164
+          }
+        ],
+        "releaseLifecycleState": "RELEASE_LIFECYCLE_STATE_PUBLISHED",
+        "track": "production"
+      }
+    ]
+  },
+  "production": {
+    "track": "production",
+    "releases": [
+      {
+        "name": "1.7.5",
+        "versionCodes": [
+          "165"
+        ],
+        "releaseNotes": [
+          {
+            "language": "en-US",
+            "text": "Improved reliability when checking if a song is saved.\n"
+          },
+          {
+            "language": "pt-BR",
+            "text": "Melhoramos a verificação para saber se uma música está salva.\n"
+          }
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "bundle": {
+    "versionCode": 165,
+    "sha1": "1883a4af12099be27bafb7f424e45e6cc0a8990a",
+    "sha256": "b409651fe0c00319c43e26f416d9349f885411e30d56afbe4a391c48efe8437d"
+  },
+  "source_commit": "0fd4c69c7d1de8322ed18bed7bf74ca53e3a96b6",
+  "archive_sha256_matches": true
+}
