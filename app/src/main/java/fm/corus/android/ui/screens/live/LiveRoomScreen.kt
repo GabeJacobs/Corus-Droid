@@ -1052,7 +1052,8 @@ internal fun LiveRoomScreen(
                             vm.action("removeListener", mapOf("messageId" to message.id))
                             dismissOptions()
                         }
-                    } else if (!isMine) {
+                    }
+                    if (!isMine && (!state.hosting || message.photo)) {
                         LiveChatAction(stringResource(CorusStrings.corus_live_report_message), Icons.Outlined.Flag, destructive = true) {
                             vm.action("report", mapOf("messageId" to message.id))
                             dismissOptions()
@@ -2518,14 +2519,16 @@ internal fun RoomChat(
                                 val outgoing = state.chatOutbox.entries[message.id]
                                 if (message.photo && state.room != null) {
                                     val photoRoom = state.room.id
+                                    val unconfirmed = state.chatOutbox.isUnconfirmed(message.id)
                                     LiveChatPhotoThumbnail(
                                         "$photoRoom:${message.id}",
                                         outgoing?.message?.photoData,
                                         message.photoAspectRatio,
                                         load = { vm.readChatPhoto(photoRoom, message.id) },
                                         open = openPhoto,
+                                        openOptions = if (unconfirmed) null else { { openOptions(message, false) } },
                                     )
-                                    if (state.chatOutbox.isUnconfirmed(message.id)) {
+                                    if (unconfirmed) {
                                         val status = when {
                                             outgoing?.status != LiveChatOutbox.Status.FAILED -> CorusStrings.live_chat_photo_sending
                                             outgoing.message.photoBlocked -> CorusStrings.live_chat_photo_blocked

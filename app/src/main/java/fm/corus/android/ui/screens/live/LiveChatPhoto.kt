@@ -8,9 +8,10 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
 import android.util.Base64
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -51,6 +52,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.exifinterface.media.ExifInterface
 import com.valentinilk.shimmer.shimmer
+import fm.corus.android.R
 import fm.corus.android.localization.CorusStrings
 import fm.corus.android.ui.components.anchoredZoom
 import fm.corus.android.ui.components.clampPhotoOffset
@@ -103,6 +105,7 @@ internal suspend fun prepareLiveChatPhoto(context: Context, uri: Uri): LiveChatP
     LiveChatPhoto(Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP), bitmap.width, bitmap.height)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LiveChatPhotoThumbnail(
     key: String,
@@ -111,6 +114,7 @@ internal fun LiveChatPhotoThumbnail(
     load: suspend () -> String?,
     open: (Bitmap) -> Unit,
     attachment: Boolean = false,
+    openOptions: (() -> Unit)? = null,
 ) {
     var loadFailed by remember(key, localData) { mutableStateOf(false) }
     var bitmap by remember(key) { mutableStateOf<Bitmap?>(null) }
@@ -137,8 +141,16 @@ internal fun LiveChatPhotoThumbnail(
     val decoded = bitmap
     val modifier = Modifier.size(width, height).clip(RoundedCornerShape(8.dp))
     if (decoded != null) {
-        Image(decoded.asImageBitmap(), label, modifier.clickable { open(decoded) },
-            contentScale = if (attachment) ContentScale.Crop else ContentScale.Fit)
+        Image(
+            decoded.asImageBitmap(),
+            label,
+            modifier.combinedClickable(
+                onClick = { open(decoded) },
+                onLongClick = openOptions,
+                onLongClickLabel = stringResource(R.string.live_message_options),
+            ),
+            contentScale = if (attachment) ContentScale.Crop else ContentScale.Fit,
+        )
     } else if (attachment || loadFailed) {
         Box(modifier.background(CorusColors.CardBackground), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Photo, label, tint = CorusColors.Secondary)
