@@ -33,6 +33,7 @@ class LiveMentionResolutionTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             on { cachedChatReactionPeople(any()) } doReturn mapOf("gabe-id" to LivePerson("gabe-id", "gabe", null))
         }
         val auth = mock<AuthRepository> {

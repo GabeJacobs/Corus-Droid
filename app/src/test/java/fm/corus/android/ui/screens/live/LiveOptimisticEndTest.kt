@@ -33,6 +33,7 @@ class LiveOptimisticEndTest {
         val pending = CompletableDeferred<LiveFields>()
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             on { discovery(any()) } doReturn emptyFlow()
             on { invites(any()) } doReturn emptyFlow()
             onBlocking { call(any(), any(), any()) } doSuspendableAnswer { pending.await() }

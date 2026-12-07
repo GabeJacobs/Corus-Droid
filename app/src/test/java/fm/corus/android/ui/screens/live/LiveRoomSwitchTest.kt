@@ -66,6 +66,7 @@ class LiveRoomSwitchTest {
         val calls = mutableListOf<Pair<String, String>>()
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             onBlocking { room("B") } doSuspendableAnswer { lookUp.await() }
             onBlocking { call(any(), any(), any()) } doSuspendableAnswer {
                 val action = it.getArgument<String>(0)
@@ -119,6 +120,7 @@ class LiveRoomSwitchTest {
         val calls = mutableListOf<Pair<String, String>>()
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             onBlocking { room(any()) } doSuspendableAnswer { room(it.getArgument(0)) }
             onBlocking { call(any(), any(), any()) } doSuspendableAnswer {
                 val action = it.getArgument<String>(0)
@@ -164,6 +166,7 @@ class LiveRoomSwitchTest {
         val calls = mutableListOf<Pair<String, String>>()
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             onBlocking { room(any()) } doSuspendableAnswer { room(it.getArgument(0)) }
             onBlocking { call(any(), any(), any()) } doSuspendableAnswer {
                 calls += it.getArgument<String>(0) to it.getArgument<String>(1)
@@ -212,6 +215,7 @@ class LiveRoomSwitchTest {
         val calls = mutableListOf<Pair<String, String>>()
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             onBlocking { room(any()) } doSuspendableAnswer { room(it.getArgument(0)) }
             onBlocking { call(any(), any(), any()) } doSuspendableAnswer {
                 calls += it.getArgument<String>(0) to it.getArgument<String>(1)

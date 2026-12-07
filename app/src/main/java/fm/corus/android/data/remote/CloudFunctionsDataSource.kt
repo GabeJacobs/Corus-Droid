@@ -788,7 +788,7 @@ class CloudFunctionsDataSource @Inject constructor(
     suspend fun savePost(postId: String): SavePostResult {
         try {
             val result = functions.getHttpsCallable("savePost")
-                .call(mapOf("postId" to postId)).await()
+                .call(mapOf("postId" to postId, "recordingSavesProtocol" to 1)).await()
             val data = result.getData() as? Map<String, Any?> ?: emptyMap()
             val count = (data["savesCount"] as? Number)?.toInt() ?: 0
             val already = data["alreadySaved"] as? Boolean ?: false
@@ -806,9 +806,17 @@ class CloudFunctionsDataSource @Inject constructor(
     @Suppress("UNCHECKED_CAST")
     suspend fun unsavePost(postId: String): Int {
         val result = functions.getHttpsCallable("unsavePost")
-            .call(mapOf("postId" to postId)).await()
+            .call(mapOf("postId" to postId, "recordingSavesProtocol" to 1)).await()
         val data = result.getData() as? Map<String, Any?> ?: emptyMap()
         return (data["savesCount"] as? Number)?.toInt() ?: 0
+    }
+
+    suspend fun fetchSavedStates(postIds: List<String>): Set<String> {
+        val result = functions.getHttpsCallable("getRecordingSaveState")
+            .call(mapOf("postIds" to postIds)).await()
+        val data = result.getData() as? Map<*, *> ?: error("Invalid Saves response")
+        return (data["savedPostIds"] as? List<*>)?.filterIsInstance<String>()?.toSet()
+            ?: error("Invalid Saves response")
     }
 
     /** Result of a favoritePerson callable invocation. */

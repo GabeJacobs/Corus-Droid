@@ -688,7 +688,10 @@ fun SongDetailScreen(
                         text = displayArtist,
                         style = CorusFont.artistNameLarge,
                         color = CorusColors.Secondary,
-                        modifier = artistTapModifier,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .padding(horizontal = CorusSpacing.lg)
+                            .then(artistTapModifier),
                     )
                 }
 

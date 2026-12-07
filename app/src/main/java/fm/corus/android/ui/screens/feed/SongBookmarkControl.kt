@@ -35,17 +35,20 @@ internal fun SongBookmarkControl(
     val saveUser = viewModel.songSaveUserId
     var confirmedSave by remember(saveUser, track.id, track.source, track.isrc, setlist) { mutableStateOf<Boolean?>(null) }
     var requestedSave by remember(saveUser, track.id, track.source, track.isrc, setlist) { mutableStateOf<Boolean?>(null) }
-    val saved = requestedSave ?: confirmedSave ?: false
+    val savedFromPost = remember(saveUser, track.id, track.source, discoveryPostId) {
+        if (saveUser == null) false else discoveryPostId?.let(viewModel::isSourcePostSaved) == true
+    }
+    val saved = requestedSave ?: confirmedSave ?: true.takeIf { savedFromPost }
     val saveError = stringResource(CorusStrings.song_save_error)
     LaunchedEffect(saveUser, track.id, track.source, track.isrc, setlist) {
         if (saveUser == null) return@LaunchedEffect
         viewModel.observeSongSave(saveUser, track).catch {
-            ToastManager.show(saveError)
+            if (confirmedSave == null) ToastManager.show(saveError)
         }.collect { if (requestedSave == null) confirmedSave = it }
     }
     if (saveUser != null) {
         IconButton(
-            enabled = interactive && confirmedSave != null && (saved || setlist != null || track.name.isNotBlank()),
+            enabled = interactive && confirmedSave != null && (saved == true || setlist != null || track.name.isNotBlank()),
             onClick = {
                 val syncing = requestedSave != null
                 requestedSave = !(requestedSave ?: confirmedSave ?: false)
@@ -73,12 +76,14 @@ internal fun SongBookmarkControl(
                 }
             },
         ) {
-            Icon(
-                imageVector = if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                contentDescription = stringResource(if (saved) CorusStrings.corus_live_save_unsave else CorusStrings.song_save_action),
-                tint = tint,
-                modifier = Modifier.size(iconSize),
-            )
+            if (saved != null) {
+                Icon(
+                    imageVector = if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = stringResource(if (saved) CorusStrings.corus_live_save_unsave else CorusStrings.song_save_action),
+                    tint = tint,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
         }
     }
 }

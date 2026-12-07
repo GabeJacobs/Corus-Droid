@@ -25,6 +25,7 @@ class LiveSetlistExportTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
         }
         val apple = mock<AppleMusicPlayback>()
         val preferences = mock<MusicServicePreference> { on { current } doReturn MutableStateFlow(MusicService.APPLE_MUSIC) }

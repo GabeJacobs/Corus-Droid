@@ -34,6 +34,7 @@ class LiveSongRequestTest {
         val lookup = CompletableDeferred<Boolean>()
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             onBlocking { queueTrackUnavailableOnSpotify(any()) } doSuspendableAnswer { lookup.await() }
             on { discovery(any()) } doReturn emptyFlow()
             on { invites(any()) } doReturn emptyFlow()

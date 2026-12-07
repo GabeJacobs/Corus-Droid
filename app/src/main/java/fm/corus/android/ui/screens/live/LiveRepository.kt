@@ -31,12 +31,20 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import fm.corus.android.data.remote.recordingSaveChanges
 import kotlinx.coroutines.tasks.await
 
 internal data class LiveChatSnapshot(val messages: List<LiveMessage>, val fromCache: Boolean)
@@ -262,7 +270,46 @@ internal class LiveRepository @Inject constructor(
 
     val songSavesChanged get() = songSaveChanges.events
 
-    fun observeSongSave(uid: String, track: LiveTrack): Flow<Boolean> {
+    fun observeRecordingSaveChanges(uid: String): Flow<Unit> = database.recordingSaveChanges(uid)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeSongSave(uid: String, track: LiveTrack): Flow<Boolean> = flow {
+        var confirmed = false
+        val saveId = LiveViewModel.saveId(track)
+        val changes = observeRecordingSaveChanges(uid).transformLatest {
+            flow { emit(saveId in lookupSavedTracks(uid, listOf(track))) }
+                .retryWhen { error, attempt ->
+                    val retryable = when ((error as? FirebaseFunctionsException)?.code) {
+                        FirebaseFunctionsException.Code.UNAUTHENTICATED,
+                        FirebaseFunctionsException.Code.UNAVAILABLE,
+                        FirebaseFunctionsException.Code.DEADLINE_EXCEEDED -> true
+                        else -> false
+                    }
+                    if (!retryable || attempt >= 3 || auth.currentUser?.uid != uid) return@retryWhen false
+                    delay(250L * (attempt + 1))
+                    true
+                }
+                .catch { error ->
+                    // A failed read after a committed toggle must not replace the
+                    // confirmed state or stop observing future save changes.
+                    if (!confirmed || error is CancellationException) throw error
+                }
+                .collect { saved ->
+                    confirmed = true
+                    emit(saved)
+                }
+        }
+        emitAll(changes)
+    }.catch { error ->
+        if ((error is FirebaseFunctionsException && error.code == FirebaseFunctionsException.Code.NOT_FOUND) ||
+            (error is com.google.firebase.firestore.FirebaseFirestoreException &&
+                error.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED)
+        ) {
+            emitAll(observeLegacySongSave(uid, track))
+        } else throw error
+    }
+
+    private fun observeLegacySongSave(uid: String, track: LiveTrack): Flow<Boolean> {
         val saves = database.collection("users_v2/$uid/liveTrackSaves")
         val exact = callbackFlow<Boolean> {
             val listener = saves.document(LiveViewModel.saveId(track))
@@ -285,6 +332,44 @@ internal class LiveRepository @Inject constructor(
         return exact.combine(recording) { exactSaved, recordingSaved -> exactSaved || recordingSaved }
     }
 
+    suspend fun savedTracks(uid: String, tracks: List<LiveTrack>): Set<String> = try {
+        lookupSavedTracks(uid, tracks)
+    } catch (error: FirebaseFunctionsException) {
+        if (error.code != FirebaseFunctionsException.Code.NOT_FOUND) throw error
+        coroutineScope {
+            tracks.map { track ->
+                async { LiveViewModel.saveId(track).takeIf { observeLegacySongSave(uid, track).first() } }
+            }.mapNotNull { it.await() }.toSet()
+        }
+    }
+
+    private suspend fun lookupSavedTracks(uid: String, tracks: List<LiveTrack>): Set<String> {
+        if (auth.currentUser?.uid != uid) throw CancellationException()
+        val saved = mutableSetOf<String>()
+        tracks.chunked(50).forEach { chunk ->
+            val response = functions.getHttpsCallable("getRecordingSaveState")
+                .call(mapOf("tracks" to chunk.map { it.recordingIdentity() }))
+                .await().getData().liveFields().orEmpty()
+            val states = response["savedTracks"] as? List<*> ?: error("Invalid Saves response")
+            check(states.size == chunk.size) { "Invalid Saves response" }
+            chunk.zip(states).forEach { (track, isSaved) ->
+                if (isSaved == true) saved.add(LiveViewModel.saveId(track))
+            }
+        }
+        if (auth.currentUser?.uid != uid) throw CancellationException()
+        return saved
+    }
+
+    suspend fun removeSongSave(uid: String, track: LiveTrack, saveId: String = LiveViewModel.saveId(track)) {
+        if (auth.currentUser?.uid != uid) throw CancellationException()
+        val response = call("unsaveSong", fields = mapOf(
+            "saveId" to saveId, "recordingTrack" to track.recordingIdentity(), "recordingSavesProtocol" to 1,
+            "songBookmarkProtocol" to 1, "recordingIsrc" to (track.song.isrc ?: ""),
+        ))
+        val removedIds = (response["removedSaveIds"] as? List<*>).orEmpty().filterIsInstance<String>()
+        songSaveChanges.publish(uid, setOf(saveId, LiveViewModel.saveId(track)) + removedIds)
+    }
+
     suspend fun updateSongSave(
         uid: String, track: LiveTrack, setlist: SongSetlistContext?, saved: Boolean, saveOrigin: SongSaveOrigin? = null, discoveryPostId: String? = null,
     ) {
@@ -296,42 +381,24 @@ internal class LiveRepository @Inject constructor(
                 }?.playRevision ?: error("Setlist play is unavailable")
         } else null
         if (auth.currentUser?.uid != uid) throw CancellationException()
-        val saveId = LiveViewModel.saveId(track)
-        val result = when {
-            !saved -> call("unsaveSong", fields = buildMap {
-                put("saveId", saveId)
-                put("songBookmarkProtocol", 1)
-                track.song.isrc?.let { put("recordingIsrc", it) }
-            })
+        when {
+            !saved -> {
+                removeSongSave(uid, track)
+                return
+            }
             setlist != null -> call("saveSetlistTrack", setlist.roomId, mapOf(
                 "trackId" to track.id, "trackSource" to track.song.source.raw, "playRevision" to revision,
-                "songBookmarkProtocol" to 1,
+                "recordingSavesProtocol" to 1, "songBookmarkProtocol" to 1,
             ))
             else -> call("saveSong", fields = buildMap {
                 put("track", track.fields())
                 put("songBookmarkProtocol", 1)
+                put("recordingSavesProtocol", 1)
                 saveOrigin?.let { put("saveOrigin", it.wireValue) }
                 discoveryPostId?.let { put("discoveryPostId", it) }
             })
         }
-        val removedIds = if (saved) emptySet() else
-            setOf(saveId) + (result["removedSaveIds"] as? List<*>).orEmpty().filterIsInstance<String>()
-        songSaveChanges.publish(uid, removedIds)
-    }
-
-    suspend fun savedIds(uid: String, ids: List<String>): Set<String> = coroutineScope {
-        val collection = database.collection("users_v2").document(uid).collection("liveTrackSaves")
-        ids.map { id ->
-            async {
-                try {
-                    id.takeIf { collection.document(it).get().await().exists() }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    null
-                }
-            }
-        }.awaitAll().filterNotNull().toSet()
+        songSaveChanges.publish(uid)
     }
 
     suspend fun exportSetlist(id: String): String {
@@ -384,6 +451,7 @@ internal class LiveRepository @Inject constructor(
         val fields = buildMap<String, Any> {
             put("limit", limit)
             put("songSavesProtocol", 1)
+            put("recordingSavesProtocol", 1)
             cursor?.let { put("cursor", it) }
         }
         val result = functions.getHttpsCallable("getMixedSaves").call(fields)
@@ -548,3 +616,6 @@ internal class LiveRepository @Inject constructor(
 }
 
 private fun DocumentSnapshot.toLiveRoom(): LiveRoom? = data?.let { LiveRoom(id, it) }
+
+private fun LiveTrack.recordingIdentity(): LiveFields =
+    mapOf("id" to id, "source" to song.source.raw, "isrc" to song.isrc)

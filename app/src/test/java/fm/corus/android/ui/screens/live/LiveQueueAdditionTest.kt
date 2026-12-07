@@ -42,6 +42,7 @@ class LiveQueueAdditionTest {
         val sent = mutableListOf<LiveFields>()
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             onBlocking { sourceAudioUrl(track) } doSuspendableAnswer { audio.await() }
             onBlocking { call(eq("queue"), eq("room"), any()) } doSuspendableAnswer {
                 sent += it.getArgument<LiveFields>(2)

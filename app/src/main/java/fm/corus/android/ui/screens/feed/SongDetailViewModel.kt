@@ -55,11 +55,15 @@ class SongDetailViewModel @Inject constructor(
     private val messageRepository: MessageRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+    @Inject internal lateinit var postEngagementManager: fm.corus.android.domain.PostEngagementManager
     @Inject internal lateinit var songSavesRepository: fm.corus.android.ui.screens.live.LiveRepository
     @Inject internal lateinit var appleMusicSaveAutoAdd: fm.corus.android.domain.AppleMusicSaveAutoAdd
     @Inject internal lateinit var spotifySaveAutoAdd: fm.corus.android.domain.SpotifySaveAutoAdd
 
     internal val songSaveUserId: String? get() = authRepository.currentUserId
+
+    internal fun isSourcePostSaved(postId: String): Boolean =
+        postEngagementManager.getState(postId)?.isSaved == true
 
     internal fun observeSongSave(uid: String, track: CymbalTrack) = songSavesRepository.observeSongSave(
         uid, fm.corus.android.ui.screens.live.LiveTrack(track),

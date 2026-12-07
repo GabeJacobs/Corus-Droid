@@ -21,7 +21,7 @@ import org.mockito.kotlin.verifyBlocking
 /**
  * Regression guard for the save/bookmark fixes:
  *  - checkSaveStatuses reconciles a whole page's saved-state in ONE batched
- *    FirestoreDataSource.fetchSavedStates call (so a saved post opened from the
+ *    PostRepository.fetchSavedStates call (so a saved post opened from the
  *    Saves tab shows a filled bookmark), without clobbering optimistic flips.
  *  - seedSavedState authoritatively marks the Saves-tab posts saved (no flash).
  *  - toggleSave emits SaveChangedEvent so the profile Saves grid stays live.
@@ -29,7 +29,9 @@ import org.mockito.kotlin.verifyBlocking
 class PostEngagementManagerSaveTest {
 
     private fun newManager(
-        firestore: FirestoreDataSource = mock(),
+        firestore: FirestoreDataSource = mock {
+            on { observeRecordingSaveChanges(any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
+        },
         postRepo: PostRepository = mock(),
         subscriptionRepo: SubscriptionRepository = mock {
             on { savesCount } doReturn MutableStateFlow(0)
@@ -61,10 +63,10 @@ class PostEngagementManagerSaveTest {
 
     @Test
     fun `checkSaveStatuses resolves a page in one batched query`() {
-        val firestore = mock<FirestoreDataSource> {
+        val postRepo = mock<PostRepository> {
             onBlocking { fetchSavedStates(any()) } doReturn setOf("p1", "p3")
         }
-        val manager = newManager(firestore = firestore)
+        val manager = newManager(postRepo = postRepo)
         listOf("p1", "p2", "p3").forEach { manager.initState(it, 0, 0, 0, isLiked = false, isSaved = false) }
 
         manager.checkSaveStatuses(listOf("p1", "p2", "p3"), "viewer")
@@ -73,25 +75,23 @@ class PostEngagementManagerSaveTest {
         assertEquals(true, manager.getState("p1")?.isSaved)
         assertEquals(false, manager.getState("p2")?.isSaved)
         assertEquals(true, manager.getState("p3")?.isSaved)
-        verifyBlocking(firestore, times(1)) { fetchSavedStates(any()) }
+        verifyBlocking(postRepo, times(1)) { fetchSavedStates(any()) }
     }
 
     @Test
     fun `checkSaveStatuses does not clobber an in-flight optimistic save`() {
         // Server set omits the just-saved post (it hasn't synced yet).
-        val firestore = mock<FirestoreDataSource> {
-            onBlocking { fetchSavedStates(any()) } doReturn emptySet()
-        }
         // Keep the save genuinely in-flight (userModified marker still set) while
         // checkSaveStatuses runs, so the test deterministically exercises the
         // anti-clobber guard rather than racing the toggle's completion.
         val postRepo = mock<PostRepository> {
+            onBlocking { fetchSavedStates(any()) } doReturn emptySet()
             onBlocking { savePost(any(), any()) } doSuspendableAnswer {
                 kotlinx.coroutines.delay(1_000)
                 CloudFunctionsDataSource.SavePostResult(savesCount = 5, alreadySaved = false)
             }
         }
-        val manager = newManager(firestore = firestore, postRepo = postRepo)
+        val manager = newManager(postRepo = postRepo)
         manager.initState("p1", 0, 0, 0, isLiked = false, isSaved = false)
         manager.toggleSave("p1", "viewer") // optimistic save, still in-flight
 

@@ -35,6 +35,7 @@ class LiveChatRecoveryTest {
         val recovered = LiveMessage("recovered", mapOf("uid" to "author", "text" to "Back", "createdAt" to 2L))
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             on { messages("room") } doReturn flow {
                 attempts++
                 if (attempts == 1) {

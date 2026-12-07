@@ -10,6 +10,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import fm.corus.android.data.model.*
@@ -24,6 +25,15 @@ import kotlinx.coroutines.tasks.await
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal fun FirebaseFirestore.recordingSaveChanges(uid: String): Flow<Unit> = callbackFlow {
+    val listener = document("users_v2/$uid/liveTrackSaves/recordingState")
+        .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            if (error != null) close(error)
+            else if (snapshot?.metadata?.isFromCache == false) trySend(Unit)
+        }
+    awaitClose { listener.remove() }
+}
 
 @Singleton
 class FirestoreDataSource @Inject constructor(
@@ -312,14 +322,8 @@ class FirestoreDataSource @Inject constructor(
         return result
     }
 
-    /**
-     * Returns the subset of [postIds] the current user has saved, read from
-     * their OWN `users_v2/{uid}/saves` index in chunks of 30. Like
-     * [fetchLikedStates], the `whereIn` query bills only for the saved matches,
-     * so a page of 30 where the viewer saved 1 costs ~1 read — not 30 per-card
-     * `saves/{postId}` reads. Used to seed a page's save-state at once (the
-     * backend doesn't stamp posts with `isSaved`).
-     */
+    fun observeRecordingSaveChanges(uid: String): Flow<Unit> = firestore.recordingSaveChanges(uid)
+
     suspend fun fetchSavedStates(postIds: List<String>): Set<String> {
         val uid = firebaseAuth.currentUser?.uid ?: return emptySet()
         val ids = postIds.filter { it.isNotEmpty() }.distinct() // `whereIn` rejects dupes

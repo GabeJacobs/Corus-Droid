@@ -36,6 +36,7 @@ class LiveSpotifyPreviewLifecycleTest {
         whenever(player.endLiveSpotifyPlayback(any())).thenReturn(Job())
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
         }
         whenever(repository.discovery(any())).thenReturn(emptyFlow())
         whenever(repository.invites(any())).thenReturn(emptyFlow())

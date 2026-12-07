@@ -44,6 +44,7 @@ class LiveAppleMusicBackgroundTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
         }
         val appleMusic = mock<AppleMusicPlayback>()
         val auth = mock<AuthRepository> {

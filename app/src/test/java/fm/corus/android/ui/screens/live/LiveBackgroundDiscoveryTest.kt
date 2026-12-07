@@ -41,6 +41,7 @@ class LiveBackgroundDiscoveryTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
         }
         val auth = mock<AuthRepository> { on { currentUser } doReturn MutableStateFlow(null) }
         val musicService = mock<MusicServicePreference> { on { current } doReturn MutableStateFlow(MusicService.SPOTIFY) }

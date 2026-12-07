@@ -40,6 +40,7 @@ class LiveWelcomeRejoinTest {
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(url), ShadowMediaPlayer.MediaInfo(5_000, 0))
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             on { observeRoom(any()) } doReturn emptyFlow()
             on { messages(any()) } doReturn emptyFlow()
             on { membership(any(), any()) } doReturn emptyFlow()

@@ -44,6 +44,7 @@ import org.robolectric.annotation.Config
 class LiveRecoveredHostPlaybackTest {
     private fun repository() = mock<LiveRepository> {
         on { songSavesChanged } doReturn SongSaveChanges().events
+        on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
         on { discovery(any()) } doReturn emptyFlow()
     }
 

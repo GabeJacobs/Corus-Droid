@@ -9,6 +9,7 @@ import fm.corus.android.data.repository.SubscriptionRepository
 import fm.corus.android.service.AnalyticsService
 import fm.corus.android.service.RemoteConfigService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -16,6 +17,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -88,6 +92,9 @@ class PostEngagementManager @Inject constructor(
 
     /** Active Firestore ListenerRegistrations keyed by postId. */
     private val activeListeners = ConcurrentHashMap<String, ListenerRegistration>()
+    private var recordingSaveWatch: Job? = null
+    @Volatile private var saveViewerId: String? = null
+    @Volatile private var saveReadRevision = 0L
 
     /** Post IDs where a like/unlike network request is in flight.
      *  While in flight, listener updates skip likeCount to avoid overwriting optimistic state. */
@@ -475,42 +482,43 @@ class PostEngagementManager @Inject constructor(
         }
     }
 
-    /**
-     * Reconcile save status from Firestore for the given page of posts.
-     *
-     * The save/bookmark equivalent of [checkLikeStatuses]: resolves all [postIds]
-     * in ONE batched `whereIn` query against the viewer's own
-     * `users_v2/{uid}/saves` index (FirestoreDataSource.fetchSavedStates), billing
-     * only for the saved matches. Posts always seed `isSaved = false` (the backend
-     * doesn't return it), so without this the bookmark icon never fills in — even
-     * for posts opened straight from the Saves tab. The [userId] param is kept for
-     * call-site symmetry with checkLikeStatuses; fetchSavedStates derives the uid
-     * from auth.
-     *
-     * Optimistic toggles (userModified) are never clobbered. A transient failure
-     * leaves state untouched; the next refresh reconciles.
-     */
+    @Synchronized
     fun checkSaveStatuses(postIds: List<String>, userId: String) {
         if (postIds.isEmpty()) return
-        scope.launch {
-            val saved = try {
-                firestoreDataSource.fetchSavedStates(postIds)
-            } catch (_: Exception) {
-                return@launch
-            }
-
-            _states.update { map ->
-                var updated = map
-                for (postId in postIds) {
-                    if (userModifiedPostIds.contains(postId)) continue
-                    val current = updated[postId] ?: continue
-                    val isSaved = saved.contains(postId)
-                    if (current.isSaved != isSaved) {
-                        updated = updated + (postId to current.copy(isSaved = isSaved))
+        if (saveViewerId != userId || recordingSaveWatch?.isActive != true) {
+            recordingSaveWatch?.cancel()
+            saveViewerId = userId
+            saveReadRevision++
+            recordingSaveWatch = scope.launch {
+                firestoreDataSource.observeRecordingSaveChanges(userId)
+                    .drop(1)
+                    .catch { }
+                    .collectLatest {
+                        saveReadRevision++
+                        refreshSaveStatuses(_states.value.keys.toList(), userId)
                     }
-                }
-                updated
             }
+        }
+        scope.launch { refreshSaveStatuses(postIds, userId) }
+    }
+
+    private suspend fun refreshSaveStatuses(postIds: List<String>, userId: String) {
+        val revision = saveReadRevision
+        val saved = try {
+            postRepository.fetchSavedStates(postIds)
+        } catch (_: Exception) {
+            return
+        }
+        if (saveViewerId != userId || saveReadRevision != revision) return
+        _states.update { map ->
+            val updated = map.toMutableMap()
+            for (postId in postIds) {
+                if (userModifiedPostIds.contains(postId)) continue
+                val current = updated[postId] ?: continue
+                val isSaved = postId in saved
+                if (current.isSaved != isSaved) updated[postId] = current.copy(isSaved = isSaved)
+            }
+            updated
         }
     }
 
@@ -542,7 +550,12 @@ class PostEngagementManager @Inject constructor(
         }
     }
 
+    @Synchronized
     fun clearAll() {
+        recordingSaveWatch?.cancel()
+        recordingSaveWatch = null
+        saveViewerId = null
+        saveReadRevision++
         activeListeners.values.forEach { it.remove() }
         activeListeners.clear()
         listenerRefCounts.clear()

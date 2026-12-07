@@ -258,9 +258,16 @@ class PostRepository @Inject constructor(
 
     suspend fun reconcileSavesCount(): Int = cloudFunctions.reconcileSavesCount()
 
-    suspend fun isPostSaved(userId: String, postId: String): Boolean {
-        return firestoreDataSource.isPostSaved(userId, postId)
+    suspend fun fetchSavedStates(postIds: List<String>): Set<String> = try {
+        postIds.filter(String::isNotBlank).distinct().chunked(100)
+            .flatMap { cloudFunctions.fetchSavedStates(it) }.toSet()
+    } catch (error: com.google.firebase.functions.FirebaseFunctionsException) {
+        if (error.code != com.google.firebase.functions.FirebaseFunctionsException.Code.NOT_FOUND) throw error
+        firestoreDataSource.fetchSavedStates(postIds)
     }
+
+    suspend fun isPostSaved(userId: String, postId: String): Boolean =
+        postId in fetchSavedStates(listOf(postId))
 
     // ── Engagement Helpers ──
 

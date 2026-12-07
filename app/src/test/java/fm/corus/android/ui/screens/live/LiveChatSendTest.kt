@@ -37,6 +37,7 @@ class LiveChatSendTest {
         val requests = mutableListOf<LiveFields>()
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             onBlocking { call(eq("chat"), eq("room"), any()) } doSuspendableAnswer {
                 requests += it.getArgument<LiveFields>(2)
                 if (requests.size == 1) firstRequest.await() else emptyMap()

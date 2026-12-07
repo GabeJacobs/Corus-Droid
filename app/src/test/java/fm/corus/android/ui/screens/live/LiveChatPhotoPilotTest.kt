@@ -47,6 +47,7 @@ class LiveChatPhotoPilotTest {
         val access = LiveAccess(false, false, false, false, false, false, false)
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
             on { discovery(any()) } doReturn emptyFlow()
             onBlocking { access() } doReturn access.copy(chatPhotos = true)
             onBlocking { call(eq("sendChatPhoto"), eq("room"), any()) } doSuspendableAnswer {

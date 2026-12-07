@@ -474,6 +474,16 @@ internal class LiveViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            state.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
+                if (uid == null) return@collectLatest
+                repository.observeRecordingSaveChanges(uid).catch { }.collect {
+                    val snapshot = state.value
+                    if (snapshot.mixedSaves != null) loadMixedSaves(reset = true)
+                    refreshSaves(listOfNotNull(snapshot.room?.current) + snapshot.room?.recent.orEmpty())
+                }
+            }
+        }
+        viewModelScope.launch {
             musicService.current.collect { provider -> update { copy(setlistExportProvider = provider) } }
         }
         viewModelScope.launch {
@@ -2363,11 +2373,12 @@ internal class LiveViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 if (wasSaved) {
-                    command("unsaveLiveTrack", room.id, mapOf("saveId" to id))
+                    repository.removeSongSave(uid, track)
                 } else {
                     command("saveLiveTrack", room.id, mapOf(
                         "playRevision" to (track.playRevision.takeIf { it > 0 } ?: room.revision),
                         "trackId" to track.id, "trackSource" to track.song.source.raw,
+                        "recordingSavesProtocol" to 1,
                     ))
                 }
                 if (state.value.uid != uid) return@launch
@@ -2396,17 +2407,24 @@ internal class LiveViewModel @Inject constructor(
     private fun refreshSaves(tracks: List<LiveTrack>) {
         saveLookup?.cancel()
         saveLookup = viewModelScope.launch {
-            refreshSavedTracks(tracks.map(::saveId).distinct())
+            refreshSavedTracks(tracks.distinctBy(::saveId))
         }
     }
 
-    suspend fun refreshSavedTracks(ids: List<String>) {
+    private suspend fun refreshSavedTracks(tracks: List<LiveTrack>) {
         val snapshot = state.value
         val uid = snapshot.uid ?: return
         if (snapshot.access?.saves != true) return
-        val lookupRevisions = ids.filterNot { it in snapshot.pendingSaveIds }.associateWith { saveRevisions[it] }
+        val ready = tracks.filterNot { saveId(it) in snapshot.pendingSaveIds }
+        val lookupRevisions = ready.associate { saveId(it) to saveRevisions[saveId(it)] }
         if (lookupRevisions.isEmpty()) return
-        val saved = repository.savedIds(uid, lookupRevisions.keys.toList())
+        val saved = try {
+            repository.savedTracks(uid, ready)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return
+        }
         if (state.value.uid != uid) return
         // An older read can finish after the user has toggled a bookmark.
         val unchanged = lookupRevisions.filter { (id, revision) -> saveRevisions[id] == revision }.keys
@@ -2525,10 +2543,8 @@ internal class LiveViewModel @Inject constructor(
     }
 
     fun removeSavedTrack(track: LiveSaveItem.Track) = runOperation {
-        repository.call(
-            if (track.pickedBy == null) "unsaveSong" else "unsaveLiveTrack",
-            fields = mapOf("saveId" to track.id),
-        )
+        val uid = state.value.uid ?: return@runOperation
+        repository.removeSongSave(uid, track.track, track.id)
         saveRevisions[track.id] = (saveRevisions[track.id] ?: 0L) + 1
         update {
             copy(savedIds = savedIds - track.id, mixedSaves = mixedSaves?.filterNot { it.feedId == track.feedId })
