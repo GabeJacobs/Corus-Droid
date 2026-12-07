@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import fm.corus.android.data.model.CymbalTrack
 import fm.corus.android.localization.CorusStrings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +29,7 @@ class SongBookmarkControlTest {
     private val saveLabel get() = RuntimeEnvironment.getApplication().getString(CorusStrings.song_save_action)
     private val removeLabel get() = RuntimeEnvironment.getApplication().getString(CorusStrings.corus_live_save_unsave)
 
-    @Test fun unknownRecordingDoesNotDisplayAnEmptyBookmark() {
+    @Test fun unknownRecordingDisplaysDisabledBookmarkImmediately() {
         val status = MutableStateFlow<Boolean?>(null)
         val model = mock<SongDetailViewModel> {
             on { songSaveUserId }.thenReturn("viewer")
@@ -36,6 +37,7 @@ class SongBookmarkControlTest {
         }
         compose.setContent { SongBookmarkControl(track, setlist = null, tint = Color.Black, viewModel = model) }
 
+        compose.onNodeWithTag("song_bookmark_icon", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithContentDescription(saveLabel).assertDoesNotExist()
         compose.onNodeWithContentDescription(removeLabel).assertDoesNotExist()
 
@@ -62,5 +64,20 @@ class SongBookmarkControlTest {
 
         compose.runOnIdle { status.value = true }
         compose.onNodeWithContentDescription(removeLabel).assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test fun recentlyPlayedCanShowTheKnownSavedStateBeforeLookupFinishes() {
+        val status = MutableStateFlow<Boolean?>(null)
+        val model = mock<SongDetailViewModel> {
+            on { songSaveUserId }.thenReturn("viewer")
+            on { observeSongSave("viewer", track) }.thenReturn(status.filterNotNull())
+        }
+        compose.setContent {
+            SongBookmarkControl(track, setlist = null, tint = Color.Black, viewModel = model, initiallySaved = true)
+        }
+        compose.onNodeWithContentDescription(removeLabel).assertIsDisplayed().assertIsNotEnabled()
+
+        compose.runOnIdle { status.value = false }
+        compose.onNodeWithContentDescription(saveLabel).assertIsDisplayed().assertIsEnabled()
     }
 }

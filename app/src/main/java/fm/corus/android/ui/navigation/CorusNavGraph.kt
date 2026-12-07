@@ -1359,6 +1359,7 @@ internal fun SongDetailDestination(
         setlistDJId = route.setlistDJId,
         saveOrigin = SongSaveOrigin.fromWire(route.saveOrigin.orEmpty()),
         discoveryPostId = route.discoveryPostId,
+        initiallySaved = route.initiallySaved,
         onBack = onBack,
         onNavigateToUser = onNavigateToUser,
         onNavigateToPost = onNavigateToPost,

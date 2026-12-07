@@ -470,7 +470,7 @@ internal class LiveViewModel @Inject constructor(
                         )
                     }
                 }
-                refreshSaves(listOfNotNull(state.value.room?.current))
+                refreshSaves(listOfNotNull(state.value.room?.current) + state.value.room?.recent.orEmpty())
             }
         }
         viewModelScope.launch {
@@ -2882,7 +2882,7 @@ internal class LiveViewModel @Inject constructor(
             )
         }
         observe(room.id)
-        refreshSaves(listOfNotNull(room.current))
+        refreshSaves(listOfNotNull(room.current) + room.recent)
         if (welcome != null) {
             player.pause()
             playWelcome(welcome, room.id)
@@ -2981,7 +2981,9 @@ internal class LiveViewModel @Inject constructor(
                 }
                 refreshReactionPresentation(id)
                 if (controllerChanged || previous?.host?.uid != next.host.uid) observeHostRecords(next, uid)
-                if (previous?.revision != next.revision) refreshSaves(listOfNotNull(next.current))
+                if (previous?.revision != next.revision) {
+                    refreshSaves(listOfNotNull(next.current) + next.recent)
+                }
                 if (previous?.revision != next.revision || previous.status != next.status ||
                     previous.pausedAt != next.pausedAt || previous.startedAt != next.startedAt ||
                     previous.pendingSkip != next.pendingSkip || previous.voiceMode != next.voiceMode ||

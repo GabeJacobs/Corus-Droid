@@ -9,6 +9,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,7 @@ internal fun SongBookmarkControl(
     viewModel: SongDetailViewModel = hiltViewModel(),
     saveOrigin: SongSaveOrigin? = null,
     discoveryPostId: String? = null,
+    initiallySaved: Boolean = false,
 ) {
     val saveUser = viewModel.songSaveUserId
     var confirmedSave by remember(saveUser, track.id, track.source, track.isrc, setlist) { mutableStateOf<Boolean?>(null) }
@@ -38,7 +40,7 @@ internal fun SongBookmarkControl(
     val savedFromPost = remember(saveUser, track.id, track.source, discoveryPostId) {
         if (saveUser == null) false else discoveryPostId?.let(viewModel::isSourcePostSaved) == true
     }
-    val saved = requestedSave ?: confirmedSave ?: true.takeIf { savedFromPost }
+    val saved = requestedSave ?: confirmedSave ?: true.takeIf { initiallySaved || savedFromPost }
     val saveError = stringResource(CorusStrings.song_save_error)
     LaunchedEffect(saveUser, track.id, track.source, track.isrc, setlist) {
         if (saveUser == null) return@LaunchedEffect
@@ -76,14 +78,16 @@ internal fun SongBookmarkControl(
                 }
             },
         ) {
-            if (saved != null) {
-                Icon(
-                    imageVector = if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = stringResource(if (saved) CorusStrings.corus_live_save_unsave else CorusStrings.song_save_action),
-                    tint = tint,
-                    modifier = Modifier.size(iconSize),
-                )
-            }
+            Icon(
+                imageVector = if (saved == true) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                contentDescription = when (saved) {
+                    true -> stringResource(CorusStrings.corus_live_save_unsave)
+                    false -> stringResource(CorusStrings.song_save_action)
+                    null -> null
+                },
+                tint = if (saved == null) tint.copy(alpha = tint.alpha * 0.45f) else tint,
+                modifier = Modifier.size(iconSize).testTag("song_bookmark_icon"),
+            )
         }
     }
 }

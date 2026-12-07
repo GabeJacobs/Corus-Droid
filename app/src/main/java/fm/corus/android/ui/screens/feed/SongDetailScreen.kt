@@ -125,6 +125,7 @@ fun SongDetailScreen(
     setlistDJId: String? = null,
     saveOrigin: SongSaveOrigin? = null,
     discoveryPostId: String? = null,
+    initiallySaved: Boolean = false,
     viewModel: SongDetailViewModel = hiltViewModel(),
     onBack: () -> Unit = {},
     onNavigateToUser: (String) -> Unit = {},
@@ -277,7 +278,10 @@ fun SongDetailScreen(
 
     val setlist = setlistRoomId?.let { fm.corus.android.domain.SongSetlistContext(it, setlistPlayRevision, setlistDJId) }
     val bookmark: @Composable (Color) -> Unit = { tint ->
-        SongBookmarkControl(composeTrack, setlist, tint = tint, viewModel = viewModel, saveOrigin = saveOrigin, discoveryPostId = discoveryPostId)
+        SongBookmarkControl(
+            composeTrack, setlist, tint = tint, viewModel = viewModel,
+            saveOrigin = saveOrigin, discoveryPostId = discoveryPostId, initiallySaved = initiallySaved,
+        )
     }
 
     if (showLikeAllConfirmation) {

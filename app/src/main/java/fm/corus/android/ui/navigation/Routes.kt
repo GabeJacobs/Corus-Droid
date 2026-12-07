@@ -91,6 +91,7 @@ const val CATALOG_SCROLL_TO_TRACK_KEY = "catalogScrollToTrack"
     val setlistDJId: String? = null,
     val saveOrigin: String? = null,
     val discoveryPostId: String? = null,
+    val initiallySaved: Boolean = false,
 )
 @Serializable data class FilmDetailRoute(
     val movieId: String,

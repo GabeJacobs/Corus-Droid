@@ -738,6 +738,7 @@ internal fun LiveRoomScreen(
                                 openSongDetails(route.copy(
                                     setlistRoomId = room.id.takeIf { playRevision != null },
                                     setlistPlayRevision = playRevision,
+                                    initiallySaved = LiveViewModel.saveId(track) in state.savedIds,
                                 ))
                             },
                             saveCount = room.savesFor(track.playRevision),
