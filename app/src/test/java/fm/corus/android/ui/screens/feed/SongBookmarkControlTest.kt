@@ -10,8 +10,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import fm.corus.android.data.model.CymbalTrack
 import fm.corus.android.localization.CorusStrings
+import fm.corus.android.ui.components.ToastManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +34,24 @@ class SongBookmarkControlTest {
     private val track = CymbalTrack(id = "althea", name = "Althea", artistName = "Grateful Dead", albumName = "Go to Heaven")
     private val saveLabel get() = RuntimeEnvironment.getApplication().getString(CorusStrings.song_save_action)
     private val removeLabel get() = RuntimeEnvironment.getApplication().getString(CorusStrings.corus_live_save_unsave)
+
+    @Test fun failedAutomaticBookmarkCheckDoesNotShowToast() {
+        val model = mock<SongDetailViewModel> {
+            on { songSaveUserId }.thenReturn("viewer")
+            on { observeSongSave("viewer", track) }.thenReturn(flow { error("Lookup failed") })
+        }
+        val events = mutableListOf<ToastManager.Event>()
+        val listener = CoroutineScope(Dispatchers.Unconfined).launch {
+            ToastManager.events.collect { events += it }
+        }
+        try {
+            compose.setContent { SongBookmarkControl(track, setlist = null, tint = Color.Black, viewModel = model) }
+            compose.onNodeWithTag("song_bookmark_icon", useUnmergedTree = true).assertIsDisplayed()
+            compose.runOnIdle { assertTrue(events.isEmpty()) }
+        } finally {
+            listener.cancel()
+        }
+    }
 
     @Test fun unknownRecordingDisplaysDisabledBookmarkImmediately() {
         val status = MutableStateFlow<Boolean?>(null)

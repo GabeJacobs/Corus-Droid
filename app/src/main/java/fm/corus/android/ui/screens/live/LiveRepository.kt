@@ -273,10 +273,9 @@ internal class LiveRepository @Inject constructor(
     fun observeRecordingSaveChanges(uid: String): Flow<Unit> = database.recordingSaveChanges(uid)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observeSongSave(uid: String, track: LiveTrack): Flow<Boolean> = flow {
-        var confirmed = false
+    fun observeSongSave(uid: String, track: LiveTrack): Flow<Boolean> {
         val saveId = LiveViewModel.saveId(track)
-        val changes = observeRecordingSaveChanges(uid).transformLatest {
+        return observeRecordingSaveChanges(uid).transformLatest {
             flow { emit(saveId in lookupSavedTracks(uid, listOf(track))) }
                 .retryWhen { error, attempt ->
                     val retryable = when ((error as? FirebaseFunctionsException)?.code) {
@@ -290,23 +289,20 @@ internal class LiveRepository @Inject constructor(
                     true
                 }
                 .catch { error ->
-                    // A failed read after a committed toggle must not replace the
-                    // confirmed state or stop observing future save changes.
-                    if (!confirmed || error is CancellationException) throw error
+                    if (error !is Exception || error is CancellationException ||
+                        (error is FirebaseFunctionsException && error.code == FirebaseFunctionsException.Code.NOT_FOUND)
+                    ) throw error
+                    // Keep observing and leave the bookmark unchanged until the next successful lookup.
                 }
-                .collect { saved ->
-                    confirmed = true
-                    emit(saved)
-                }
+                .collect { emit(it) }
+        }.catch { error ->
+            if ((error is FirebaseFunctionsException && error.code == FirebaseFunctionsException.Code.NOT_FOUND) ||
+                (error is com.google.firebase.firestore.FirebaseFirestoreException &&
+                    error.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED)
+            ) {
+                emitAll(observeLegacySongSave(uid, track))
+            } else throw error
         }
-        emitAll(changes)
-    }.catch { error ->
-        if ((error is FirebaseFunctionsException && error.code == FirebaseFunctionsException.Code.NOT_FOUND) ||
-            (error is com.google.firebase.firestore.FirebaseFirestoreException &&
-                error.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED)
-        ) {
-            emitAll(observeLegacySongSave(uid, track))
-        } else throw error
     }
 
     private fun observeLegacySongSave(uid: String, track: LiveTrack): Flow<Boolean> {

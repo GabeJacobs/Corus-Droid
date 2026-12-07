@@ -44,8 +44,9 @@ internal fun SongBookmarkControl(
     val saveError = stringResource(CorusStrings.song_save_error)
     LaunchedEffect(saveUser, track.id, track.source, track.isrc, setlist) {
         if (saveUser == null) return@LaunchedEffect
-        viewModel.observeSongSave(saveUser, track).catch {
-            if (confirmedSave == null) ToastManager.show(saveError)
+        viewModel.observeSongSave(saveUser, track).catch { error ->
+            if (error is CancellationException) throw error
+            // A passive refresh never interrupts the current screen.
         }.collect { if (requestedSave == null) confirmedSave = it }
     }
     if (saveUser != null) {

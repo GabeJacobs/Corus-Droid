@@ -53,7 +53,7 @@ class LiveSongBookmarksTest {
             session = LiveRoomSession("test-session"),
         )
 
-    @Test fun songBookmarkRecoversFromTransientAuthErrorAfterCommittedUnsave() = runTest {
+    @Test fun songBookmarkSurvivesAnInitialReadFailureAndRetriesTransientAuthAfterCommittedUnsave() = runTest {
         val revision = mock<DocumentReference>()
         val database = mock<FirebaseFirestore> {
             on { document("users_v2/viewer/liveTrackSaves/recordingState") }.thenReturn(revision)
@@ -71,7 +71,10 @@ class LiveSongBookmarksTest {
             on { code }.thenReturn(FirebaseFunctionsException.Code.UNAUTHENTICATED)
         }
         whenever(callable.call(any())).thenReturn(
-            Tasks.forResult(saved), Tasks.forException(temporaryError), Tasks.forResult(removed),
+            Tasks.forException(IllegalStateException("Initial Saves lookup failed")),
+            Tasks.forResult(saved),
+            Tasks.forException(temporaryError),
+            Tasks.forResult(removed),
         )
 
         val values = mutableListOf<Boolean>()
@@ -84,6 +87,11 @@ class LiveSongBookmarksTest {
         assertTrue(values.isEmpty())
 
         val committed = mock<DocumentSnapshot> { on { metadata }.thenReturn(server) }
+        listener.firstValue.onEvent(committed, null)
+        runCurrent()
+        assertTrue(values.isEmpty())
+        assertTrue(watch.isActive)
+
         listener.firstValue.onEvent(committed, null)
         runCurrent()
         assertEquals(listOf(true), values)
