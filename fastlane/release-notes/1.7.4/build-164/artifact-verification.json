@@ -1,0 +1,16 @@
+{
+  "version": "1.7.4",
+  "build": 164,
+  "source_commit": "882e8f98c490f809ae75451bb1ccb0a3e2fb8561",
+  "archive_path": "app/release/1.7.4-164/Corus-1.7.4-164.aab",
+  "sha256": "51d48bb5cdc5bc6e7abc78e3ce90b4e3ba1b2622f5411b03e3c07fee76d3e849",
+  "size_bytes": 99288405,
+  "signed": true,
+  "r8_mapping_files": [
+    "configuration.txt",
+    "mapping.txt",
+    "resources.txt",
+    "seeds.txt",
+    "usage.txt"
+  ]
+}

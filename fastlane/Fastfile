@@ -10,6 +10,9 @@ platform :android do
     notes_en = options[:notes_en].to_s.strip
     notes_pt = options[:notes_pt].to_s.strip
     json_key = ENV["SUPPLY_JSON_KEY"].to_s
+    submit_for_review = options.fetch(:submit_for_review, false).to_s
+    UI.user_error!("Pass submit_for_review:true or submit_for_review:false") unless %w[true false].include?(submit_for_review)
+    review_options = submit_for_review == "true" ? {} : { changes_not_sent_for_review: true }
 
     UI.user_error!("Pass version_name, for example version_name:1.5.2") if version_name.empty?
     UI.user_error!("Pass English release notes with notes_en:\"...\"") if notes_en.empty?
@@ -64,13 +67,12 @@ platform :android do
         release_status: "completed",
         aab: aab_path,
         metadata_path: metadata_path,
-        # Supply can retry a rejected commit without this flag by default.
-        changes_not_sent_for_review: true,
         rescue_changes_not_sent_for_review: false,
         skip_upload_apk: true,
         skip_upload_metadata: true,
         skip_upload_images: true,
-        skip_upload_screenshots: true
+        skip_upload_screenshots: true,
+        **review_options
       )
     end
 
@@ -150,11 +152,13 @@ platform :android do
       json_key: json_key,
       track: "internal",
       track_promote_to: "production",
+      version_code: version_code.to_i,
       track_promote_release_status: rollout < 1 ? "inProgress" : "completed",
       rollout: rollout.to_s,
       skip_upload_apk: true,
       skip_upload_aab: true,
       skip_upload_metadata: true,
+      skip_upload_changelogs: true,
       skip_upload_images: true,
       skip_upload_screenshots: true
     )

@@ -1,0 +1,56 @@
+{
+  "verified_at": "2026-12-07T21:11:42.609305+00:00",
+  "production": {
+    "track": "production",
+    "releases": [
+      {
+        "name": "1.7.4",
+        "versionCodes": [
+          "164"
+        ],
+        "releaseNotes": [
+          {
+            "language": "en-US",
+            "text": "Save songs from posts, Search, and Live setlists. Post and song bookmarks stay in sync. Find Featured Profiles in Search. Apple Music exports of Live setlists now credit the DJs.\n"
+          },
+          {
+            "language": "pt-BR",
+            "text": "Salve músicas de publicações, da busca e de setlists de Lives. Os itens salvos ficam sincronizados entre a publicação e a página da música. Encontre perfis em destaque na busca. As setlists de Lives exportadas para o Apple Music agora dão crédito aos DJs.\n"
+          }
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "bundle": {
+    "versionCode": 164,
+    "sha1": "64e43601d6338de06287daf46d1cc70922318cc5",
+    "sha256": "51d48bb5cdc5bc6e7abc78e3ce90b4e3ba1b2622f5411b03e3c07fee76d3e849"
+  },
+  "lifecycle": {
+    "releases": [
+      {
+        "releaseName": "1.7.4",
+        "activeArtifacts": [
+          {
+            "versionCode": 164
+          }
+        ],
+        "releaseLifecycleState": "RELEASE_LIFECYCLE_STATE_IN_REVIEW",
+        "track": "production"
+      },
+      {
+        "releaseName": "1.7.3",
+        "activeArtifacts": [
+          {
+            "versionCode": 163
+          }
+        ],
+        "releaseLifecycleState": "RELEASE_LIFECYCLE_STATE_PUBLISHED",
+        "track": "production"
+      }
+    ]
+  },
+  "archive_sha256_matches": true,
+  "source_commit": "882e8f98c490f809ae75451bb1ccb0a3e2fb8561"
+}
