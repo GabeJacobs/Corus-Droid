@@ -58,7 +58,7 @@ class LiveSetlistExportTest {
             assertEquals("https://music.apple.com/playlist/full", vm.exportSetlist("long-show"))
             val tracks = argumentCaptor<List<QueuedTrack>>()
             verify(apple).exportPlaylist(eq("live_long-show"), eq("Corus Live · Long show"),
-                eq("A live set on Corus featuring @first-dj and @second-dj."), tracks.capture())
+                eq("A live set on Corus, DJ’d by @first-dj and @second-dj."), tracks.capture())
             assertEquals((1..145).map { "Song $it" }, tracks.firstValue.map { it.trackName })
             whenever(repository.room("long-show")).thenReturn(
                 LiveRoom("long-show", mapOf("hostUsername" to "guest-dj", "status" to "ended")),
