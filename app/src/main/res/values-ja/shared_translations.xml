@@ -768,4 +768,6 @@
     <string name="corus_live_chat_photo_sending">"送信中…"</string>
     <string name="corus_live_chat_photo_caption_placeholder">"キャプションを追加…"</string>
     <string name="corus_live_setlist_playlist_description_with_djs">"Corusのライブセット。参加DJは%1$sです。"</string>
+    <string name="corus_live_story_avatar_badge">"ライブ"</string>
+    <string name="corus_live_story_currently_playing">"再生中"</string>
 </resources>

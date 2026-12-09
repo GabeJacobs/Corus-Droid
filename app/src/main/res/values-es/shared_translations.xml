@@ -768,4 +768,6 @@
     <string name="corus_live_chat_photo_sending">"Enviando…"</string>
     <string name="corus_live_chat_photo_caption_placeholder">"Añadir texto…"</string>
     <string name="corus_live_setlist_playlist_description_with_djs">"Una sesión en directo en Corus con %1$s."</string>
+    <string name="corus_live_story_avatar_badge">"EN DIRECTO"</string>
+    <string name="corus_live_story_currently_playing">"Sonando ahora"</string>
 </resources>

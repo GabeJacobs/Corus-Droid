@@ -3,9 +3,11 @@ package fm.corus.android.ui.screens.messaging
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,12 +18,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +40,16 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.google.firebase.FirebaseApp
 import fm.corus.android.data.model.MessageLinkPreview
+import fm.corus.android.data.model.liveRoomInviteToken
+import fm.corus.android.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URI
 import fm.corus.android.localization.CorusStrings
 import java.text.DateFormat
 import java.util.Date
@@ -48,6 +65,7 @@ fun MessageLinkPreviewCard(
     hero: Boolean,
     modifier: Modifier = Modifier,
     onOpen: (() -> Unit)? = null,
+    onOpenSetlist: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     if (hero && preview == null) {
@@ -61,7 +79,9 @@ fun MessageLinkPreviewCard(
         }
         Unit
     }
-    if (hero) {
+    if (resolved.kind == "liveRoom" && onOpen != null) {
+        LiveRoomMessageCard(resolved, isFromCurrentUser, modifier, onOpen, onOpenSetlist)
+    } else if (hero) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
@@ -149,8 +169,153 @@ fun MessageLinkPreviewCard(
     }
 }
 
+private data class RoomCard(
+    val id: String,
+    val title: String,
+    val status: String,
+    val avatars: List<String>,
+    val track: Track?,
+    val setlistAvailable: Boolean,
+) {
+    data class Track(val title: String, val artist: String, val artwork: String?)
+}
+
+private suspend fun fetchRoomCard(token: String): RoomCard? = withContext(Dispatchers.IO) {
+    val project = FirebaseApp.getInstance().options.projectId ?: return@withContext null
+    val key = if (token.length == 8) "code" else "id"
+    val endpoint = URI("https://us-central1-$project.cloudfunctions.net/publicCorusLiveRoom?view=message&$key=$token")
+    runCatching {
+        val connection = endpoint.toURL().openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 5_000
+            connection.readTimeout = 5_000
+            if (connection.responseCode != 200) return@runCatching null
+            val data = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            if (!data.optBoolean("roomCard")) return@runCatching null
+            val avatars = data.getJSONArray("avatars")
+            RoomCard(
+                id = data.getString("roomId"),
+                title = data.getString("title"),
+                status = data.getString("status"),
+                avatars = List(avatars.length()) { avatars.getString(it) },
+                track = data.optJSONObject("track")?.let {
+                    RoomCard.Track(it.getString("title"), it.getString("artist"),
+                        it.optString("artwork").takeIf(String::isNotBlank))
+                },
+                setlistAvailable = data.optBoolean("setlistAvailable"),
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
+}
+
+@Composable
+private fun LiveRoomMessageCard(
+    preview: MessageLinkPreview,
+    mine: Boolean,
+    modifier: Modifier,
+    onJoin: () -> Unit,
+    onOpenSetlist: ((String) -> Unit)?,
+) {
+    val token = preview.canonicalUrl?.let(::liveRoomInviteToken) ?: liveRoomInviteToken(preview.url)
+    var room by remember(token) { mutableStateOf<RoomCard?>(null) }
+    LaunchedEffect(token) {
+        if (token == null) return@LaunchedEffect
+        while (true) {
+            fetchRoomCard(token)?.let {
+                room = it
+                if (it.status == "ended") return@LaunchedEffect
+            }
+            delay(45_000)
+        }
+    }
+
+    val snapshot = room
+    val ended = snapshot?.status == "ended"
+    val playing = snapshot?.status == "playing"
+    val title = snapshot?.title?.takeIf(String::isNotBlank)
+        ?: preview.title?.takeIf(String::isNotBlank) ?: "Corus Live"
+    val track = snapshot?.track
+    val artwork = track?.artwork ?: preview.imageURL.takeIf { snapshot == null || ended }
+    val action = when {
+        !ended -> stringResource(R.string.live_join_room)
+        snapshot?.setlistAvailable == true && onOpenSetlist != null -> stringResource(CorusStrings.corus_live_view_setlist)
+        else -> null
+    }
+    val shape = RoundedCornerShape(16.dp)
+    val tile = CorusColors.Background.copy(alpha = 0.74f)
+    val panel = if (mine) CorusColors.Accent.copy(alpha = 0.16f) else CorusColors.CardBackground
+
+    Column(
+        modifier = modifier.fillMaxWidth().clip(shape).background(panel).then(
+            if (action != null) Modifier.clickable {
+                if (ended && snapshot != null) onOpenSetlist?.invoke(snapshot.id) else onJoin()
+            } else Modifier
+        ).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            snapshot?.avatars?.take(4)?.takeIf { it.isNotEmpty() }?.let { avatars ->
+                Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) {
+                    avatars.forEach { avatar ->
+                        ShimmerAsyncImage(
+                            model = avatar, contentDescription = null,
+                            modifier = Modifier.size(if (avatars.size == 1) 40.dp else 34.dp)
+                                .clip(CircleShape).border(2.dp, CorusColors.Accent, CircleShape),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                if (playing || ended) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (playing) Box(Modifier.size(5.dp).clip(CircleShape).background(CorusColors.Error))
+                        Text(
+                            stringResource(if (playing) CorusStrings.live_story_avatar_badge else CorusStrings.corus_live_live_room_ended),
+                            style = CorusFont.caption,
+                            color = if (playing) CorusColors.Error else CorusColors.Secondary,
+                        )
+                    }
+                }
+                Text(title, style = CorusFont.bodyMedium, color = CorusColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (track != null || artwork != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().background(tile, RoundedCornerShape(10.dp)).padding(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (artwork != null) ShimmerAsyncImage(
+                    model = artwork, contentDescription = null,
+                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop,
+                )
+                if (track != null) Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(if (ended) CorusStrings.corus_live_live_setlist else CorusStrings.live_story_currently_playing),
+                        style = CorusFont.caption, color = CorusColors.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.title, style = CorusFont.bodyMedium, color = CorusColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.artist, style = CorusFont.caption, color = CorusColors.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (action != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
+                    .background(tile, RoundedCornerShape(9.dp)).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(action, style = CorusFont.bodyMedium, color = CorusColors.Text, modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = CorusColors.Text)
+            }
+        }
+    }
+}
+
 @Composable
 private fun HeroMedia(preview: MessageLinkPreview) {
+    if (preview.kind == "liveRoom" && preview.imageURL.isNullOrBlank()) return
+
     val artwork = preview.setlistArtworkURLs
     if (preview.kind == "liveSetlist" && artwork.size > 1) {
         val columns = if (artwork.size == 3) 3 else 2
@@ -216,7 +381,7 @@ private fun CaptionBar(preview: MessageLinkPreview, isFromCurrentUser: Boolean) 
             .background(if (isFromCurrentUser) CorusColors.Accent else CorusColors.CardBackground)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        preview.title?.takeIf { it.isNotBlank() }?.let {
+        (preview.title?.takeIf { it.isNotBlank() } ?: "Corus Live".takeIf { preview.kind == "liveRoom" })?.let {
             Text(
                 text = it,
                 style = CorusFont.bodyMedium,
@@ -236,7 +401,8 @@ private fun CaptionBar(preview: MessageLinkPreview, isFromCurrentUser: Boolean) 
             listOfNotNull(creator, date).joinToString(" · ")
         } else {
             val site = preview.siteName?.takeIf { it.isNotBlank() }
-            if (site != null) "$site  ${preview.displayDomain}" else preview.displayDomain
+            if (preview.kind == "liveRoom") stringResource(fm.corus.android.R.string.live_join_room)
+            else if (site != null) "$site  ${preview.displayDomain}" else preview.displayDomain
         }
         if (footer.isNotEmpty()) {
             Text(

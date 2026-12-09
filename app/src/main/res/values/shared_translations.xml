@@ -511,4 +511,6 @@
     <string name="corus_live_chat_photo_sending">"Sending…"</string>
     <string name="corus_live_chat_photo_caption_placeholder">"Add a caption…"</string>
     <string name="corus_live_setlist_playlist_description_with_djs">"A live set on Corus, DJ’d by %1$s."</string>
+    <string name="corus_live_story_avatar_badge">"LIVE"</string>
+    <string name="corus_live_story_currently_playing">"Currently playing"</string>
 </resources>

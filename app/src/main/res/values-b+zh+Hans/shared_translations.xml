@@ -768,4 +768,6 @@
     <string name="corus_live_chat_photo_sending">"正在发送…"</string>
     <string name="corus_live_chat_photo_caption_placeholder">"添加说明文字…"</string>
     <string name="corus_live_setlist_playlist_description_with_djs">"Corus 直播曲目，由 %1$s 选播。"</string>
+    <string name="corus_live_story_avatar_badge">"直播中"</string>
+    <string name="corus_live_story_currently_playing">"正在播放"</string>
 </resources>

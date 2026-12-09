@@ -81,6 +81,37 @@ class MessageLinkPreviewTest {
     }
 
     @Test
+    fun `room cards replace only the trailing invite link`() {
+        val url = "https://corus.fm/live/A7sQ2nL9"
+        val note = "Come listen\nhttps://example.org/song"
+        val text = "$note\n$url"
+        val message = CymbalMessage(
+            id = "message",
+            threadId = "thread",
+            fromUserId = "sender",
+            text = text,
+            type = MessageType.TEXT,
+            linkPreview = MessageLinkPreview(url = url, kind = "liveRoom"),
+        )
+
+        assertTrue(message.showsHeroLinkPreview)
+        assertEquals(note, message.displayText)
+        assertEquals(url, message.linkPreview?.openUrl)
+
+        val noPreview = message.copy(linkPreview = null)
+        assertTrue(noPreview.showsHeroLinkPreview)
+        assertEquals(note, noPreview.displayText)
+
+        val edited = message.copy(text = "https://corus.fm/live/Another1")
+        assertTrue(edited.showsHeroLinkPreview)
+        assertNull(edited.displayText)
+
+        val linkOnly = message.copy(text = url)
+        assertTrue(linkOnly.showsHeroLinkPreview)
+        assertNull(linkOnly.displayText)
+    }
+
+    @Test
     fun `setlist cards retain the caption and identify the native destination`() {
         val roomId = "setlistRoom123456789"
         val url = liveSetlistShareUrl(roomId)

@@ -25,6 +25,7 @@ import fm.corus.android.data.model.TrackSource
 import fm.corus.android.data.model.MusicService
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
+import com.google.firebase.FirebaseApp
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -43,6 +44,8 @@ import fm.corus.android.service.CorusFirebaseMessagingService
 import fm.corus.android.service.DeepLinkDestination
 import fm.corus.android.service.LiveListeningService
 import fm.corus.android.i18n.LanguageManager
+import java.net.HttpURLConnection
+import java.net.URI
 import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
@@ -50,6 +53,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -71,6 +75,7 @@ import fm.corus.android.R
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class LiveProgress { TUNING, PREPARING, CUEING, STARTING_SPOTIFY, STARTING_APPLE_MUSIC, STARTING }
@@ -1098,6 +1103,42 @@ internal class LiveViewModel @Inject constructor(
                     error.details.liveFields()?.text("reason") == "live-host-club-required"
                 ) update { copy(needsClub = true) } else throw error
             }
+        }
+    }
+
+    private var sharedRoomLookup: Job? = null
+
+    fun promptToJoinSharedRoom(token: String) {
+        sharedRoomLookup?.cancel()
+        val fullId = Regex("[A-Za-z0-9_-]{16,80}")
+        if (fullId.matches(token)) {
+            promptToJoinRoom(DeepLinkDestination.LiveRoom(token, sharedLink = true))
+            return
+        }
+        if (!Regex("[A-Za-z0-9]{8}").matches(token)) return
+        val uid = state.value.uid
+        sharedRoomLookup = viewModelScope.launch {
+            val roomId = withContext(Dispatchers.IO) {
+                runCatching {
+                    val project = checkNotNull(FirebaseApp.getInstance().options.projectId)
+                    val endpoint = URI("https://us-central1-$project.cloudfunctions.net/publicCorusLiveRoom?code=$token")
+                    val connection = endpoint.toURL().openConnection() as HttpURLConnection
+                    try {
+                        connection.connectTimeout = 5_000
+                        connection.readTimeout = 5_000
+                        if (connection.responseCode in 200..299) connection.getHeaderField("X-Corus-Live-Room-Id")
+                        else null
+                    } finally {
+                        connection.disconnect()
+                    }
+                }.getOrNull()
+            }
+            if (state.value.uid != uid) return@launch
+            if (roomId == null || !fullId.matches(roomId)) {
+                update { copy(error = context.getString(R.string.live_this_room_is_unavailable)) }
+                return@launch
+            }
+            promptToJoinRoom(DeepLinkDestination.LiveRoom(roomId, sharedLink = true))
         }
     }
 

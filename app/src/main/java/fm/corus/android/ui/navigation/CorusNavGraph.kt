@@ -1212,6 +1212,7 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
     composable<MessageThreadRoute> { backStackEntry ->
         val route = backStackEntry.toRoute<MessageThreadRoute>()
         val currentBackStackEntry by navController.currentBackStackEntryAsState()
+        val liveNavigation = fm.corus.android.ui.screens.live.LocalLiveNavigation.current
         MessageThreadScreen(
             threadId = route.threadId,
             otherUserId = route.otherUserId,
@@ -1230,6 +1231,7 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onNavigateToPost = { postId -> navController.navigate(PostDetailRoute(postId)) },
             onNavigateToConcert = { eventId -> navController.navigate(ConcertDetailRoute(eventId)) },
             onNavigateToSetlist = { roomId -> navController.navigate(LiveSetlistRoute(roomId, openedFromShare = true)) },
+            onNavigateToLiveRoom = { token -> liveNavigation?.viewModel?.promptToJoinSharedRoom(token) },
             onNavigateToArtist = { id, name, image ->
                 navigateToArtist?.invoke(ArtistPageRoute(id, name, image))
             },

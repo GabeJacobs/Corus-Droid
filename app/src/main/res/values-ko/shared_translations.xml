@@ -767,4 +767,6 @@
     <string name="corus_live_chat_photo_sending">"보내는 중…"</string>
     <string name="corus_live_chat_photo_caption_placeholder">"설명 추가…"</string>
     <string name="corus_live_setlist_playlist_description_with_djs">"Corus 라이브 세트. 참여 DJ는 %1$s입니다."</string>
+    <string name="corus_live_story_avatar_badge">"라이브"</string>
+    <string name="corus_live_story_currently_playing">"재생 중"</string>
 </resources>

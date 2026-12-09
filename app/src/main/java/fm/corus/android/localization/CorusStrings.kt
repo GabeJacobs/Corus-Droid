@@ -2158,4 +2158,6 @@ object CorusStrings {
     @StringRes val youtube_reconnect_hint: Int = R.string.youtube_reconnect_hint
     @StringRes val youtube_sync_description: Int = R.string.youtube_sync_description
     @StringRes val youtube_sync_title: Int = R.string.youtube_sync_title
+    @StringRes val live_story_avatar_badge: Int = R.string.corus_live_story_avatar_badge
+    @StringRes val live_story_currently_playing: Int = R.string.corus_live_story_currently_playing
 }

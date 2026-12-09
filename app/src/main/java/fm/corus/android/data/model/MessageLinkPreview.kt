@@ -9,6 +9,13 @@ private val liveSetlistUrl = Regex(
 
 internal fun liveSetlistRoomId(url: String) = liveSetlistUrl.matchEntire(url)?.groupValues?.get(1)
 
+private val liveRoomInviteUrl = Regex(
+    """https://(?:app[.])?corus[.]fm/live/([A-Za-z0-9]{8}|[A-Za-z0-9_-]{16,80})""",
+)
+
+internal fun liveRoomInviteToken(url: String) = liveRoomInviteUrl.matchEntire(url)?.groupValues?.get(1)
+
+
 data class MessageLinkPreview(
     val url: String,
     val canonicalUrl: String? = null,

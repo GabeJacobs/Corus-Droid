@@ -115,6 +115,7 @@ import fm.corus.android.R
 import com.valentinilk.shimmer.shimmer
 import fm.corus.android.ui.components.ShimmerAsyncImage
 import fm.corus.android.data.model.CymbalMessage
+import fm.corus.android.data.model.liveRoomInviteToken
 import fm.corus.android.data.model.MessageLinkPreview
 import fm.corus.android.data.model.MessageDeliveryStatus
 import fm.corus.android.data.model.MessageFailureReason
@@ -820,6 +821,7 @@ fun MessageThreadScreen(
     onNavigateToPost: (String) -> Unit = {},
     onNavigateToConcert: (String) -> Unit = {},
     onNavigateToSetlist: (String) -> Unit = {},
+    onNavigateToLiveRoom: (String) -> Unit = {},
     onNavigateToArtist: (artistId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
     onNavigateToAlbum: (albumId: String, title: String?, artist: String?, coverUrl: String?, year: Int?) -> Unit = { _, _, _, _, _ -> },
     onNavigateToDirector: (directorId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
@@ -1444,6 +1446,7 @@ fun MessageThreadScreen(
                                 onNavigateToPost = onNavigateToPost,
                                 onNavigateToConcert = onNavigateToConcert,
                                 onNavigateToSetlist = onNavigateToSetlist,
+                                onNavigateToLiveRoom = onNavigateToLiveRoom,
                                 onNavigateToArtist = onNavigateToArtist,
                                 onNavigateToAlbum = onNavigateToAlbum,
                                 onNavigateToDirector = onNavigateToDirector,
@@ -1999,6 +2002,7 @@ fun MessageThreadScreen(
             onCopyLink = if (reactionTarget!!.showsHeroLinkPreview) {
                 {
                     val url = reactionTarget?.sharedSetlistRoomId?.let { fm.corus.android.data.model.liveSetlistShareUrl(it) }
+                        ?: reactionTarget?.liveRoomInvitePreview?.url
                         ?: reactionTarget?.linkPreview?.url ?: reactionTarget?.text.orEmpty()
                     val clipboardManager = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                     val clip = android.content.ClipData.newPlainText("link", url)
@@ -2280,6 +2284,7 @@ private fun MessageBubble(
     onNavigateToPost: (String) -> Unit = {},
     onNavigateToConcert: (String) -> Unit = {},
     onNavigateToSetlist: (String) -> Unit = {},
+    onNavigateToLiveRoom: (String) -> Unit = {},
     onNavigateToArtist: (artistId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
     onNavigateToAlbum: (albumId: String, title: String?, artist: String?, coverUrl: String?, year: Int?) -> Unit = { _, _, _, _, _ -> },
     onNavigateToDirector: (directorId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
@@ -2748,15 +2753,26 @@ private fun MessageBubble(
                 }
 
                 if (heroLink) {
+                    val invite = message.liveRoomInvitePreview
                     MessageLinkPreviewCard(
-                        preview = message.linkPreview?.let { preview ->
+                        preview = (invite ?: message.linkPreview)?.let { preview ->
                             if (message.sharedSetlistRoomId != null && preview.title.isNullOrBlank()) {
                                 preview.copy(title = stringResource(fm.corus.android.localization.CorusStrings.corus_live_live_setlist))
                             } else preview
                         },
                         isFromCurrentUser = isFromCurrentUser,
                         hero = true,
-                        onOpen = message.sharedSetlistRoomId?.let { roomId -> { onNavigateToSetlist(roomId) } },
+                        onOpenSetlist = onNavigateToSetlist,
+                        onOpen = when {
+                            invite != null -> {
+                                {
+                                    val token = invite.canonicalUrl?.let(::liveRoomInviteToken)
+                                        ?: liveRoomInviteToken(invite.url)
+                                    token?.let(onNavigateToLiveRoom)
+                                }
+                            }
+                            else -> message.sharedSetlistRoomId?.let { roomId -> { onNavigateToSetlist(roomId) } }
+                        },
                     )
                 }
 

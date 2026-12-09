@@ -99,10 +99,21 @@ data class CymbalMessage(
             return liveSetlistRoomId(url)
         }
 
+    val liveRoomInvitePreview: MessageLinkPreview?
+        get() {
+            if (type != MessageType.TEXT) return null
+            val url = text?.trim()?.substringAfterLast('\n') ?: return null
+            if (liveRoomInviteToken(url) == null) return null
+            return linkPreview?.takeIf { it.kind == "liveRoom" && it.url == url }
+                ?: MessageLinkPreview(url = url, kind = "liveRoom")
+        }
+
     val showsHeroLinkPreview: Boolean
         get() {
             if (type != MessageType.TEXT) return false
             if (sharedSetlistRoomId != null) return true
+            if (liveRoomInvitePreview != null) return true
+            if (linkPreview?.kind == "liveRoom") return false
             val url = linkPreview?.url ?: MessageLinkPreview.firstHttpUrl(text) ?: return false
             if (!MessageLinkPreview.isUrlOnly(text, url)) return false
             if (linkPreview != null) return true
@@ -113,8 +124,8 @@ data class CymbalMessage(
         get() {
             val value = text ?: return null
             if (value.isEmpty()) return null
-            if (sharedSetlistRoomId != null) {
-                return value.substringBeforeLast('\n', "").trim().takeIf(String::isNotEmpty)
+            if (sharedSetlistRoomId != null || liveRoomInvitePreview != null) {
+                return value.trim().substringBeforeLast('\n', "").trim().takeIf(String::isNotEmpty)
             }
             if (showsHeroLinkPreview) return null
             return value
