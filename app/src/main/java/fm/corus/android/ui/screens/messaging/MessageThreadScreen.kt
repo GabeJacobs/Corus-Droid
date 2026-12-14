@@ -2755,6 +2755,8 @@ private fun MessageBubble(
                 if (heroLink) {
                     val invite = message.liveRoomInvitePreview
                     MessageLinkPreviewCard(
+                        threadId = message.threadId,
+                        messageId = message.id,
                         preview = (invite ?: message.linkPreview)?.let { preview ->
                             if (message.sharedSetlistRoomId != null && preview.title.isNullOrBlank()) {
                                 preview.copy(title = stringResource(fm.corus.android.localization.CorusStrings.corus_live_live_setlist))

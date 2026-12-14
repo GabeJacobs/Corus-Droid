@@ -1231,7 +1231,7 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onNavigateToPost = { postId -> navController.navigate(PostDetailRoute(postId)) },
             onNavigateToConcert = { eventId -> navController.navigate(ConcertDetailRoute(eventId)) },
             onNavigateToSetlist = { roomId -> navController.navigate(LiveSetlistRoute(roomId, openedFromShare = true)) },
-            onNavigateToLiveRoom = { token -> liveNavigation?.viewModel?.promptToJoinSharedRoom(token) },
+            onNavigateToLiveRoom = { token -> liveNavigation?.viewModel?.joinSharedRoomFromMessage(token) },
             onNavigateToArtist = { id, name, image ->
                 navigateToArtist?.invoke(ArtistPageRoute(id, name, image))
             },

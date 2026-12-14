@@ -1,5 +1,8 @@
 package fm.corus.android.ui.screens.messaging
 
+import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -60,6 +63,8 @@ import fm.corus.android.ui.theme.CorusSpacing
 
 @Composable
 fun MessageLinkPreviewCard(
+    threadId: String,
+    messageId: String,
     preview: MessageLinkPreview?,
     isFromCurrentUser: Boolean,
     hero: Boolean,
@@ -80,7 +85,7 @@ fun MessageLinkPreviewCard(
         Unit
     }
     if (resolved.kind == "liveRoom" && onOpen != null) {
-        LiveRoomMessageCard(resolved, isFromCurrentUser, modifier, onOpen, onOpenSetlist)
+        LiveRoomMessageCard(threadId, messageId, resolved, isFromCurrentUser, modifier, onOpen, onOpenSetlist)
     } else if (hero) {
         Column(
             modifier = modifier
@@ -176,8 +181,26 @@ private data class RoomCard(
     val avatars: List<String>,
     val track: Track?,
     val setlistAvailable: Boolean,
+    val isPrivate: Boolean,
 ) {
     data class Track(val title: String, val artist: String, val artwork: String?)
+}
+
+private fun decodeRoomCard(data: JSONObject): RoomCard? {
+    if (!data.optBoolean("roomCard")) return null
+    val avatars = data.getJSONArray("avatars")
+    return RoomCard(
+        id = data.getString("roomId"),
+        title = data.getString("title"),
+        status = data.getString("status"),
+        avatars = List(avatars.length()) { avatars.getString(it) },
+        track = data.optJSONObject("track")?.let {
+            RoomCard.Track(it.getString("title"), it.getString("artist"),
+                it.optString("artwork").takeIf(String::isNotBlank))
+        },
+        isPrivate = data.optBoolean("isPrivate"),
+        setlistAvailable = data.optBoolean("setlistAvailable"),
+    )
 }
 
 private suspend fun fetchRoomCard(token: String): RoomCard? = withContext(Dispatchers.IO) {
@@ -191,19 +214,7 @@ private suspend fun fetchRoomCard(token: String): RoomCard? = withContext(Dispat
             connection.readTimeout = 5_000
             if (connection.responseCode != 200) return@runCatching null
             val data = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            if (!data.optBoolean("roomCard")) return@runCatching null
-            val avatars = data.getJSONArray("avatars")
-            RoomCard(
-                id = data.getString("roomId"),
-                title = data.getString("title"),
-                status = data.getString("status"),
-                avatars = List(avatars.length()) { avatars.getString(it) },
-                track = data.optJSONObject("track")?.let {
-                    RoomCard.Track(it.getString("title"), it.getString("artist"),
-                        it.optString("artwork").takeIf(String::isNotBlank))
-                },
-                setlistAvailable = data.optBoolean("setlistAvailable"),
-            )
+            decodeRoomCard(data)
         } finally {
             connection.disconnect()
         }
@@ -212,6 +223,8 @@ private suspend fun fetchRoomCard(token: String): RoomCard? = withContext(Dispat
 
 @Composable
 private fun LiveRoomMessageCard(
+    threadId: String,
+    messageId: String,
     preview: MessageLinkPreview,
     mine: Boolean,
     modifier: Modifier,
@@ -219,14 +232,25 @@ private fun LiveRoomMessageCard(
     onOpenSetlist: ((String) -> Unit)?,
 ) {
     val token = preview.canonicalUrl?.let(::liveRoomInviteToken) ?: liveRoomInviteToken(preview.url)
-    var room by remember(token) { mutableStateOf<RoomCard?>(null) }
-    LaunchedEffect(token) {
+    var room by remember(threadId, messageId, token) { mutableStateOf<RoomCard?>(null) }
+    LaunchedEffect(threadId, messageId, token) {
         if (token == null) return@LaunchedEffect
         while (true) {
-            fetchRoomCard(token)?.let {
-                room = it
-                if (it.status == "ended") return@LaunchedEffect
+            room = try {
+                val result = FirebaseFunctions.getInstance().getHttpsCallable("liveMessageRoomCard").call(
+                    mapOf("clientPlatform" to "android",
+                        "threadId" to threadId, "messageId" to messageId, "url" to preview.url)
+                ).await()
+                decodeRoomCard(JSONObject(result.getData() as Map<*, *>)) ?: run {
+                    room = null
+                    return@LaunchedEffect
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                fetchRoomCard(token)
             }
+            if (room?.status == "ended") return@LaunchedEffect
             delay(45_000)
         }
     }
@@ -269,11 +293,15 @@ private fun LiveRoomMessageCard(
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                if (playing || ended) {
+                if (playing || ended || snapshot?.isPrivate == true) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (playing) Box(Modifier.size(5.dp).clip(CircleShape).background(CorusColors.Error))
                         Text(
-                            stringResource(if (playing) CorusStrings.live_story_avatar_badge else CorusStrings.corus_live_live_room_ended),
+                            listOfNotNull(
+                                if (playing) stringResource(CorusStrings.live_story_avatar_badge)
+                                else if (ended) stringResource(CorusStrings.corus_live_live_room_ended) else null,
+                                if (snapshot?.isPrivate == true) stringResource(CorusStrings.live_private_room) else null,
+                            ).joinToString(" · "),
                             style = CorusFont.caption,
                             color = if (playing) CorusColors.Error else CorusColors.Secondary,
                         )

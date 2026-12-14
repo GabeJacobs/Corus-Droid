@@ -1108,11 +1108,15 @@ internal class LiveViewModel @Inject constructor(
 
     private var sharedRoomLookup: Job? = null
 
-    fun promptToJoinSharedRoom(token: String) {
+    fun joinSharedRoomFromMessage(token: String) {
+        fun enter(id: String) {
+            event("invite_opened", source = "share")
+            join(id, link = true)
+        }
         sharedRoomLookup?.cancel()
         val fullId = Regex("[A-Za-z0-9_-]{16,80}")
         if (fullId.matches(token)) {
-            promptToJoinRoom(DeepLinkDestination.LiveRoom(token, sharedLink = true))
+            enter(token)
             return
         }
         if (!Regex("[A-Za-z0-9]{8}").matches(token)) return
@@ -1138,7 +1142,7 @@ internal class LiveViewModel @Inject constructor(
                 update { copy(error = context.getString(R.string.live_this_room_is_unavailable)) }
                 return@launch
             }
-            promptToJoinRoom(DeepLinkDestination.LiveRoom(roomId, sharedLink = true))
+            enter(roomId)
         }
     }
 
