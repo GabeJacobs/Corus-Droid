@@ -297,9 +297,8 @@ internal fun personalShows(uid: String, host: LiveFields?, invited: List<LiveFie
 
 @Composable
 internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, refresh: Int,
-                         fetch: suspend (String) -> LiveFields = { cursor ->
-                             showCall(uid, "list", fields = mapOf("scope" to "dj") +
-                                 if (cursor.isEmpty()) emptyMap() else mapOf("cursor" to cursor))
+                         fetch: suspend (LiveFields) -> LiveFields = { fields ->
+                             showCall(uid, "list", fields = fields)
                          }) {
     var scope by remember(uid) { mutableStateOf("all") }
     var invitations by remember(uid) { mutableStateOf(emptyList<LiveFields>()) }
@@ -312,7 +311,10 @@ internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, ref
                 var cursor = ""
                 do {
                     check(visited.add(cursor))
-                    val page = fetch(cursor)
+                    val page = fetch(buildMap {
+                        put("scope", "dj")
+                        if (cursor.isNotEmpty()) put("cursor", cursor)
+                    })
                     results.addAll(page.rows("shows"))
                     cursor = page.text("nextCursor")
                 } while (cursor.isNotEmpty())
@@ -357,7 +359,7 @@ internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, ref
         if (scope == "mine") {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (personal.isEmpty()) {
-                    Text(stringResource(S.schedule_empty), style = CorusFont.body, color = C.Secondary)
+                    EmptyShowList(scope)
                 }
                 personal.forEach { show ->
                     BrowseShowCard(show, uid, false) {
@@ -366,7 +368,29 @@ internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, ref
                     }
                 }
             }
-        } else ShowList(session,uid,scope,active,refresh,false)
+        } else ShowList(session, uid, scope, active, refresh, false, load = fetch)
+    }
+}
+
+@Composable
+private fun EmptyShowList(scope: String) {
+    val message = when (scope) {
+        "rsvpd" -> S.schedule_empty_rsvpd
+        "mine" -> S.schedule_empty_mine
+        else -> S.schedule_empty
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(Icons.Default.DateRange, null, Modifier.size(32.dp), tint = C.Accent)
+        Text(
+            stringResource(message),
+            style = CorusFont.body.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+            color = C.Secondary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }
 
@@ -431,7 +455,7 @@ internal fun ShowList(
             }
         }
         if(failed || (!rail && cursor.isNotEmpty())) TextButton({page++},enabled=!busy) { Text(stringResource(if(failed) S.gift_try_again else S.schedule_view_all), style = CorusFont.custom(800,15)) }
-        else if (!rail && visibleRows?.isEmpty() == true) Text(stringResource(S.schedule_empty), style = CorusFont.body)
+        else if (!rail && visibleRows?.isEmpty() == true) EmptyShowList(scope)
         else if (rows == null) {
             Box(Modifier.width(showCardWidth()).height(208.dp)
                 .background(C.CardBackground, RoundedCornerShape(18.dp)))

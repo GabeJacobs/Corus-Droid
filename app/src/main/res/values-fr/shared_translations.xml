@@ -920,4 +920,6 @@
     <string name="corus_schedule_show_unavailable_note">"Cette émission est peut-être terminée ou a été supprimée."</string>
     <string name="corus_schedule_dj_invite_body">"%1$s vous invite à être DJ pour cette émission."</string>
     <string name="corus_schedule_dj_invite_title">"Invitation à être DJ"</string>
+    <string name="corus_schedule_empty_mine">"Les shows que tu organises ou auxquels tu es invité en tant que DJ apparaîtront ici."</string>
+    <string name="corus_schedule_empty_rsvpd">"Tu n’as confirmé ta présence à aucun show à venir."</string>
 </resources>

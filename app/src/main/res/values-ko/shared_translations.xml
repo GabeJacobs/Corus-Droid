@@ -919,4 +919,6 @@
     <string name="corus_schedule_show_unavailable_note">"방송이 종료되었거나 삭제되었을 수 있어요."</string>
     <string name="corus_schedule_dj_invite_body">"%1$s님이 이 쇼의 DJ로 초대했어요."</string>
     <string name="corus_schedule_dj_invite_title">"DJ 초대를 받았어요"</string>
+    <string name="corus_schedule_empty_mine">"직접 진행하거나 DJ로 초대받은 방송이 여기에 표시돼요."</string>
+    <string name="corus_schedule_empty_rsvpd">"참석을 신청한 예정 방송이 없어요."</string>
 </resources>

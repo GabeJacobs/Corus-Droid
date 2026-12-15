@@ -667,4 +667,6 @@
     <string name="corus_schedule_show_unavailable_note">"This show may have ended or been removed."</string>
     <string name="corus_schedule_dj_invite_body">"%1$s invited you to DJ this show."</string>
     <string name="corus_schedule_dj_invite_title">"You’ve been invited to DJ"</string>
+    <string name="corus_schedule_empty_mine">"Shows you host or are invited to DJ will appear here."</string>
+    <string name="corus_schedule_empty_rsvpd">"You haven’t RSVP’d to any upcoming shows."</string>
 </resources>

@@ -457,6 +457,31 @@ class ShowRenderTest {
         capture("active-pills", false)
     }
 
+    @Test fun emptyRsvpsDescribeTheViewerAndAllDescribesTheSchedule() {
+        val session = ShowSession().apply { account = "viewer" }
+        val response = kotlinx.coroutines.CompletableDeferred<LiveFields>()
+        rule.setContent {
+            CorusContentTheme(false) {
+                LiveSheet("Scheduled shows", {}, large = true, showCloseButton = true, horizontalContentPadding = 16.dp) {
+                    ShowFilters(session, "viewer", true, 0) { fields ->
+                        if (fields["scope"] == "rsvpd") response.await()
+                        else mapOf("shows" to emptyList<LiveFields>())
+                    }
+                }
+            }
+        }
+        rule.onNodeWithText("RSVP’d").performClick().assertIsSelected()
+        val message = rule.onNodeWithText("You haven’t RSVP’d to any upcoming shows.")
+        message.assertDoesNotExist()
+        rule.runOnIdle { response.complete(mapOf("shows" to emptyList<LiveFields>())) }
+        message.assertIsDisplayed()
+        rule.onNodeWithText("No scheduled shows yet").assertDoesNotExist()
+        capture("rsvp-empty")
+        rule.onNodeWithText("All").performClick().assertIsSelected()
+        message.assertDoesNotExist()
+        rule.onNodeWithText("No scheduled shows yet").assertIsDisplayed()
+    }
+
     @Test fun scheduledFilterPills() {
         val session = ShowSession().apply { account = "host" }
         var dark by mutableStateOf(false)
@@ -468,7 +493,7 @@ class ShowRenderTest {
             }
         }
         rule.onNodeWithText("My shows").performClick().assertIsSelected()
-        rule.onNodeWithText("No scheduled shows yet").assertIsDisplayed()
+        rule.onNodeWithText("Shows you host or are invited to DJ will appear here.").assertIsDisplayed()
         capture("personal-empty")
         rule.onNodeWithText("DJ invitations").assertDoesNotExist()
         rule.runOnIdle { session.updateHost("host", mapOf("show" to show)) }
@@ -484,7 +509,7 @@ class ShowRenderTest {
         }
         rule.runOnIdle { session.updateHost("host", mapOf("show" to null)) }
         rule.onNodeWithText("My shows").assertIsSelected()
-        rule.onNodeWithText("No scheduled shows yet").assertIsDisplayed()
+        rule.onNodeWithText("Shows you host or are invited to DJ will appear here.").assertIsDisplayed()
         rule.onNodeWithText("All").performClick().assertIsSelected()
     }
 

@@ -1908,6 +1908,8 @@ object CorusStrings {
     @StringRes val schedule_early: Int = R.string.corus_schedule_early
     @StringRes val schedule_edit_show: Int = R.string.corus_schedule_edit_show
     @StringRes val schedule_empty: Int = R.string.corus_schedule_empty
+    @StringRes val schedule_empty_rsvpd: Int = R.string.corus_schedule_empty_rsvpd
+    @StringRes val schedule_empty_mine: Int = R.string.corus_schedule_empty_mine
     @StringRes val schedule_empty_queue_hint: Int = R.string.corus_schedule_empty_queue_hint
     @StringRes val schedule_ended: Int = R.string.corus_schedule_ended
     @StringRes val schedule_enter_waiting_room: Int = R.string.corus_schedule_enter_waiting_room

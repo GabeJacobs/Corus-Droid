@@ -920,4 +920,6 @@
     <string name="corus_schedule_show_unavailable_note">"该节目可能已结束或已被移除。"</string>
     <string name="corus_schedule_dj_invite_body">"%1$s 邀请你担任本场节目的 DJ。"</string>
     <string name="corus_schedule_dj_invite_title">"你收到了 DJ 邀请"</string>
+    <string name="corus_schedule_empty_mine">"你主持或受邀担任 DJ 的节目会显示在这里。"</string>
+    <string name="corus_schedule_empty_rsvpd">"你还没有报名参加即将开始的节目。"</string>
 </resources>

@@ -920,4 +920,6 @@
     <string name="corus_schedule_show_unavailable_note">"配信が終了したか、削除された可能性があります。"</string>
     <string name="corus_schedule_dj_invite_body">"%1$sさんがこの番組のDJにあなたを招待しました。"</string>
     <string name="corus_schedule_dj_invite_title">"DJへの招待"</string>
+    <string name="corus_schedule_empty_mine">"主催する配信やDJとして招待された配信がここに表示されます。"</string>
+    <string name="corus_schedule_empty_rsvpd">"参加予定の配信はありません。"</string>
 </resources>
