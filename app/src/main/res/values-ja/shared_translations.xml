@@ -918,4 +918,6 @@
     <string name="corus_schedule_load_failed">"配信を読み込めませんでした"</string>
     <string name="corus_schedule_show_unavailable">"配信を表示できません"</string>
     <string name="corus_schedule_show_unavailable_note">"配信が終了したか、削除された可能性があります。"</string>
+    <string name="corus_schedule_dj_invite_body">"%1$sさんがこの番組のDJにあなたを招待しました。"</string>
+    <string name="corus_schedule_dj_invite_title">"DJへの招待"</string>
 </resources>

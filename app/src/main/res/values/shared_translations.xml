@@ -665,4 +665,6 @@
     <string name="corus_schedule_load_failed">"Couldn’t load the show"</string>
     <string name="corus_schedule_show_unavailable">"Show unavailable"</string>
     <string name="corus_schedule_show_unavailable_note">"This show may have ended or been removed."</string>
+    <string name="corus_schedule_dj_invite_body">"%1$s invited you to DJ this show."</string>
+    <string name="corus_schedule_dj_invite_title">"You’ve been invited to DJ"</string>
 </resources>

@@ -779,12 +779,18 @@ class ShowRenderTest {
                 }
             } }
         }
-        rule.onNodeWithText("Accept invitation").assertExists()
-        rule.onNodeWithText("Decline invitation").assertExists()
+        rule.onNodeWithText("You’ve been invited to DJ").assertExists()
+        rule.onNodeWithText("@Mika invited you to DJ this show.").assertExists()
+        rule.onNodeWithText("Accept").assertExists()
+        val rsvp = rule.onNodeWithText("RSVP").performScrollTo()
+        Assert.assertTrue(rule.onNodeWithText("Decline").getUnclippedBoundsInRoot().bottom < rsvp.getUnclippedBoundsInRoot().top)
+        capture("dj-invitation-card")
+        rule.onNodeWithText("Decline").assertExists()
         rule.onNodeWithText("Show more").performScrollTo().performClick()
         rule.onNodeWithText("Show more").assertDoesNotExist()
         capture("dj-pending")
         rule.runOnIdle {accepted=true}
+        rule.onNodeWithText("You’ve been invited to DJ").assertDoesNotExist()
         rule.onNodeWithText("Leave DJ lineup").assertDoesNotExist()
         rule.onNodeWithText("Song 3").assertExists()
         rule.onNodeWithText("Song 4").assertDoesNotExist()
@@ -797,7 +803,7 @@ class ShowRenderTest {
             rule.onNodeWithContentDescription("More options").performClick()
             rule.onNodeWithText("Leave DJ lineup").performClick()
             rule.onNodeWithText("Keep my spot").performClick()
-            rule.onNodeWithText("Accept invitation").assertDoesNotExist()
+            rule.onNodeWithText("Accept").assertDoesNotExist()
         }
     }
 

@@ -1900,6 +1900,8 @@ object CorusStrings {
     @StringRes val schedule_description_hint: Int = R.string.corus_schedule_description_hint
     @StringRes val schedule_details: Int = R.string.corus_schedule_details
     @StringRes val schedule_different: Int = R.string.corus_schedule_different
+    @StringRes val schedule_dj_invite_body: Int = R.string.corus_schedule_dj_invite_body
+    @StringRes val schedule_dj_invite_title: Int = R.string.corus_schedule_dj_invite_title
     @StringRes val schedule_djing: Int = R.string.corus_schedule_djing
     @StringRes val schedule_early: Int = R.string.corus_schedule_early
     @StringRes val schedule_edit_show: Int = R.string.corus_schedule_edit_show

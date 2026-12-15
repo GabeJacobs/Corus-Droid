@@ -853,4 +853,6 @@
     <string name="corus_schedule_load_failed">"Não foi possível carregar o show"</string>
     <string name="corus_schedule_show_unavailable">"Show indisponível"</string>
     <string name="corus_schedule_show_unavailable_note">"O show pode ter terminado ou sido removido."</string>
+    <string name="corus_schedule_dj_invite_body">"%1$s convidou você para ser DJ neste programa."</string>
+    <string name="corus_schedule_dj_invite_title">"Você recebeu um convite para ser DJ"</string>
 </resources>

@@ -918,4 +918,6 @@
     <string name="corus_schedule_load_failed">"无法加载节目"</string>
     <string name="corus_schedule_show_unavailable">"节目不可用"</string>
     <string name="corus_schedule_show_unavailable_note">"该节目可能已结束或已被移除。"</string>
+    <string name="corus_schedule_dj_invite_body">"%1$s 邀请你担任本场节目的 DJ。"</string>
+    <string name="corus_schedule_dj_invite_title">"你收到了 DJ 邀请"</string>
 </resources>

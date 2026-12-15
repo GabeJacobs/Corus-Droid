@@ -535,6 +535,36 @@ private fun ShowDatePanel(show: LiveFields, now: Long, owner: Boolean) {
 }
 
 @Composable
+private fun DjInvitationCard(host: String, busy: Boolean, respond: (Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(C.SheetControlBackground, RoundedCornerShape(16.dp)).padding(16.dp)) {
+        LiveText(stringResource(S.schedule_dj_invite_title), CorusFont.custom(800, 15))
+        if (host.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            LiveText(stringResource(S.schedule_dj_invite_body, "@$host"), CorusFont.caption, C.Secondary)
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (accept in listOf(true, false)) {
+                Button(
+                    onClick = { respond(accept) },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    enabled = !busy,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (accept) C.Accent else C.Secondary.copy(alpha = .14f),
+                        contentColor = if (accept) Color.White else C.Text,
+                    ),
+                    contentPadding = PaddingValues(8.dp),
+                ) {
+                    LiveText(stringResource(if (accept) S.schedule_activity_accept else S.schedule_activity_decline),
+                        CorusFont.custom(800, 15), LocalContentColor.current)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DetailShare(primary: Boolean, click: () -> Unit) {
     Button(click, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = if (primary) C.Accent else C.SheetControlBackground,
@@ -745,6 +775,24 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                     val owner=show.text("hostId")==uid
                     DetailIntro(show, now, owner)
                     if (!owner) RoomAction(show, false, busy) { enter(show) }
+                    if(!owner && session.enabled(uid) && (expired || (show.text("invitation")=="pending" && !show.inviteOpen(now)))) Text(stringResource(S.schedule_invite_expired), style = CorusFont.caption)
+                    else if(!owner && session.enabled(uid) && show.text("invitation") in listOf("pending","accepted") && show.inviteOpen(now)) {
+                        val pending=show.text("invitation")=="pending"
+                        fun respond(yes:Boolean){act{
+                            if(!show.inviteOpen(System.currentTimeMillis())) {expired=true;return@act}
+                            try {request("respondInvite",id,mapOf("accept" to yes) +
+                                if(pending && show["inviteAt"]!=null) mapOf("inviteAt" to show.number("inviteAt")) else emptyMap())}
+                            catch(e:Exception){if(unavailable(e))expired=true else throw e}
+                        }}
+                        if (pending) {
+                            val host = show["host"].liveFields()?.let(LivePerson::parse)?.username.orEmpty().trimStart('@')
+                            DjInvitationCard(host, busy, ::respond)
+                        } else if (leaving) AlertDialog({leaving=false},
+                            title = {Text(stringResource(S.schedule_leave_lineup_title), style = CorusFont.custom(800,16))},
+                            text = {Text(stringResource(S.schedule_leave_lineup_message), style = CorusFont.body)},
+                            confirmButton = {TextButton({leaving=false;respond(false)},enabled=!busy){Text(stringResource(S.schedule_leave_lineup_confirm), style = CorusFont.custom(800,15))}},
+                            dismissButton = {TextButton({leaving=false}){Text(stringResource(S.schedule_keep_spot), style = CorusFont.custom(800,15))}})
+                    }
                     if(!owner && show.waiting(now)) Row(
                         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
                             .background(C.SheetControlBackground, RoundedCornerShape(16.dp)).padding(16.dp),
@@ -778,25 +826,6 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                                 TextButton({rsvp(false)},Modifier.weight(1f).heightIn(min = 50.dp),enabled=!busy){LiveText(stringResource(S.schedule_cancel_rsvp), CorusFont.captionMedium, C.Secondary)}
                             }
                         } else LivePrimary(stringResource(S.schedule_rsvp), enabled = !busy) { rsvp(true) }
-                    }
-                    if(!owner && session.enabled(uid) && (expired || (show.text("invitation")=="pending" && !show.inviteOpen(now)))) Text(stringResource(S.schedule_invite_expired), style = CorusFont.caption)
-                    else if(!owner && session.enabled(uid) && show.text("invitation") in listOf("pending","accepted") && show.inviteOpen(now)) {
-                        val pending=show.text("invitation")=="pending"
-                        fun respond(yes:Boolean){act{
-                            if(!show.inviteOpen(System.currentTimeMillis())) {expired=true;return@act}
-                            try {request("respondInvite",id,mapOf("accept" to yes) +
-                                if(pending && show["inviteAt"]!=null) mapOf("inviteAt" to show.number("inviteAt")) else emptyMap())}
-                            catch(e:Exception){if(unavailable(e))expired=true else throw e}
-                        }}
-                        if (pending) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            TextButton({ respond(true) }, enabled = !busy) { LiveText(stringResource(S.schedule_accept), color = C.Accent) }
-                            TextButton({ respond(false) }, enabled = !busy) { LiveText(stringResource(S.schedule_decline), color = C.Secondary) }
-                        }
-                        else if (leaving) AlertDialog({leaving=false},
-                            title = {Text(stringResource(S.schedule_leave_lineup_title), style = CorusFont.custom(800,16))},
-                            text = {Text(stringResource(S.schedule_leave_lineup_message), style = CorusFont.body)},
-                            confirmButton = {TextButton({leaving=false;respond(false)},enabled=!busy){Text(stringResource(S.schedule_leave_lineup_confirm), style = CorusFont.custom(800,15))}},
-                            dismissButton = {TextButton({leaving=false}){Text(stringResource(S.schedule_keep_spot), style = CorusFont.custom(800,15))}})
                     }
                     val count=show.number("rsvpCount").toInt()
                     fun visit(person:String){ if(person.isNotBlank()){close();profile(person)} }
