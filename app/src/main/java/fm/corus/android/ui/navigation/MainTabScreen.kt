@@ -520,7 +520,7 @@ fun MainTabScreen(
                 MapExploreRoute(notificationDestination.cityId, notificationDestination.userIds)
             )
             is DeepLinkDestination.Concert -> navController.navigate(ConcertDetailRoute(notificationDestination.eventId))
-            is DeepLinkDestination.Show -> { liveViewModel.shows.source="shared_link"; liveViewModel.shows.token = notificationDestination.token }
+            is DeepLinkDestination.Show -> liveViewModel.shows.openLink(notificationDestination)
             is DeepLinkDestination.LiveSetlist -> navController.navigate(LiveSetlistRoute(notificationDestination.roomId, openedFromShare = true))
             is DeepLinkDestination.FollowingFeed, is DeepLinkDestination.LiveRoom -> Unit
         }

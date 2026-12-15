@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fm.corus.android.R
 import fm.corus.android.ui.theme.CorusColors
+import fm.corus.android.ui.theme.NunitoFamily
 import fm.corus.android.ui.theme.CorusSpacing
 
 @Composable
@@ -58,6 +59,7 @@ fun UserAvatarView(
             val fontSize = with(LocalDensity.current) { (size * 0.4f).toSp() }
             Text(
                 text = initial,
+                fontFamily = NunitoFamily,
                 color = if (usesSolidLoadingPlaceholder) {
                     CorusColors.Text.copy(alpha = 0.42f)
                 } else {

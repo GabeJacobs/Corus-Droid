@@ -1162,6 +1162,12 @@ internal fun PostToInstagramV2Sheet(
         }
     }
     // A sibling overlay keeps confirmation out of the sheet's measured Column.
+    InstagramCopiedBanner(copied,sharing)
+    }
+}
+
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.InstagramCopiedBanner(copied:Boolean,sharing:Boolean) {
     AnimatedVisibility(
         visible = copied,
         modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
@@ -1186,7 +1192,6 @@ internal fun PostToInstagramV2Sheet(
                 if (sharing) Text(stringResource(fm.corus.android.localization.CorusStrings.instagram_v2_paste_hint), style = CorusFont.caption)
             }
         }
-    }
     }
 }
 

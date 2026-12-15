@@ -365,8 +365,16 @@ internal class LiveViewModel @Inject constructor(
         ),
     )
     val state = _state.asStateFlow()
-    val shows = ShowSession()
-    private var showEntry: Triple<String,String,Long>? = null
+    val shows = ShowSession { action,id,source,fields ->
+        analytics.logEvent("scheduled_show_"+action,buildMap {
+            put("client_platform","android")
+            if(id!=null)put("show_id",id)
+            if(source!=null)put("source",source)
+            putAll(fields)
+        })
+    }
+    private data class ShowEntry(val show:String,val room:String,val source:String,val at:Long)
+    private var showEntry: ShowEntry? = null
     fun editorEvent(action: String, id: String, source: String) {
         analytics.logEvent("scheduled_show_" + action, mapOf("show_id" to id, "client_platform" to "android", "source" to source))
     }
@@ -374,10 +382,10 @@ internal class LiveViewModel @Inject constructor(
         analytics.logEvent("scheduled_show_"+action,mapOf("show_id" to id,"client_platform" to "android","source" to shows.source))
     }
     fun joinShow(id:String,room:String) {
-        showEntry=Triple(id,room,System.currentTimeMillis())
+        showEntry=ShowEntry(id,room,shows.source,System.currentTimeMillis())
         join(room,link=true)
     }
-    private fun entryFor(room:String)=showEntry?.takeIf { it.second==room && System.currentTimeMillis()-it.third in 0..300000L }
+    private fun entryFor(room:String)=showEntry?.takeIf { it.room==room && System.currentTimeMillis()-it.at in 0..300000L }
 
 
     fun restoreShow(draft: LiveSetup) {
@@ -1047,6 +1055,13 @@ internal class LiveViewModel @Inject constructor(
         dismissHostProviderPrompt()
         runOperation(LiveProgress.PREPARING) {
             val uid = state.value.uid ?: return@runOperation
+            val attempt=setup.schedule?.text("id")
+            val began=android.os.SystemClock.elapsedRealtime()
+            var stage="access"
+            var started=false
+            var code="unknown"
+            if(attempt!=null)shows.event("start_attempted",attempt,null,emptyMap())
+            try {
             val existing = repository.hostedRoom(uid)
             currentCoroutineContext().ensureActive()
             if (existing != null && resumeHostedRoom(existing)) return@runOperation
@@ -1061,11 +1076,13 @@ internal class LiveViewModel @Inject constructor(
                 return@runOperation
             }
             setup.schedule?.let { scheduled ->
+                stage="prepare"
                 val prepared=showCall(uid,"prepare",scheduled.text("id"))
                 check(prepared.text("roomId")==setup.id && prepared["show"].liveFields()?.number("revision")==scheduled.number("revision")) {
                     context.getString(fm.corus.android.localization.CorusStrings.schedule_error)
                 }
             }
+            stage="playback"
             event("host_start_attempted", source = "host_setup", roomId = setup.id)
             var created = false
             liveProvider = provider
@@ -1127,9 +1144,11 @@ internal class LiveViewModel @Inject constructor(
                             .onFailure { shows.token = show.text("id") }
                     }
                 }
+                started=true
                 event("host_started", source = provider.value, roomId = room.id)
                 event("host_start_result", "success", "host_setup", room.id)
             } catch (error: Exception) {
+                code=(error as? FirebaseFunctionsException)?.code?.name ?: "unknown"
                 if (created && error !is CancellationException) {
                     try { repository.call("end", setup.id) } catch (_: Exception) { }
                 }
@@ -1145,6 +1164,15 @@ internal class LiveViewModel @Inject constructor(
                 } else if (error is FirebaseFunctionsException &&
                     error.details.liveFields()?.text("reason") == "live-host-club-required"
                 ) update { copy(needsClub = true) } else throw error
+            }
+            } catch (failure:Exception) {
+                code=(failure as? FirebaseFunctionsException)?.code?.name ?: code
+                throw failure
+            } finally {
+                if(attempt!=null && !started)shows.event("start_failed",attempt,null,mapOf(
+                    "stage" to stage,"error_code" to code,
+                    "milliseconds" to (android.os.SystemClock.elapsedRealtime()-began).coerceAtLeast(0),
+                    "outcome" to if(currentCoroutineContext().isActive)"incomplete" else "cancelled"))
             }
         }
     }
@@ -1334,7 +1362,7 @@ internal class LiveViewModel @Inject constructor(
                             "revision" to latest.revision, "voiceProtocol" to 1,
                             "collaborationProtocol" to 1, "musicService" to liveProvider?.value,
                             "blockedJoinProtocol" to 1, "acceptedBlockedUserIds" to acceptedBlockedUserIds.toList(),
-                        ) + (entryFor(id)?.let {mapOf("scheduledSource" to shows.source)} ?: emptyMap()))
+                        ) + (entryFor(id)?.let {mapOf("scheduledSource" to it.source)} ?: emptyMap()))
                         val people = response.rows("blockedJoinWarning").map(LivePerson::parse)
                         if (people.isEmpty()) break
                         if (!confirmBlockedJoin(people)) {
@@ -1383,7 +1411,10 @@ internal class LiveViewModel @Inject constructor(
                 }
                 if (!startSpotifyDuringJoin) mount(latest)
                 pendingJoin = null
-                entryFor(id)?.let {showEvent("room_joined",it.first);showEntry=null}
+                entryFor(id)?.let {
+                    shows.event(if(it.source=="waiting")"waiting_joined" else "room_joined",it.show,it.source,mapOf("room_id" to id))
+                    showEntry=null
+                }
                 joinFinished("joined")
                 return@runOperation
             }

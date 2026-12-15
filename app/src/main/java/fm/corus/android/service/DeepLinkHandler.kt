@@ -22,7 +22,7 @@ sealed class DeepLinkDestination {
         val inviteExpiresAt: Long? = null,
         val hostName: String? = null,
     ) : DeepLinkDestination()
-    data class Show(val token: String) : DeepLinkDestination()
+    data class Show(val token: String, val pushType:String?=null, val notificationId:String?=null) : DeepLinkDestination()
     data class LiveSetlist(val roomId: String) : DeepLinkDestination()
     data object Club : DeepLinkDestination()
     data class Map(val cityId: String?, val userIds: List<String>) : DeepLinkDestination()
@@ -140,7 +140,15 @@ object DeepLinkHandler {
     fun parseNotificationData(data: Map<String, String>): DeepLinkDestination? {
         val type = data["type"] ?: return fallbackParse(data)
         return when (type) {
-            "corus_scheduled_show" -> showDestination(data["showId"])
+            "corus_scheduled_show" -> showDestination(data["showId"])?.takeIf {it.token.length>=16}?.let { show ->
+                val kind=data["pushType"] ?: if(data["roomId"]!=null)"live" else "legacy"
+                val allowed=setOf("announcement","dj_invite","dj_accepted","dj_declined","rsvp","reminder",
+                    "host_30","host_5","host_due","rescheduled","cancelled","missed","live")
+                show.copy(pushType=kind.takeIf { it in allowed } ?: "legacy",
+                    notificationId=data["notificationId"]?.takeIf { id ->
+                        runCatching {java.util.UUID.fromString(id).toString().equals(id,true)}.getOrDefault(false)
+                    })
+            }
             "corus_live" -> liveDestination(data["roomId"])?.copy(
                 hostName = data["hostName"]?.trim()?.takeIf { it.isNotEmpty() },
             )

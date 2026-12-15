@@ -218,13 +218,18 @@ internal fun packLiveStory(background: Bitmap, foreground: Bitmap): LiveStoryLay
     val x = (source.exactCenterX() - w / 2).coerceIn(inset.left, maxOf(inset.left, inset.right - w))
     val y = (source.exactCenterY() - h / 2).coerceIn(inset.top, maxOf(inset.top, inset.bottom - h))
     val sticker = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val preview = background.copy(Bitmap.Config.ARGB_8888, true)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     Canvas(sticker).drawBitmap(foreground, source, RectF(
         (x - inset.left) / scale, (y - inset.top) / scale,
         (x + w - inset.left) / scale, (y + h - inset.top) / scale,
     ), paint)
-    Canvas(preview).drawBitmap(sticker, null, inset, paint)
+    return compositeLiveStory(background,sticker)
+}
+
+internal fun compositeLiveStory(background:Bitmap, sticker:Bitmap):LiveStoryLayers {
+    val preview=background.copy(Bitmap.Config.ARGB_8888,true)
+    val inset=RectF(background.width*.125f,background.height*.125f,background.width*.875f,background.height*.875f)
+    Canvas(preview).drawBitmap(sticker,null,inset,Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
     return LiveStoryLayers(background, sticker, preview)
 }
 

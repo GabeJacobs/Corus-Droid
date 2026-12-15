@@ -29,6 +29,7 @@ import fm.corus.android.R
 import fm.corus.android.localization.CorusStrings as S
 import fm.corus.android.ui.components.*
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
@@ -61,7 +62,8 @@ internal fun renderShowPoster(context: Context, show: LiveFields, theme: LiveSto
         canvas.drawBitmap(src,null,RectF(x+dx,y+dy,x+w-dx,y+h-dy),paint)
         canvas.restore()
     }
-    fun label(text:String,x:Float,y:Float,size:Float,width:Float=296f) {
+    fun label(text:String,x:Float,y:Float,size:Float,width:Float=296f,weight:Int=800) {
+        paint.typeface=nunitoPaint(context,size,weight,Color.WHITE).typeface
         paint.color=Color.WHITE
         paint.textSize=size
         paint.textScaleX=minOf(1f,width/paint.measureText(text).coerceAtLeast(1f))
@@ -115,24 +117,35 @@ internal fun renderShowPoster(context: Context, show: LiveFields, theme: LiveSto
             canvas.drawCircle(x+15,top+12,3.5f,paint)
             canvas.drawRoundRect(x+8,top+17,x+22,top+23,4f,4f,paint)
         }
-        if(i==0)label(context.getString(S.schedule_story_hosted_by),x+37,top+9,10f,104f)
+        if(i==0)label(context.getString(S.schedule_story_hosted_by),x+37,top+9,10f,104f,700)
         val name=person.text("profileName").ifBlank { "@"+LivePerson.parse(person).username.removePrefix("@") }
         label(name,x+38,top+if(i==0)26 else 20,14f,if(people.size==1)258f else 106f)
     }
-    return packLiveStory(backdrop,bitmap)
+    return packLiveStory(backdrop,bitmap).also {bitmap.recycle()}
 }
 
 @Composable
 internal fun ShowPoster(show: LiveFields, instagram: Boolean, log: (String,String,String,String)->Unit,
                         viewPublished: (() -> Unit)? = null, close: () -> Unit) {
+    androidx.compose.runtime.key(show["id"], show["revision"]) {
+        PosterContent(show, instagram, log, viewPublished, close)
+    }
+}
+
+@Composable
+private fun PosterContent(show: LiveFields, instagram: Boolean, log: (String,String,String,String)->Unit,
+                          viewPublished: (() -> Unit)?, close: () -> Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val link=show.text("shareURL").ifBlank { "https://corus.fm/shows/"+show.text("shareCode").ifBlank {show.text("id")} }
     var theme by remember {mutableStateOf<LiveStoryTheme?>(null)}
-    var layers by remember {mutableStateOf<LiveStoryLayers?>(null)}
+    var rendered by remember {mutableStateOf<Pair<LiveStoryTheme,LiveStoryLayers>?>(null)}
+    // Keep the last frame visible during rendering, but never export a stale selection.
+    val layers=rendered?.takeIf {it.first==theme}?.second
     var art by remember {mutableStateOf<Bitmap?>(null)}
     var portraits by remember {mutableStateOf<List<Bitmap?>>(emptyList())}
     var failed by remember {mutableStateOf(false)}
+    var instagramHint by remember { mutableStateOf(false) }
     var copied by remember {mutableStateOf(false)}
     var saved by remember(theme) {mutableStateOf(false)}
     var busy by remember {mutableStateOf(false)}
@@ -181,13 +194,23 @@ internal fun ShowPoster(show: LiveFields, instagram: Boolean, log: (String,Strin
         val cover=async { load(show["imageURL"] as? String ?: (show["queueArtworkURLs"] as? List<*>)?.firstOrNull() as? String,1080) }
         portraits=(listOfNotNull(show["host"].liveFields())+show.rows("djs")).take(4).map {async{load(LivePerson.parse(it).avatar,180)}}.awaitAll()
         art=cover.await()
+        rendered=null
         theme=if(art!=null)LiveStoryTheme.Frosted else LiveStoryTheme.Blue
     }
     LaunchedEffect(theme,art,portraits) {
         val choice=theme ?: return@LaunchedEffect
         failed=false
-        try { layers=withContext(Dispatchers.Default){renderShowPoster(context,show,choice,art,portraits)} }
-        catch(e:Exception){ensureActive();failed=true}
+        val sticker=rendered?.second?.sticker
+        try {
+            val next=withContext(Dispatchers.Default) {
+                if(sticker==null) renderShowPoster(context,show,choice,art,portraits)
+                else compositeLiveStory(renderLiveStoryBackground(choice,art,true),sticker)
+            }
+            if(theme==choice)rendered=choice to next
+        } catch(e:Exception){
+            ensureActive()
+            failed=true
+        }
     }
     fun copyLink() {
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Corus",link))
@@ -207,28 +230,36 @@ internal fun ShowPoster(show: LiveFields, instagram: Boolean, log: (String,Strin
             finally {busy=false}
         }
     }
-    LiveSheet(stringResource(S.schedule_share), close, large=true, showCloseButton=true, horizontalContentPadding=0.dp) {
+    LiveSheet(stringResource(S.schedule_share), close, large=true, sheetToolbar=true, horizontalContentPadding=0.dp, headerActions={
+        IconButton(onClick=close) { Icon(Icons.Default.Close,stringResource(S.corus_live_close),tint=CorusColors.Text) }
+    }) {
+        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top=10.dp), horizontalAlignment=Alignment.CenterHorizontally,
             verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if(viewPublished!=null) {
-                LiveText("✓ " + stringResource(S.schedule_published), CorusFont.username)
+                LiveText("✓ " + stringResource(S.schedule_published), CorusFont.custom(800,15))
                 TextButton(viewPublished){LiveText(stringResource(S.schedule_view_show), CorusFont.captionMedium, CorusColors.Accent)}
             }
             Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                layers?.let { Image(it.preview.asImageBitmap(),show.text("title"),Modifier.widthIn(max=280.dp).fillMaxHeight().aspectRatio(9f/16f).clip(RoundedCornerShape(12.dp))) }
+                rendered?.let { (style, story) ->
+                    val styleName = stringResource(style.label)
+                    Image(story.preview.asImageBitmap(), show.text("title"), Modifier.semantics { stateDescription = styleName }.widthIn(max=280.dp).fillMaxHeight().aspectRatio(9f/16f).clip(RoundedCornerShape(12.dp))) }
                     ?: if(!failed) CircularProgressIndicator(color=CorusColors.Accent) else Unit
             }
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 LiveStoryTheme.available(art).forEach { choice->
                     val title=stringResource(choice.label)
-                    IconButton({if(choice!=theme){layers=null;theme=choice}},enabled=!busy && layers!=null,
-                        modifier=Modifier.semantics {contentDescription=title;selected=theme==choice}) {
-                        val swatch=Modifier.size(40.dp).border(2.dp,if(theme==choice)CorusColors.Accent else Ink.Transparent,CircleShape).padding(4.dp).clip(CircleShape)
+                    Column(Modifier.widthIn(min=52.dp).heightIn(min=56.dp)
+                        .clickable(enabled=!busy && (rendered!=null || failed)) {theme=choice}
+                        .semantics {contentDescription=title;selected=theme==choice},
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        val swatch=Modifier.size(36.dp).border(2.dp,if(theme==choice)CorusColors.Accent else Ink.Transparent,CircleShape).padding(4.dp).clip(CircleShape)
                         if(choice==LiveStoryTheme.Frosted && art!=null) Image(remember(art){Bitmap.createScaledBitmap(art!!,6,6,true).asImageBitmap()},null,swatch.background(Ink.Black),alpha=.58f,contentScale=androidx.compose.ui.layout.ContentScale.Crop)
                         else Box(swatch.background(when(choice){
                             LiveStoryTheme.AfterHours->androidx.compose.ui.graphics.Brush.linearGradient(listOf(Ink(0xff5750f2),Ink(0xff32102e),Ink(0xfff02f98)))
                             else->androidx.compose.ui.graphics.SolidColor(if(choice==LiveStoryTheme.Blue)Ink(0xff6495ed) else Ink(0xff172d58))
                         }))
+                        LiveText(title,CorusFont.captionMedium,CorusColors.Text,lines=1)
                     }
                 }
             }
@@ -241,7 +272,13 @@ internal fun ShowPoster(show: LiveFields, instagram: Boolean, log: (String,Strin
                         val (bg,sticker)=withContext(Dispatchers.IO){png(story.backdrop) to png(story.sticker)}
                         for(uri in listOf(bg,sticker))context.grantUriPermission("com.instagram.android",uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         copyLink()
-                        context.startActivity(buildAddToStoryIntent(bg,link,context.packageName,sticker).setPackage("com.instagram.android"))
+                        val accessibility=context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+                        instagramHint=true
+                        try {
+                            withFrameNanos { }
+                            delay(if(accessibility.isTouchExplorationEnabled) 3500L else 1870L)
+                            context.startActivity(buildAddToStoryIntent(bg,link,context.packageName,sticker).setPackage("com.instagram.android"))
+                        } finally { instagramHint=false }
                     }
                 }
                 if(isWhatsAppAvailable(context)) ShareActionButton(stringResource(S.share_post_whatsapp),painter=painterResource(R.drawable.whatsapp_logo),backgroundColor=Ink(0xff25d366),iconTint=Ink.White) {
@@ -263,6 +300,8 @@ internal fun ShowPoster(show: LiveFields, instagram: Boolean, log: (String,Strin
                 }
                 ShareActionButton(stringResource(S.schedule_save_image),if(saved)Icons.Default.Check else Icons.Default.Download){saveImage()}
             }
+        }
+        InstagramCopiedBanner(instagramHint,true)
         }
     }
 }

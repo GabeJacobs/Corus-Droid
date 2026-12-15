@@ -107,7 +107,10 @@ internal fun ScheduledShowEditor(
                 block()
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
-                if (save) vm.editorEvent("save_failed", id, source)
+                if (save) {
+                    if(!allowed())vm.shows.event("access_denied",null,if(edit==null)"create" else "update",emptyMap())
+                    vm.shows.event("save_failed",id,source,mapOf("error_code" to ((e as? FirebaseFunctionsException)?.code?.name ?: "unknown")))
+                }
                 error = when ((e as? FirebaseFunctionsException)?.details.liveFields()?.text("reason")) {
                     "photo-blocked" -> S.schedule_image_blocked
                     "photo-check-unavailable" -> S.schedule_image_check_unavailable
@@ -316,16 +319,16 @@ internal fun ScheduledShowEditor(
                 original = bitmap; cropped = it; image = null; pending = null; panel = null
             }
         }
-        Panel.CANCEL -> AlertDialog({ panel = null }, title = { Text(stringResource(S.schedule_cancel_confirm)) },
+        Panel.CANCEL -> AlertDialog({ panel = null }, title = { Text(stringResource(S.schedule_cancel_confirm), style = F.custom(800,16)) },
             confirmButton = { TextButton({ panel = null; perform {
                 submit("cancel", id, emptyMap()); vm.shows.revision++; vm.shows.token = null; back()
-            } }) { Text(stringResource(S.schedule_cancel_show)) } },
-            dismissButton = { TextButton({ panel = null }) { Text(stringResource(S.schedule_keep_show)) } })
+            } }) { Text(stringResource(S.schedule_cancel_show), style = F.custom(800,15)) } },
+            dismissButton = { TextButton({ panel = null }) { Text(stringResource(S.schedule_keep_show), style = F.custom(800,15)) } })
         null -> Unit
     }
     error?.let { reason ->
         AlertDialog({ error = null }, title = { LiveText(stringResource(reason), bold) },
-            confirmButton = { TextButton({ error = null }) { Text(stringResource(android.R.string.ok)) } })
+            confirmButton = { TextButton({ error = null }) { Text(stringResource(android.R.string.ok), style = F.custom(800,15)) } })
     }
     published?.let { show ->
         LaunchedEffect(id) { vm.editorEvent("share_opened", id, "published") }
@@ -491,7 +494,6 @@ private fun Preference(label: Int, value: Boolean, enabled: Boolean = true, hint
 @Composable
 private fun ColumnScope.ShowPreview(draft: LiveSetup, profile: CymbalUser?, date: ZonedDateTime, talk: Boolean,
     image: String?, crop: Bitmap?, covers: List<LiveTrack>, draw: (@Composable () -> Unit)? = null) {
-    val locale = LocalConfiguration.current.locales[0]
     val host = LivePerson(profile?.id.orEmpty(), profile?.username ?: stringResource(S.schedule_you), profile?.avatarURL)
     val lineup = listOf(host) + draft.schedule?.rows("djs").orEmpty().map(LivePerson::parse)
     val art = draw != null || crop != null || image != null || covers.isNotEmpty()
@@ -511,24 +513,9 @@ private fun ColumnScope.ShowPreview(draft: LiveSetup, profile: CymbalUser?, date
                 if (draft.schedule?.flag("featured") == true) ShowBadge(false)
             }
         }
-        Column(Modifier.fillMaxWidth().heightIn(min = if (art) 122.dp else 208.dp).padding(horizontal = 14.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(if (art) 4.dp else 12.dp, Alignment.CenterVertically)) {
-            if (!art && (talk || draft.schedule?.flag("featured") == true)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (talk) ShowBadge(true)
-                    if (draft.schedule?.flag("featured") == true) ShowBadge(false)
-                }
-            }
-            LiveText(draft.title.ifBlank { stringResource(S.schedule_name) }, F.songTitleLarge.copy(fontSize = 22.sp), lines = 2)
-            val format = android.text.format.DateFormat.getBestDateTimePattern(locale,
-                if (android.text.format.DateFormat.is24HourFormat(LocalContext.current)) "EMMMdHm" else "EMMMdhm")
-            LiveText(date.format(DateTimeFormatter.ofPattern(format, locale)), F.bodyMedium.copy(fontSize = 13.sp), lines = 1)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-                    lineup.take(3).forEach { LiveAvatar(it, 22.dp, modifier = Modifier.border(2.dp, cardColor, CircleShape)) }
-                }
-                LiveText(lineup.joinToString { "@" + it.username.trimStart('@') }, F.caption, C.Secondary, lines = 1)
-            }
+        ShowCardCaption(draft.title.ifBlank { stringResource(S.schedule_name) },date,lineup,art,false,cardColor) {
+            if (talk) ShowBadge(true)
+            if (draft.schedule?.flag("featured") == true) ShowBadge(false)
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -418,6 +419,10 @@ fun NotificationsScreen(
                                 isCommentLiked = notification.commentId != null &&
                                         likedCommentIds.contains(notification.commentId),
                                 isNew = newNotificationIds.contains(notification.id),
+                                onReschedule = {
+                                    viewModel.markNotificationTapped(notification.id)
+                                    notification.scheduledActivity?.let { shows?.openActivity(it,true) }
+                                },
                                 onGiftPostTap = {
                                     viewModel.markNotificationTapped(notification.id)
                                     notification.postId?.let(onNavigateToPost)
@@ -425,8 +430,7 @@ fun NotificationsScreen(
                                 onClick = {
                                     viewModel.markNotificationTapped(notification.id)
                                     if (notification.type == NotificationType.SCHEDULED) {
-                                        shows?.source="activity"
-                                        shows?.token = notification.scheduledActivity?.get("id") as? String
+                                        notification.scheduledActivity?.let { shows?.openActivity(it,false) }
                                     } else if (notification.type.isGift) {
                                         selectedGift = notification
                                     } else if (notification.type == NotificationType.FAVORITE) {
@@ -677,13 +681,14 @@ private fun NotificationFilterChipRow(
 }
 
 @Composable
-private fun NotificationRow(
+internal fun NotificationRow(
     notification: CymbalNotification,
     isFollowing: Boolean,
     followsMe: Boolean,
     isCommentLiked: Boolean,
     isNew: Boolean,
     onClick: () -> Unit,
+    onReschedule: () -> Unit,
     onGiftPostTap: () -> Unit,
     onUserTap: () -> Unit,
     onFollowToggle: () -> Unit,
@@ -713,7 +718,21 @@ private fun NotificationRow(
     ) {
         // Left: avatar (taps to profile) — or, for anonymous favorites, a star,
         // or, for play milestones, a headphones glyph.
-        if (notification.type.isGift) {
+        val show = notification.scheduledActivity
+        val previous = show?.get("previousAvatar") as? String
+        if (show?.get("kind") == "missed") {
+            Box(Modifier.size(CorusSpacing.avatarMedium).background(CorusColors.Accent.copy(alpha=.12f),CircleShape),contentAlignment=Alignment.Center){
+                Icon(Icons.Default.DateRange,null,tint=CorusColors.Accent,modifier=Modifier.size(20.dp))
+            }
+        } else if (!previous.isNullOrBlank()) {
+            Box(Modifier.size(CorusSpacing.avatarMedium).clickable(onClick=onUserTap),contentAlignment=Alignment.Center) {
+                AsyncImage(previous,null,Modifier.offset(6.dp,5.dp).size(28.dp).clip(CircleShape),contentScale=ContentScale.Crop)
+                Box(Modifier.offset((-6).dp,(-5).dp)) {
+                    UserAvatarView(avatarURL=notification.fromUser.avatarURL,avatarThumbURL=notification.fromUser.avatarThumbURL,
+                        displayName=notification.fromUser.displayName,size=28.dp)
+                }
+            }
+        } else if (notification.type.isGift) {
             GiftNotificationArtwork(notification.giftType, CorusSpacing.avatarMedium)
         } else if (notification.type == NotificationType.FAVORITE) {
             Box(
@@ -774,6 +793,7 @@ private fun NotificationRow(
         // when truncated, matching the iOS .truncationMode(.middle) behavior.
         val hasCommentText = notification.commentText != null
         val maxLines = when {
+            show != null -> Int.MAX_VALUE
             hasCommentText -> 4
             notification.type.isDiscovery -> 3
             else -> 2
@@ -782,12 +802,11 @@ private fun NotificationRow(
         val timeString = DateUtils.relativeTime(context, notification.timestamp)
         val timeSuffix = " $timeString"
 
-        val show = notification.scheduledActivity
         val fullAnnotatedText = if (show != null) buildAnnotatedString {
             val actor = notification.fromUser.username
             val count = (show["count"] as? Number)?.toInt() ?: 1
             val group = when {
-                count > 2 -> context.getString(ScheduleStrings.schedule_activity_group, actor, (count-1).toString())
+                count > 2 -> context.getString(ScheduleStrings.schedule_activity_group, actor, java.text.NumberFormat.getIntegerInstance(context.resources.configuration.locales[0]).format(count-1))
                 count == 2 -> context.getString(ScheduleStrings.schedule_activity_pair,actor)
                 else -> actor
             }
@@ -801,8 +820,13 @@ private fun NotificationRow(
                 "missed" -> ScheduleStrings.schedule_activity_missed
                 else -> ScheduleStrings.schedule_activity_announcement
             }
-            append(context.getString(label, if(show["kind"]=="missed") show["title"] else group, show["title"]))
-            append("  "+timeString)
+            val summary = context.getString(label, if(show["kind"]=="missed") show["title"] else group, show["title"])
+            append(summary)
+            val index = summary.indexOf(actor)
+            if(show["kind"]!="missed" && actor.isNotBlank() && index>=0) {
+                addStyle(SpanStyle(fontWeight=FontWeight.Bold),index,index+actor.length)
+            }
+            withStyle(SpanStyle(fontSize=12.sp,color=CorusColors.Secondary)){append(timeSuffix)}
         } else if (notification.type.isDiscovery) {
             val isConcert = notification.type == NotificationType.CONCERT_ANNOUNCEMENT
             val titleResource = if (isConcert) R.string.corus_discovery_concert_with_artist else R.string.corus_discovery_release_from
@@ -917,7 +941,7 @@ private fun NotificationRow(
 
         Column(modifier = Modifier.weight(1f)) {
             ClickableText(
-                text = displayText,
+                text = if(show!=null)fullAnnotatedText else displayText,
                 style = CorusFont.body.copy(color = CorusColors.Text),
                 maxLines = maxLines,
                 overflow = if (didOverflow) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -966,11 +990,17 @@ private fun NotificationRow(
             }
             val session = LocalLiveNavigation.current?.viewModel?.shows
             val account = session?.account
+            if(show != null && show["kind"] in listOf("announcement","rescheduled")) {
+                (show["startsAt"] as? Number)?.toLong()?.takeIf { it > 0 }?.let { start ->
+                    val format=android.icu.text.DateFormat.getInstanceForSkeleton("yMMMdjmm", context.resources.configuration.locales[0])
+                    Text(format.format(java.util.Date(start)), style=CorusFont.caption,color=CorusColors.Secondary,modifier=Modifier.padding(top=5.dp))
+                }
+            }
             if(show?.get("kind")=="dj_invite") key(show,account) {
                 fm.corus.android.ui.screens.live.InviteControls(show,account)
             }
-            if(show?.get("kind")=="missed" && account!=null) androidx.compose.material3.TextButton(onClick=onClick) {
-                Text(stringResource(ScheduleStrings.schedule_activity_reschedule))
+            if(show?.get("kind")=="missed" && account!=null) androidx.compose.material3.TextButton(onClick=onReschedule) {
+                Text(stringResource(ScheduleStrings.schedule_activity_reschedule), style = CorusFont.custom(800, 15))
             }
             if (showCommentActions) {
                 Spacer(modifier = Modifier.height(6.dp))

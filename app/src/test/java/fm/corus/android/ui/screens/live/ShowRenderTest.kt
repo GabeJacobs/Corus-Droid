@@ -1,6 +1,7 @@
 package fm.corus.android.ui.screens.live
 
 import android.app.Application
+import fm.corus.android.ui.components.InstagramCopiedBanner
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
@@ -34,6 +35,22 @@ class ShowRenderTest {
     private fun failure(code:Code)=mock<FirebaseFunctionsException>{on {this.code} doReturn code}
     private fun capture(name:String,dialog:Boolean=true) {
         rule.waitForIdle()
+        // Inspect the actual Compose layout, including labels supplied by Material slots.
+        val layoutKey = androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult
+        val nodes = rule.onAllNodes(SemanticsMatcher.keyIsDefined(layoutKey), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        rule.runOnIdle {
+            nodes.forEach { node ->
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                node.config[layoutKey].action?.invoke(layouts)
+                layouts.forEach { result ->
+                    val input = result.layoutInput
+                    if (input.text.isNotBlank()) {
+                        Assert.assertEquals("$name — ${input.text}", fm.corus.android.ui.theme.NunitoFamily, input.style.fontFamily)
+                    }
+                }
+            }
+        }
         val image=rule.runOnIdle {
             val view=if(dialog) org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
                 else run {
@@ -277,14 +294,92 @@ class ShowRenderTest {
         rule.onNodeWithContentDescription("Blue").assertIsSelected()
         rule.onNodeWithText("Copy link").assertIsDisplayed()
         capture("share-light")
-        rule.onNodeWithContentDescription("After Hours").performClick()
+        rule.onNodeWithText("Blue").assertIsDisplayed()
+        rule.onNodeWithText("Navy").assertIsDisplayed()
+        rule.onNodeWithText("After Hours").assertIsDisplayed()
+        for (title in listOf("Navy","Blue","After Hours")) {
+            rule.onNodeWithContentDescription(title).performClick()
+            rule.onNodeWithContentDescription("Night Bus Radio").assertIsDisplayed()
+        }
         rule.waitUntil(8000) {rule.onAllNodesWithContentDescription("Night Bus Radio").fetchSemanticsNodes().isNotEmpty()}
+        rule.waitUntil(8000) {
+            rule.onAllNodes(SemanticsMatcher.expectValue(
+                androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "After Hours"
+            )).fetchSemanticsNodes().isNotEmpty()
+        }
         rule.runOnIdle {dark=true}
         rule.onNodeWithContentDescription("After Hours").assertIsSelected()
         rule.onNodeWithText("Save image").performScrollTo().assertIsDisplayed()
         capture("share-dark")
     }
 
+    @Test fun activityRoutesAndMetrics() {
+        val events=mutableListOf<List<String?>>()
+        val session=ShowSession {action,id,source,fields->events+=listOf(action,id,source,fields["push_type"] as? String)}
+        session.openActivity(mapOf("id" to token,"kind" to "rsvp"),false)
+        Assert.assertEquals("activity",session.source)
+        session.openActivity(mapOf("id" to token,"kind" to "missed"),true)
+        Assert.assertEquals("activity_reschedule",session.source)
+        val push=fm.corus.android.service.DeepLinkHandler.parseNotificationData(mapOf("type" to "corus_scheduled_show","showId" to token,"pushType" to "host_due","notificationId" to "untrusted")) as fm.corus.android.service.DeepLinkDestination.Show
+        Assert.assertNull(push.notificationId)
+        session.openLink(push)
+        Assert.assertEquals("push_host_due",session.source)
+        session.openLink(fm.corus.android.service.DeepLinkDestination.Show(token))
+        Assert.assertEquals("shared_link",session.source)
+        Assert.assertEquals(listOf(listOf("activity_opened",token,"rsvp",null),listOf("activity_opened",token,"reschedule",null),listOf("push_opened",token,"push","host_due")),events)
+    }
+    @Test fun scheduledActivityRows() {
+        val actor=fm.corus.android.data.model.CymbalUser("actor","mika","Mika")
+        var night by mutableStateOf(false)
+        var opened=0
+        rule.setContent {
+            CorusContentTheme(night) {
+                Surface { Column {
+                    listOf("announcement","rescheduled","rsvp","accepted","declined","expired","missed").forEach {kind->
+                        val fields=mapOf("id" to token,"kind" to if(kind in listOf("accepted","declined","expired"))"dj_invite" else kind,
+                            "title" to "Night Bus Radio","startsAt" to 1797381000000L,
+                            "response" to kind.takeIf {it=="accepted" || it=="declined"},
+                            "count" to if(kind=="rsvp")3 else 1,"previousAvatar" to if(kind=="rsvp")"fixture" else null)
+                        val row=fm.corus.android.data.model.CymbalNotification(kind,fm.corus.android.data.model.NotificationType.SCHEDULED,actor,scheduledActivity=fields)
+                        fm.corus.android.ui.screens.notifications.NotificationRow(row,false,false,false,kind=="announcement",{opened++},{},{},{},{},{},{})
+                    }
+                } }
+            }
+        }
+        for(dark in listOf(false,true)){
+            rule.runOnIdle {night=dark}
+            rule.onNodeWithText("Invite expired").assertExists()
+            rule.onNodeWithText("Accepted").assertExists()
+            rule.onNodeWithText("Declined").assertExists()
+            rule.onNodeWithText("and 2 others",substring=true).assertExists()
+            capture("activity-$dark",false)
+        }
+        rule.onNodeWithText("and 2 others",substring=true).performClick()
+        rule.runOnIdle {Assert.assertEquals(1,opened)}
+    }
+    @Test fun browseCards() {
+        var dark by mutableStateOf(false)
+        rule.setContent {
+            CorusContentTheme(dark) { Surface {Column(Modifier.padding(16.dp)){
+                ScheduledSectionTitle {}
+                BrowseShowCard(show+("imageURL" to "fixture"),"host",true){}
+                Spacer(Modifier.height(12.dp))
+                BrowseShowCard(show+mapOf("title" to "A long title across two lines","featured" to false,"rsvpd" to true),"listener",true){}
+            }} }
+        }
+        for(night in listOf(false,true)) {
+            rule.runOnIdle {dark=night}
+            rule.onNodeWithText("Hosted by you").assertIsDisplayed()
+            rule.onNodeWithText("@Mika").assertIsDisplayed()
+            capture("browse-card-$night",false)
+        }
+    }
+    @Test fun copiedBanner() {
+        rule.setContent { CorusContentTheme(true) { Box(Modifier.fillMaxSize()) { InstagramCopiedBanner(true,true) } } }
+        rule.onNodeWithText("Copied link to clipboard",useUnmergedTree=true).assertIsDisplayed()
+        rule.onNodeWithText("Paste it into a Link sticker in Instagram.",useUnmergedTree=true).assertIsDisplayed()
+        capture("instagram-hint",false)
+    }
     @Test fun exportPixels(){
         val context=org.robolectric.RuntimeEnvironment.getApplication()
         val art=Bitmap.createBitmap(1200,600,Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.CYAN) }
