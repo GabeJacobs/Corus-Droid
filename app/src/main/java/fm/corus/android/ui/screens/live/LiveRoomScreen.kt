@@ -557,7 +557,7 @@ internal fun LiveRoomScreen(
                             RoomWelcomeMessageCard(room, state.welcomeProgress)
                         } else {
                             RoomPlayerCard(
-                                room, state, vm, audibleDJs, quickUnmute,
+                                room, state, vm, audibleDJs,
                                 { track ->
                                     openSongDetails(track.song.withLiveDisplayArtwork().toSongDetailRoute())
                                 },
@@ -572,7 +572,7 @@ internal fun LiveRoomScreen(
                     val meter = if (state.micEnabled) state.voiceLevels[state.uid] ?: 0f
                         else speaker?.let { state.voiceLevels[it.uid] }
                     if (liveCanQuickUnmute(state)) {
-                        QuickUnmute(room, state, audibleDJs, quickUnmute, compact = true)
+                        QuickUnmute(room, state, audibleDJs, quickUnmute)
                     } else if (meter != null) {
                         Row(
                             Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -1632,24 +1632,24 @@ internal fun liveTalkStatus(room: LiveRoom, state: LiveUiState, audibleDJs: List
 
 @Composable
 private fun QuickUnmute(
-    room: LiveRoom, state: LiveUiState, audibleDJs: List<LivePerson>, unmute: () -> Unit, compact: Boolean,
+    room: LiveRoom, state: LiveUiState, audibleDJs: List<LivePerson>, unmute: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = unmute),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(Icons.Default.MicOff, null, tint = CorusColors.Accent)
         LiveText(liveTalkStatus(room, state, audibleDJs),
-            if (compact) CorusFont.captionMedium else CorusFont.songTitle, modifier = Modifier.weight(1f))
+            CorusFont.captionMedium, modifier = Modifier.weight(1f))
         LiveText(stringResource(CorusStrings.common_unmute), CorusFont.bodyMedium, CorusColors.Accent)
     }
 }
 
 @Composable
 private fun RoomPlayerCard(
-    room: LiveRoom, state: LiveUiState, vm: LiveViewModel, audibleDJs: List<LivePerson>, quickUnmute: () -> Unit,
+    room: LiveRoom, state: LiveUiState, vm: LiveViewModel, audibleDJs: List<LivePerson>,
     song: (LiveTrack) -> Unit, history: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1686,11 +1686,6 @@ private fun RoomPlayerCard(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when {
                 waitingForHost -> RoomWaitingTrack(room, vm, waitingForHost = true, countdown = false)
-                showingTalk && liveCanQuickUnmute(state) -> {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f)) { QuickUnmute(room, state, audibleDJs, quickUnmute, compact = false) }
-                    }
-                }
                 showingTalk -> {
                     Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
