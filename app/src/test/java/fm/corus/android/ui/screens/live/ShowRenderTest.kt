@@ -807,6 +807,93 @@ class ShowRenderTest {
         }
     }
 
+    @Test fun reminderIsAccountScopedAndOnlyAppearsWhenIdleAndStartable() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("test-host-reminders", 0)
+        Assert.assertTrue(claimHostReminder(prefs, "host", token))
+        Assert.assertFalse(claimHostReminder(context.getSharedPreferences("test-host-reminders", 0), "host", token))
+        Assert.assertTrue(claimHostReminder(prefs, "other", token))
+        Assert.assertTrue(claimHostReminder(prefs, "host", "another"))
+        Assert.assertFalse(claimHostReminder(prefs, "host", token))
+        val upcoming = show + ("canStart" to true)
+        val start = upcoming.number("startsAt")
+        Assert.assertTrue(upcoming.canPromptHost("host", start - 1800000))
+        Assert.assertFalse(upcoming.canPromptHost("host", start + 1800001))
+        Assert.assertFalse(upcoming.canPromptHost("listener", start))
+        Assert.assertFalse((upcoming + ("status" to "starting")).canPromptHost("host", start))
+        val state = LiveUiState(uid = "host", access = LiveAccess(true, true, false, true, true, true, true))
+        Assert.assertTrue(state.canPresentHostReminder("host"))
+        Assert.assertFalse(state.copy(setup = LiveSetup("draft")).canPresentHostReminder("host"))
+        Assert.assertFalse(state.copy(shownInvite = show).canPresentHostReminder("host"))
+        Assert.assertFalse(state.copy(hostProviderPrompt = true).canPresentHostReminder("host"))
+        Assert.assertFalse(state.copy(needsClub = true).canPresentHostReminder("host"))
+    }
+
+    @Test fun hostSheetShowsArtworkAndAllowsRetry() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val art = "android.resource://${app.packageName}/${fm.corus.android.R.drawable.vinyl_blue_tie_dye}"
+        val upcoming = show + mapOf("canStart" to true, "revision" to 2, "imageURL" to art)
+        var attempts = 0
+        var setup: LiveSetup? = null
+        rule.setContent {
+            CorusContentTheme(false) {
+                HostStartSheet(upcoming, "host", {}, { setup = it }) { action, _, _ ->
+                    if (action == "get" && ++attempts == 1) throw java.io.IOException()
+                    mapOf("show" to upcoming, "roomId" to "FixtureRoom00001")
+                }
+            }
+        }
+        rule.onNodeWithText("M").assertDoesNotExist()
+        rule.onNodeWithText("Talk show").assertDoesNotExist()
+        rule.onNodeWithText("Start show").performClick()
+        rule.onNodeWithText("Couldn't load the show. Please try again.").assertIsDisplayed()
+        Assert.assertNull(setup)
+        capture("host-start-retry")
+        rule.onNodeWithText("Start show").performClick()
+        rule.runOnIdle { Assert.assertEquals("Night Bus Radio", setup?.title) }
+        capture("host-start-art")
+    }
+
+    @Test fun hostSheetDismissAndStartOnlyPreparesSetup() {
+        val upcoming = show + mapOf("canStart" to true, "revision" to 2, "invitation" to null)
+        var visible by mutableStateOf(true)
+        var dark by mutableStateOf(false)
+        var setup: LiveSetup? = null
+        val calls = mutableListOf<String>()
+        val response = kotlinx.coroutines.CompletableDeferred<LiveFields>()
+        rule.setContent {
+            CorusContentTheme(dark) {
+                if (visible) HostStartSheet(upcoming, "host", { visible = false }, { setup = it }) { action, _, fields ->
+                    calls.add(action)
+                    if (action == "get") {
+                        Assert.assertEquals(true, fields["includeWelcome"])
+                        mapOf("show" to upcoming)
+                    } else response.await()
+                }
+            }
+        }
+        rule.onNodeWithText("Your scheduled show").assertIsDisplayed()
+        rule.onNodeWithText("Night Bus Radio").assertIsDisplayed()
+        rule.onNodeWithText("Review your setup, then go live when you’re ready.").assertIsDisplayed()
+        capture("host-start")
+        rule.onNodeWithText("Not now").performClick()
+        rule.onNodeWithText("Start show").assertDoesNotExist()
+        Assert.assertTrue(calls.isEmpty())
+        rule.runOnIdle { visible = true; dark = true }
+        capture("host-start-dark")
+        rule.onNodeWithText("Start show").performClick()
+        rule.onNodeWithText("Start show").assertIsNotEnabled()
+        rule.onNodeWithText("Not now").assertIsNotEnabled()
+        rule.runOnIdle { response.complete(mapOf("show" to upcoming, "roomId" to "FixtureRoom00001")) }
+        rule.onNodeWithText("Start show").assertDoesNotExist()
+        rule.runOnIdle {
+            Assert.assertEquals(listOf("get", "prepare"), calls)
+            Assert.assertEquals("FixtureRoom00001", setup?.id)
+            Assert.assertEquals("Night Bus Radio", setup?.title)
+            Assert.assertEquals(false, setup?.schedule?.get("editing"))
+        }
+    }
+
     @Test fun earlyGoLiveFromDetailsOnlyPreparesSetup() {
         val session = ShowSession().apply { account = "host" }
         val upcoming = show + mapOf("canStart" to true, "invitation" to null, "revision" to 2)

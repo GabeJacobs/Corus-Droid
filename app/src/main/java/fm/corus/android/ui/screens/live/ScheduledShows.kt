@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import fm.corus.android.ui.components.CorusHeaderIconButton
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -187,15 +188,21 @@ internal fun ShowBadge(talk: Boolean) {
 }
 
 @Composable
-private fun Art(show: LiveFields, detail: Boolean = false, width: Dp = 260.dp) {
-    Box(Modifier.fillMaxWidth().height(if(detail)100.dp else width * (86f / 260f)).clip(RoundedCornerShape(if(detail)14.dp else 0.dp)).background(C.Skeleton)) {
+private fun Art(show: LiveFields, detail: Boolean = false, width: Dp = 260.dp, prompt: Boolean = false) {
+    val height = when {
+        prompt -> 120.dp
+        detail -> 100.dp
+        else -> width * (86f / 260f)
+    }
+    val radius = if (prompt) 16.dp else if (detail) 14.dp else 0.dp
+    Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(radius)).background(C.Skeleton)) {
         val covers = (show["queueArtworkURLs"] as? List<*>)?.filterIsInstance<String>().orEmpty()
         if (show.text("imageURL").isNotBlank()) AsyncImage(show["imageURL"], null, Modifier.fillMaxSize(), contentScale=ContentScale.Crop)
         else if(covers.isEmpty()) Icon(Icons.Default.MusicNote,null,Modifier.align(Alignment.Center).size(34.dp),tint=C.Accent)
         else Row(Modifier.fillMaxSize()) {
             covers.distinct().take(4).forEach {AsyncImage(it,null,Modifier.weight(1f).fillMaxHeight(),contentScale=ContentScale.Crop)}
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        if (!prompt) Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             if (show.flag("talkShow")) ShowBadge(true)
             if (show.flag("featured")) ShowBadge(false)
             else if(!detail && show.flag("rsvpd")) GoingBadge()
@@ -240,9 +247,6 @@ internal fun BrowseShowCard(show:LiveFields,uid:String,rail:Boolean,open:()->Uni
 @Composable
 internal fun ShowCardCaption(title:String,date:ZonedDateTime,lineup:List<LivePerson>,art:Boolean,owner:Boolean,
                              background:Color,width:Dp,badges:@Composable RowScope.()->Unit) {
-    val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val clock=if(android.text.format.DateFormat.is24HourFormat(LocalContext.current))"Hm" else "hm"
-    val format=android.text.format.DateFormat.getBestDateTimePattern(locale,"EMMMd"+clock)
     Column(Modifier.fillMaxWidth().heightIn(min=width * (if (art) 122f else 208f) / 260f).padding(horizontal=14.dp,vertical=if(art)7.dp else 16.dp),
         verticalArrangement=Arrangement.Center) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -250,7 +254,7 @@ internal fun ShowCardCaption(title:String,date:ZonedDateTime,lineup:List<LivePer
             if(!art)badges()
         }
         Spacer(Modifier.height(2.dp))
-        LiveText(date.format(DateTimeFormatter.ofPattern(format,locale)),CorusFont.custom(600,13),lines=1)
+        LiveText(showDateLabel(date),CorusFont.custom(600,13),lines=1)
         Spacer(Modifier.height(if(art)4.dp else 12.dp))
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Row(horizontalArrangement=Arrangement.spacedBy((-8).dp)){
@@ -477,8 +481,8 @@ internal fun ShowList(
 internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean?,profile:(String)->Unit,setlist:(String)->Unit) {
     val session=vm.shows
     val lifecycle=LocalLifecycleOwner.current.lifecycle
-    var prompt by remember { mutableStateOf(false) }
-    var dismissed by remember { mutableStateOf("") }
+    val prefs = LocalContext.current.getSharedPreferences("scheduled_host_prompts", android.content.Context.MODE_PRIVATE)
+    var promptId by remember(uid) { mutableStateOf<String?>(null) }
     DisposableEffect(uid) { onDispose { session.clearAccess(); session.token=null } }
     LaunchedEffect(uid,client,session.revision,lifecycle) {
         if (client != true) {
@@ -493,15 +497,21 @@ internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean?,profile:(Strin
                     if (policy.flag("enabled")) {
                         session.account = uid
                         try {
-                            session.updateHost(uid, showCall(uid, "getMyScheduledShow"))
+                            val result = showCall(uid, "getMyScheduledShow")
+                            session.updateHost(uid, result)
+                            val show = session.mine
+                            if (show == null || !show.canPromptHost(uid, System.currentTimeMillis())) {
+                                promptId = null
+                            } else if (session.token == null && vm.state.value.canPresentHostReminder(uid) &&
+                                claimHostReminder(prefs, uid, show.text("id"))) {
+                                promptId = show.text("id")
+                            }
                         } catch (failure: Exception) {
                             currentCoroutineContext().ensureActive()
                             if (unavailable(failure)) session.clearAccess()
                             // A transient lookup failure keeps this account's last verified slot.
                         }
                     } else session.clearAccess(disabledFor = uid.takeIf { policy["enabled"] == false })
-                    val mine=session.mine
-                    prompt=mine?.flag("canStart")==true && mine.text("hostId")==uid && mine.text("id")!=dismissed && session.token==null
                 } catch(e:Exception) {
                     currentCoroutineContext().ensureActive()
                     // Keep the last verified availability through a transient refresh failure.
@@ -513,21 +523,128 @@ internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean?,profile:(Strin
     }
     val ui by vm.state.collectAsState()
     if (ui.setup!=null || (ui.room!=null && !ui.minimized)) return
-    session.mine?.takeIf { prompt && ui.room==null && session.token==null && session.enabled(uid) }?.let { show ->
-        fun close() { dismissed=show.text("id"); prompt=false }
-        AlertDialog({close()}, title={Text(stringResource(S.schedule_start_prompt_title), style = CorusFont.custom(800,16))},text={Text(show.text("title"), style = CorusFont.body)},
-            confirmButton={TextButton({close();session.source="own_show";session.token=show.text("id")}){Text(stringResource(S.schedule_view_show), style = CorusFont.custom(800,15))}},
-            dismissButton={TextButton({close()}){Text(stringResource(S.schedule_not_now), style = CorusFont.custom(800,15))}})
+    session.mine?.takeIf {
+        it.text("id") == promptId && session.enabled(uid) && session.token == null &&
+            ui.canPresentHostReminder(uid) && it.canPromptHost(uid, System.currentTimeMillis())
+    }?.let { show ->
+        key(uid, promptId) {
+            HostStartSheet(show, uid, close = { promptId = null }, restore = { setup ->
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && session.enabled(uid) &&
+                    session.token == null && vm.state.value.canPresentHostReminder(uid)) {
+                    vm.restoreShow(setup)
+                }
+            })
+        }
     }
     session.token?.let { key(uid,it) { ShowDetail(session,uid,it,lifecycle,setlist,vm::joinShow,vm::restoreShow,vm::showEvent,profile=profile, loadProfiles=vm::listenerProfiles, instagram=vm.instagramShareEnabled, storyEvent=vm::storyEvent) } }
+}
+
+internal fun LiveUiState.canPresentHostReminder(owner: String) =
+    uid == owner && access != null && room == null && setup == null && !checkingSetupAccess &&
+        shownInvite == null && pendingInvitePush == null && !joiningInvite && joiningRoom == null &&
+        roomJoinPrompt == null && ended == null && !needsClub && !hostProviderPrompt
+
+internal fun LiveFields.canPromptHost(uid: String, now: Long) =
+    text("hostId") == uid && text("status") == "scheduled" && flag("canStart") && waiting(now)
+
+internal fun claimHostReminder(prefs: android.content.SharedPreferences, uid: String, id: String): Boolean {
+    val key = "$uid.$id"
+    if (prefs.getBoolean(key, false)) return false
+    prefs.edit().putBoolean(key, true).apply()
+    return true
+}
+
+private suspend fun loadShowSetup(
+    uid: String, id: String, start: Boolean,
+    request: suspend (String, String, LiveFields) -> LiveFields,
+): LiveSetup {
+    val fresh=request("get",id,mapOf("includeWelcome" to true))["show"].liveFields()!!
+    check(fresh.validDetail(id) && fresh.text("hostId") == uid)
+    check(fresh.text("status") in listOf("scheduled", "missed"))
+    val target = if (start) {
+        check(fresh.flag("canStart") && fresh.waiting(System.currentTimeMillis()))
+        val prepared = request("prepare", id, emptyMap())
+        check(prepared["show"].liveFields()?.number("revision") == fresh.number("revision"))
+        prepared.text("roomId").also { check(it.isNotBlank()) }
+    } else java.util.UUID.randomUUID().toString()
+    val audio=fresh["welcomeDraft"].liveFields()
+    return LiveSetup(id=target,schedule=fresh+("editing" to !start),title=fresh.text("title"),
+        roomDescription=fresh.text("description"),roomImageURL=null,
+        queue=fresh.rows("queue").mapNotNull(LiveTrack::parse),publicHostingAllowed=true,
+        notifyFollowers=fresh.flag("notifyLiveFollowers"),invitees=fresh.rows(if(start) "djs" else "invitations").map { LivePerson.parse(it["person"].liveFields() ?: it).copy(uid = it.text("uid")) },
+        welcome=audio?.let { LiveRecording(Base64.decode(it.text("data"),0),(it["duration"] as Number).toDouble()) })
+}
+
+@Composable
+internal fun HostStartSheet(
+    show: LiveFields, uid: String, close: () -> Unit, restore: (LiveSetup) -> Unit,
+    request: suspend (String, String, LiveFields) -> LiveFields = { action, id, fields -> showCall(uid, action, id, fields) },
+) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val start = Instant.ofEpochMilli(show.number("startsAt")).atZone(ZoneId.systemDefault())
+    LaunchedEffect(start) {
+        delay(show.number("startsAt") + 1_800_001L - System.currentTimeMillis())
+        close()
+    }
+    LiveSheet(null, close, dismissEnabled = !busy, guardDismissGestures = true,
+        compactTitleSpacing = true, horizontalContentPadding = 0.dp) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(48.dp))
+            Text(stringResource(S.schedule_start_prompt_title), modifier = Modifier.weight(1f),
+                style = CorusFont.screenTitle, color = C.Text, textAlign = TextAlign.Center)
+            CorusHeaderIconButton({ if (!busy) close() }, Icons.Default.Close,
+                stringResource(S.corus_live_close), tint = C.Secondary)
+        }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (show.text("imageURL").isNotBlank() || !(show["queueArtworkURLs"] as? List<*>).isNullOrEmpty()) {
+                Art(show, prompt = true)
+            } else {
+                show["host"].liveFields()?.let { LiveAvatar(LivePerson.parse(it), 64.dp) }
+            }
+            Text(show.text("title"), style = CorusFont.custom(800, 24), color = C.Text, textAlign = TextAlign.Center)
+            Text(showDateLabel(start), style = CorusFont.body, color = C.Secondary, textAlign = TextAlign.Center)
+            Text(stringResource(S.schedule_start_prompt_hint), style = CorusFont.caption, color = C.Secondary, textAlign = TextAlign.Center)
+            if (failed) Text(stringResource(S.schedule_error), style = CorusFont.caption, color = C.Secondary, textAlign = TextAlign.Center)
+            LivePrimary(stringResource(S.schedule_start_show), enabled = !busy, loading = busy) {
+                if (!busy) {
+                    busy = true
+                    failed = false
+                    scope.launch {
+                        try {
+                            val setup = loadShowSetup(uid, show.text("id"), true, request)
+                            currentCoroutineContext().ensureActive()
+                            close()
+                            restore(setup)
+                        } catch (error: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            failed = true
+                        } finally { busy = false }
+                    }
+                }
+            }
+            TextButton(close, Modifier.fillMaxWidth().heightIn(min = 44.dp), enabled = !busy) {
+                Text(stringResource(S.schedule_not_now), style = CorusFont.body, color = C.Secondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun showDateLabel(start: ZonedDateTime): String {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val clock = if (android.text.format.DateFormat.is24HourFormat(LocalContext.current)) "Hm" else "hm"
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "EMMMd" + clock)
+    return start.format(DateTimeFormatter.ofPattern(pattern, locale))
 }
 
 @Composable
 private fun ShowDatePanel(show: LiveFields, now: Long, owner: Boolean) {
     val start = Instant.ofEpochMilli(show.number("startsAt")).atZone(ZoneId.systemDefault())
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val clock = if (android.text.format.DateFormat.is24HourFormat(LocalContext.current)) "Hm" else "hm"
-    val label = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "EMMMd" + clock), locale)
     val remaining = show.number("startsAt") - now
     val status = when (show.text("status")) {
         "live" -> stringResource(S.live_browse_now)
@@ -561,7 +678,7 @@ private fun ShowDatePanel(show: LiveFields, now: Long, owner: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(Icons.Default.DateRange, null, Modifier.width(30.dp).height(22.dp), tint = C.Accent)
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            LiveText(label.format(start), CorusFont.custom(800,15))
+            LiveText(showDateLabel(start), CorusFont.custom(800,15))
             LiveText(start.zone.getDisplayName(java.time.format.TextStyle.FULL, locale), CorusFont.caption, C.Secondary)
             if (status != null) LiveText(status, CorusFont.captionMedium)
         }
@@ -893,21 +1010,7 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                     if (status != "scheduled" || !show.waiting(now)) DetailShare(status == "scheduled") { sharing = true }
                     if(status in listOf("scheduled","missed")) {
                         fun restore(start:Boolean) { act {
-                            val fresh=request("get",id,mapOf("includeWelcome" to true))["show"].liveFields()!!
-                            check(fresh.validDetail(id) && fresh.text("hostId") == uid)
-                            check(fresh.text("status") in listOf("scheduled", "missed"))
-                            val target = if (start) {
-                                check(fresh.flag("canStart") && fresh.waiting(System.currentTimeMillis()))
-                                val prepared = request("prepare", id, emptyMap())
-                                check(prepared["show"].liveFields()?.number("revision") == fresh.number("revision"))
-                                prepared.text("roomId").also { check(it.isNotBlank()) }
-                            } else java.util.UUID.randomUUID().toString()
-                            val audio=fresh["welcomeDraft"].liveFields()
-                            restore(LiveSetup(id=target,schedule=fresh+("editing" to !start),title=fresh.text("title"),
-                                roomDescription=fresh.text("description"),roomImageURL=null,
-                                queue=fresh.rows("queue").mapNotNull(LiveTrack::parse),publicHostingAllowed=true,
-                                notifyFollowers=fresh.flag("notifyLiveFollowers"),invitees=fresh.rows(if(start) "djs" else "invitations").map { LivePerson.parse(it["person"].liveFields() ?: it).copy(uid = it.text("uid")) },
-                                welcome=audio?.let { LiveRecording(Base64.decode(it.text("data"),0),(it["duration"] as Number).toDouble()) }))
+                            restore(loadShowSetup(uid, id, start, request))
                         } }
                         if (status == "scheduled" && show.flag("canStart") && show.waiting(now)) {
                             LivePrimary(stringResource(S.corus_live_go_live), enabled = !busy) {
