@@ -892,11 +892,17 @@
     <string name="corus_schedule_view_scheduled_show">"Ver tu programa programado"</string>
     <string name="corus_schedule_view_show">"Ver tu show"</string>
     <string name="corus_schedule_waiting">"Esperando al anfitrión"</string>
-    <string name="corus_schedule_waiting_room">"Sala de espera"</string>
-    <string name="corus_schedule_waiting_room_hint">"Entrarás automáticamente cuando el anfitrión esté en directo. Mantén esta pantalla abierta."</string>
+    <string name="corus_schedule_waiting_room">"Esperando a que el anfitrión inicie el programa"</string>
+    <string name="corus_schedule_waiting_room_hint">"Podrás unirte aquí cuando empiece el directo."</string>
     <string name="corus_schedule_when">"Cuándo"</string>
     <string name="corus_schedule_you">"Tú"</string>
     <string name="corus_schedule_your_shows">"Tus programas"</string>
     <string name="corus_schedule_youre_going">"Vas a asistir"</string>
     <string name="corus_schedule_yours">"Tu show"</string>
+    <string name="corus_schedule_join_live">"Unirse al directo"</string>
+    <string name="corus_schedule_invite_error">"No se pudo actualizar la invitación."</string>
+    <string name="corus_schedule_invite_expired">"Invitación caducada"</string>
+    <string name="corus_schedule_load_failed">"No se pudo cargar el show"</string>
+    <string name="corus_schedule_show_unavailable">"Show no disponible"</string>
+    <string name="corus_schedule_show_unavailable_note">"Es posible que el show haya terminado o se haya eliminado."</string>
 </resources>

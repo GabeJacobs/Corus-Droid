@@ -891,11 +891,17 @@
     <string name="corus_schedule_view_scheduled_show">"예약된 방송 보기"</string>
     <string name="corus_schedule_view_show">"내 방송 보기"</string>
     <string name="corus_schedule_waiting">"호스트 대기 중"</string>
-    <string name="corus_schedule_waiting_room">"대기실"</string>
-    <string name="corus_schedule_waiting_room_hint">"호스트가 방송을 시작하면 자동으로 입장합니다. 이 화면을 열어 두세요."</string>
+    <string name="corus_schedule_waiting_room">"호스트가 방송을 시작하기를 기다리는 중입니다"</string>
+    <string name="corus_schedule_waiting_room_hint">"방송이 시작되면 여기에서 참여할 수 있어요."</string>
     <string name="corus_schedule_when">"일정"</string>
     <string name="corus_schedule_you">"나"</string>
     <string name="corus_schedule_your_shows">"내 방송"</string>
     <string name="corus_schedule_youre_going">"참석 예정"</string>
     <string name="corus_schedule_yours">"내 방송"</string>
+    <string name="corus_schedule_join_live">"라이브 참여"</string>
+    <string name="corus_schedule_invite_error">"초대를 업데이트할 수 없어요."</string>
+    <string name="corus_schedule_invite_expired">"초대가 만료되었어요"</string>
+    <string name="corus_schedule_load_failed">"방송을 불러올 수 없어요"</string>
+    <string name="corus_schedule_show_unavailable">"방송을 볼 수 없어요"</string>
+    <string name="corus_schedule_show_unavailable_note">"방송이 종료되었거나 삭제되었을 수 있어요."</string>
 </resources>

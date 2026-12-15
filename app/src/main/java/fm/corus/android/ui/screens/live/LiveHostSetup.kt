@@ -310,7 +310,7 @@ internal fun LiveHostSetup(
                 LiveSetupOption(stringResource(CorusStrings.corus_live_notify_followers), Icons.Outlined.NotificationsNone, setup.notifyFollowers) {
                     focus.clearFocus(); panel = SetupPanel.NOTIFY
                 }
-                if (privateRoomsAvailable) {
+                if (privateRoomsAvailable && setup.schedule == null) {
                     val privateRoomLabel = stringResource(R.string.live_private_room)
                     val requiresClub = !checkingAccess && !setup.publicHostingAllowed
                     HorizontalDivider(Modifier.padding(start = 40.dp), color = CorusColors.Secondary.copy(alpha = .25f))
@@ -356,11 +356,12 @@ internal fun LiveHostSetup(
                     focus.clearFocus(); panel = SetupPanel.MIC
                 }
             }
-            Box(
+            Column(
                 Modifier.widthIn(max = 480.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
                     .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 32.dp),
             ) {
-                LivePrimary(stringResource(CorusStrings.corus_live_go_live), setup.queue.isNotEmpty() && !checkingAccess && visible) {
+                if ((setup.schedule == null && setup.publicHostingAllowed && !setup.isPrivate) || setup.schedule?.flag("editing") == true) ScheduleDraft(vm, setup)
+                if (setup.schedule?.flag("editing") != true) LivePrimary(stringResource(CorusStrings.corus_live_go_live), setup.queue.isNotEmpty() && !checkingAccess && visible) {
                     focus.clearFocus()
                     vm.start()
                 }

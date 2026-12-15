@@ -892,11 +892,17 @@
     <string name="corus_schedule_view_scheduled_show">"查看已安排的节目"</string>
     <string name="corus_schedule_view_show">"查看你的节目"</string>
     <string name="corus_schedule_waiting">"等待主持人"</string>
-    <string name="corus_schedule_waiting_room">"等候室"</string>
-    <string name="corus_schedule_waiting_room_hint">"主持人开始直播后，你将自动加入。请保持此页面打开。"</string>
+    <string name="corus_schedule_waiting_room">"正在等待主持人开始节目"</string>
+    <string name="corus_schedule_waiting_room_hint">"直播开始后，你可以在这里加入。"</string>
     <string name="corus_schedule_when">"时间"</string>
     <string name="corus_schedule_you">"你"</string>
     <string name="corus_schedule_your_shows">"你的节目"</string>
     <string name="corus_schedule_youre_going">"你已报名"</string>
     <string name="corus_schedule_yours">"你的节目"</string>
+    <string name="corus_schedule_join_live">"加入直播"</string>
+    <string name="corus_schedule_invite_error">"无法更新此邀请。"</string>
+    <string name="corus_schedule_invite_expired">"邀请已过期"</string>
+    <string name="corus_schedule_load_failed">"无法加载节目"</string>
+    <string name="corus_schedule_show_unavailable">"节目不可用"</string>
+    <string name="corus_schedule_show_unavailable_note">"该节目可能已结束或已被移除。"</string>
 </resources>

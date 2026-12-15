@@ -972,6 +972,8 @@ class RemoteConfigService @Inject constructor(
     // distinguished by [hasAppliedUserSignal] so the first apply always counts.
     @Volatile private var lastAppliedUserSignal: String? = null
     @Volatile private var hasAppliedUserSignal = false
+    @Volatile var schedulingAccount: String? = null
+        private set
     private val fetchMutex = Mutex()
     private val initialFetchGate = CompletableDeferred<Unit>()
 
@@ -984,6 +986,7 @@ class RemoteConfigService @Inject constructor(
     /// applied UID differs from the previously applied one (login / switch),
     /// meaning any cached config was evaluated for a different user.
     suspend fun setCurrentUserSignal(uid: String?): Boolean {
+        if (schedulingAccount != uid) schedulingAccount = null
         if (newTabResolvedUid != uid) { newTabResolvedUid = null; _revision.value += 1; ReferralService.setEnabled(referralsEnabled, auth.currentUser?.uid); ReferralAttribution.updateEnabled(referralAttributionEnabled) }
         if (BuildConfig.DEBUG && debugServerUid != uid) {
             debugServerValues = emptyMap()
@@ -1038,6 +1041,8 @@ class RemoteConfigService @Inject constructor(
                     remoteConfig.fetchAndActivate().await()
                 }
                 if (!applyFetchedFeedConfig(requestedUid, generation)) return@withLock
+                schedulingAccount = requestedUid?.takeIf { hasAppliedUserSignal && lastAppliedUserSignal == it &&
+                    auth.currentUser?.uid == it && remoteConfig.getBoolean("live_scheduling_enabled") }
                 _revision.value += 1; ReferralService.setEnabled(referralsEnabled, auth.currentUser?.uid); ReferralAttribution.updateEnabled(referralAttributionEnabled)
                 logValues(activated)
             } catch (e: Exception) {
@@ -1234,6 +1239,7 @@ class RemoteConfigService @Inject constructor(
             "notification_filters_enabled" to true,
             "books_enabled" to false,
             "live_show_go_live_on_launch" to false,
+            "live_scheduling_enabled" to false,
             "live_track_progress_enabled" to false,
             "live_free_private_hosting_enabled" to false,
             "live_past_rooms_free_access_enabled" to false,

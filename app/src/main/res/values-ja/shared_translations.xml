@@ -892,11 +892,17 @@
     <string name="corus_schedule_view_scheduled_show">"予定した番組を見る"</string>
     <string name="corus_schedule_view_show">"配信を見る"</string>
     <string name="corus_schedule_waiting">"ホストを待っています"</string>
-    <string name="corus_schedule_waiting_room">"待機室"</string>
-    <string name="corus_schedule_waiting_room_hint">"ホストが配信を始めると自動的に参加します。この画面を開いたままにしてください。"</string>
+    <string name="corus_schedule_waiting_room">"ホストが番組を開始するのを待っています"</string>
+    <string name="corus_schedule_waiting_room_hint">"配信が始まると、ここから参加できます。"</string>
     <string name="corus_schedule_when">"日時"</string>
     <string name="corus_schedule_you">"あなた"</string>
     <string name="corus_schedule_your_shows">"自分の番組"</string>
     <string name="corus_schedule_youre_going">"参加予定"</string>
     <string name="corus_schedule_yours">"あなたの配信"</string>
+    <string name="corus_schedule_join_live">"ライブに参加"</string>
+    <string name="corus_schedule_invite_error">"招待を更新できませんでした。"</string>
+    <string name="corus_schedule_invite_expired">"招待の期限切れ"</string>
+    <string name="corus_schedule_load_failed">"配信を読み込めませんでした"</string>
+    <string name="corus_schedule_show_unavailable">"配信を表示できません"</string>
+    <string name="corus_schedule_show_unavailable_note">"配信が終了したか、削除された可能性があります。"</string>
 </resources>

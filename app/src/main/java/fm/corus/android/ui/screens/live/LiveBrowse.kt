@@ -134,7 +134,7 @@ internal fun LiveBrowseScreen(
             launch { activeSnapshot.load(vm, normalized, canPresentSnapshot) }
         }
     }
-    LaunchedEffect(activeSnapshot, isActive, resumed, signedIn) {
+    LaunchedEffect(activeSnapshot, isActive, resumed, signedIn, vm.shows.enabled(ui.uid)) {
         if (isActive && resumed && signedIn) {
             if (normalized.isNotBlank()) delay(350)
             while (true) { activeSnapshot.load(vm, normalized, canPresentSnapshot); delay(20_000) }
@@ -172,6 +172,8 @@ internal fun LiveBrowseScreen(
     }
     val completeSnapshot = activeSnapshot.snapshot
     val active = completeSnapshot?.rooms.orEmpty()
+    var expandedLive by rememberSaveable(ui.uid) { mutableStateOf(false) }
+    val showAllLive = vm.shows.enabled(ui.uid) && active.size>3
     if (searchResults) {
         LiveRoomSearchResults(model, activeSnapshot, listState,
             onOpenActive = { room ->
@@ -243,11 +245,14 @@ internal fun LiveBrowseScreen(
                     LiveText(stringResource(CorusStrings.live_browse_now).uppercase(), CorusFont.sectionHeader, CorusColors.Secondary)
                 }
                 Spacer(Modifier.weight(1f))
+                if (showAllLive && !expandedLive) TextButton({expandedLive=true}) {
+                    Text(stringResource(CorusStrings.schedule_view_all))
+                }
                 goLiveButton()
             }
         }
         if (active.isNotEmpty()) {
-            items(active, key = { "active-${it.room.id}" }, span = { GridItemSpan(maxLineSpan) }) { entry ->
+            items(if (showAllLive && !expandedLive) active.take(3) else active, key = { "active-${it.room.id}" }, span = { GridItemSpan(maxLineSpan) }) { entry ->
                 val room = entry.room
                 LiveBrowseActiveCard(
                     room, entry.peopleCount, previews = entry.previews, listeningFriend = entry.listeningFriend,
@@ -262,6 +267,9 @@ internal fun LiveBrowseScreen(
                     Text(stringResource(CorusStrings.live_browse_error))
                 }
             }
+        }
+        if (!searchResults && vm.shows.enabled(ui.uid)) item(span = { GridItemSpan(maxLineSpan) }) {
+            ShowRail(vm.shows, ui.uid!!, isActive && resumed, refreshID)
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -372,6 +380,7 @@ internal fun LiveBrowseActiveCard(
         val talking = room.voiceMode == "talk"
         val lineup = if (talking) (listOf(room.host) + room.djs.map(LivePerson::parse)).distinctBy { it.uid }
             else liveBrowseLineup(room)
+        if (room.talkShow) ShowBadge(true)
         val featured = if (talking) lineup.singleOrNull() else liveBrowseDJ(room)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.height(38.dp), horizontalArrangement = Arrangement.spacedBy((-11).dp)) {
@@ -467,6 +476,7 @@ internal fun LiveBrowseArtwork(room: LiveRoom, tracks: List<LiveTrack>, modifier
             }
             else -> Icon(Icons.Default.MusicNote, null, Modifier.size(28.dp).align(Alignment.Center), tint = CorusColors.Accent)
         }
+        if (room.featured && !room.isPrivate) Box(Modifier.align(Alignment.TopCenter).padding(top = 5.dp)) { ShowBadge(false) }
     }
 }
 

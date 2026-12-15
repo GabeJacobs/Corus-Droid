@@ -1,0 +1,170 @@
+package fm.corus.android.ui.screens.live
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.firebase.functions.FirebaseFunctionsException
+import com.google.firebase.functions.FirebaseFunctionsException.Code
+import fm.corus.android.ui.theme.CorusContentTheme
+import org.junit.*
+import org.junit.runner.RunWith
+import org.mockito.kotlin.*
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.*
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[34],application=Application::class,qualifiers="w412dp-h920dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ShowRenderTest {
+    @get:Rule val rule=createComposeRule()
+    private val token="ExampleFixture001"
+    private val show:LiveFields=mapOf("id" to token,"title" to "Night Bus Radio","hostId" to "host",
+        "host" to mapOf("uid" to "host","displayName" to "Mika"),"talkShow" to true,"featured" to true,
+        "description" to "A late ride through London’s underground.","status" to "scheduled","startsAt" to System.currentTimeMillis()+60000,
+        "invitation" to "pending","inviteAt" to 1L,"roomId" to "FixtureRoom00001")
+    private fun failure(code:Code)=mock<FirebaseFunctionsException>{on {this.code} doReturn code}
+    private fun capture(name:String,dialog:Boolean=true) {
+        rule.waitForIdle()
+        val image=rule.runOnIdle {
+            val view=org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+            Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888).apply {
+                view.draw(android.graphics.Canvas(this))
+            }
+        }
+        val file=File("build/show-renders/$name.png")
+        file.parentFile!!.mkdirs()
+        file.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
+    }
+    @Test fun unavailableAndTransient() {
+        var dark by mutableStateOf(false)
+        var code by mutableStateOf(Code.NOT_FOUND)
+        rule.setContent {
+            CorusContentTheme(dark) { key(code) {
+                ShowDetail(remember{ShowSession()},"listener",token,LocalLifecycleOwner.current.lifecycle,{},{_,_->},{},{_,_->}) {_,_,_->throw failure(code)}
+            } }
+        }
+        for(night in listOf(false,true)){
+            rule.runOnIdle {dark=night}
+            rule.onNodeWithText("Show unavailable").assertExists()
+            rule.onNodeWithText("Try again",ignoreCase=true).assertDoesNotExist()
+            capture("missing-$night")
+        }
+        rule.runOnIdle {code=Code.UNAVAILABLE}
+        rule.onNodeWithText("Couldn’t load the show").assertExists()
+    }
+    @Test @Config(qualifiers="w360dp-h800dp-mdpi") fun compact()=sizes("360")
+    @Test @Config(qualifiers="w820dp-h1180dp-mdpi") fun expanded()=sizes("820")
+    private fun sizes(width:String) {
+        var dark by mutableStateOf(false)
+        rule.setContent {
+            CorusContentTheme(dark) {
+                ShowDetail(remember{ShowSession()},"listener",token,LocalLifecycleOwner.current.lifecycle,{},{_,_->},{},{_,_->}) {_,_,_->mapOf("show" to show)}
+            }
+        }
+        for(night in listOf(false,true)){
+            rule.runOnIdle {dark=night}
+            capture("waiting-$width-$night")
+        }
+    }
+    @Test fun exportPixels(){
+        val context=org.robolectric.RuntimeEnvironment.getApplication()
+        val art=Bitmap.createBitmap(1200,600,Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.CYAN) }
+        val cropped=showCrop(art,1f,.5f,.5f)
+        Assert.assertEquals(1040,cropped.width)
+        Assert.assertEquals(344,cropped.height)
+        for(i in 0..3){
+            val poster=renderShowPoster(context,show,i,cropped,emptyList())
+            Assert.assertEquals(1080,poster.width)
+            Assert.assertEquals(1920,poster.height)
+            Assert.assertEquals(android.graphics.Color.CYAN,poster.getPixel(540,600))
+            val file=File("build/show-renders/poster-$i.png")
+            file.parentFile!!.mkdirs()
+            file.outputStream().use {poster.compress(Bitmap.CompressFormat.PNG,100,it)}
+        }
+    }
+    @Test fun attendeeCountStaysPutWhileAvatarsLoad() {
+        val response = kotlinx.coroutines.CompletableDeferred<LiveFields>()
+        rule.setContent {
+            CorusContentTheme(false) {
+                ShowDetail(remember { ShowSession() }, "listener", token, LocalLifecycleOwner.current.lifecycle,
+                    {}, { _, _ -> }, {}, { _, _ -> }) { action, _, _ ->
+                    if (action == "attendees") response.await()
+                    else mapOf("show" to show + ("rsvpCount" to 4))
+                }
+            }
+        }
+        val count = rule.onNodeWithText("4 RSVPs", useUnmergedTree = true)
+        val before = count.getUnclippedBoundsInRoot().left
+        capture("attendees-loading")
+        rule.runOnIdle {
+            response.complete(mapOf("people" to listOf("Ari", "Ben", "Cleo", "Dave").map {
+                mapOf("uid" to it, "displayName" to it)
+            }))
+        }
+        rule.onNodeWithText("C", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("D", useUnmergedTree = true).assertDoesNotExist()
+        Assert.assertEquals(before, count.getUnclippedBoundsInRoot().left)
+        capture("attendees-loaded")
+    }
+    @Test fun listenerActions() {
+        var mode by mutableStateOf("waiting")
+        var dark by mutableStateOf(false)
+        var joins=0
+        rule.setContent {
+            CorusContentTheme(dark) { key(mode) {
+                ShowDetail(remember{ShowSession()},"listener",token,LocalLifecycleOwner.current.lifecycle,{},{_,_->joins++},{},{_,_->}) {action,_,_->
+                    if(action=="attendees") mapOf("people" to listOf(mapOf("uid" to "one","displayName" to "Ari"),mapOf("uid" to "two","displayName" to "Sam")))
+                    else {
+                    check(action=="get")
+                    mapOf("show" to when(mode){
+                        "waiting"->show
+                        "rsvp"->show+mapOf("startsAt" to System.currentTimeMillis()+3600000,"rsvpd" to true)
+                        else->show+("status" to mode)
+                    }+("rsvpCount" to 2))
+                    }
+                }
+            } }
+        }
+        for(state in listOf("waiting","rsvp","ended","live")) {
+            for(night in listOf(false,true)){
+                rule.runOnIdle {mode=state;dark=night}
+                rule.onNodeWithText("2 RSVPs").assertExists()
+                if(state=="waiting")rule.onNodeWithText("Waiting for the host to start the show").assertExists()
+                if(state=="rsvp")rule.onNodeWithText("Cancel RSVP").assertExists()
+                if(state=="ended")rule.onNodeWithText("View setlist",ignoreCase=true).assertExists()
+                capture("$state-$night")
+            }
+        }
+        Assert.assertEquals(0,joins)
+        rule.onNodeWithText("Join Live").performClick()
+        rule.runOnIdle {Assert.assertEquals(1,joins)}
+    }
+    @Test fun staleResponseAndRetry() {
+        var transient=true
+        rule.setContent {
+            CorusContentTheme(false) {Surface{Column(Modifier.padding(16.dp)) {
+                InviteControls(show,"listener"){action,_,fields->
+                    if(action=="get")mapOf("show" to show) else {
+                        check(fields["inviteAt"]==1L)
+                        throw failure(if(transient) Code.UNAVAILABLE else Code.FAILED_PRECONDITION)
+                    }
+                }
+            }}}
+        }
+        rule.onNodeWithText("Accept").performClick()
+        rule.onNodeWithText("Couldn’t update this invite.",substring=true).performClick()
+        transient=false
+        rule.onNodeWithText("Decline").performClick()
+        rule.onNodeWithText("Invite expired").assertExists()
+        rule.onNodeWithText("Accept").assertDoesNotExist()
+    }
+}

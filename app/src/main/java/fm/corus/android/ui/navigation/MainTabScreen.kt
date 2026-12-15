@@ -435,6 +435,14 @@ fun MainTabScreen(
     val playerExpansion = rememberPlayerExpansionState()
 
     // Handle notification tap navigation
+    liveState.uid?.let { account ->
+        androidx.compose.runtime.key(account) {
+            fm.corus.android.ui.screens.live.ShowHost(liveViewModel, account, remoteConfig.schedulingAccount == account && liveState.access != null,
+                profile = { navControllers.getValue(selectedTab).navigate(OtherProfileRoute(it)) }) {
+                navControllers.getValue(selectedTab).navigate(LiveSetlistRoute(it, openedFromShare = true))
+            }
+        }
+    }
     val notificationDestination = pendingNotificationDestination?.collectAsState()?.value
     val liveLinkReady = notificationDestination is DeepLinkDestination.LiveRoom && liveState.accessResolved
     LaunchedEffect(notificationDestination, liveLinkReady) {
@@ -507,6 +515,7 @@ fun MainTabScreen(
                 MapExploreRoute(notificationDestination.cityId, notificationDestination.userIds)
             )
             is DeepLinkDestination.Concert -> navController.navigate(ConcertDetailRoute(notificationDestination.eventId))
+            is DeepLinkDestination.Show -> { liveViewModel.shows.source="shared_link"; liveViewModel.shows.token = notificationDestination.token }
             is DeepLinkDestination.LiveSetlist -> navController.navigate(LiveSetlistRoute(notificationDestination.roomId, openedFromShare = true))
             is DeepLinkDestination.FollowingFeed, is DeepLinkDestination.LiveRoom -> Unit
         }

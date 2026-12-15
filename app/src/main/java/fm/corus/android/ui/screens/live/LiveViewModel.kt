@@ -362,6 +362,22 @@ internal class LiveViewModel @Inject constructor(
         ),
     )
     val state = _state.asStateFlow()
+    val shows = ShowSession()
+    private var showEntry: Triple<String,String,Long>? = null
+    fun showEvent(action:String,id:String) {
+        analytics.logEvent("scheduled_show_"+action,mapOf("show_id" to id,"client_platform" to "android","source" to shows.source))
+    }
+    fun joinShow(id:String,room:String) {
+        showEntry=Triple(id,room,System.currentTimeMillis())
+        join(room,link=true)
+    }
+    private fun entryFor(room:String)=showEntry?.takeIf { it.second==room && System.currentTimeMillis()-it.third in 0..300000L }
+
+
+    fun restoreShow(draft: LiveSetup) {
+        if (state.value.room == null && state.value.uid == draft.schedule?.text("hostId"))
+            update { copy(setup = draft, checkingSetupAccess = false) }
+    }
     val profile = auth.userProfile
     val followingIds get() = repository.followingIds
     private val _listenerFollowPending = MutableStateFlow<Set<String>>(emptySet())
@@ -511,6 +527,7 @@ internal class LiveViewModel @Inject constructor(
         player.livePlaybackExit = ::requestPlaybackExit
         viewModelScope.launch {
             auth.currentUser.map { it?.uid }.distinctUntilChanged().collectLatest { uid ->
+                showEntry=null
                 rosterCache.clear()
                 endedSetlistAccess.clear()
                 operation?.cancel()
@@ -600,7 +617,9 @@ internal class LiveViewModel @Inject constructor(
         }
         viewModelScope.launch {
             ProcessLifecycleOwner.get().lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                state.map { it.uid to it.access?.collaboration }.distinctUntilChanged().collectLatest { (uid, collaboration) ->
+                kotlinx.coroutines.flow.combine(state.map { it.uid to it.access?.collaboration }.distinctUntilChanged(),
+                    androidx.compose.runtime.snapshotFlow { shows.account }) { access, account -> Triple(access.first, access.second, account) }
+                    .collectLatest { (uid, collaboration, scheduling) ->
                     if (uid == null || collaboration == null) return@collectLatest
                     CorusFirebaseMessagingService.tokenChanged.onStart { emit(Unit) }.collectLatest refresh@ {
                         try {
@@ -612,6 +631,8 @@ internal class LiveViewModel @Inject constructor(
                             repository.call("registerPush", fields = mapOf(
                                 "token" to token, "djInvites" to collaboration, "locale" to locale,
                             ))
+                            if (scheduling==uid && shows.enabled(uid)) showCall(uid,"registerPush",fields=mapOf(
+                                "token" to token,"locale" to locale,"timeZone" to java.util.TimeZone.getDefault().id))
                         } catch (error: CancellationException) {
                             throw error
                         } catch (_: Exception) { }
@@ -1008,6 +1029,7 @@ internal class LiveViewModel @Inject constructor(
         val current = state.value
         if (current.checkingSetupAccess || current.room != null || operation?.isActive == true) return
         val setup = current.setup ?: return
+        if (setup.schedule != null && (setup.schedule.flag("editing") || setup.isPrivate || !shows.enabled(current.uid))) return
         val first = setup.queue.firstOrNull() ?: return
         val provider = selectedLiveProvider()
         if (provider == null) {
@@ -1030,6 +1052,12 @@ internal class LiveViewModel @Inject constructor(
                 update { copy(needsClub = true) }
                 return@runOperation
             }
+            setup.schedule?.let { scheduled ->
+                val prepared=showCall(uid,"prepare",scheduled.text("id"))
+                check(prepared.text("roomId")==setup.id && prepared["show"].liveFields()?.number("revision")==scheduled.number("revision")) {
+                    context.getString(fm.corus.android.localization.CorusStrings.schedule_error)
+                }
+            }
             event("host_start_attempted", source = "host_setup", roomId = setup.id)
             var created = false
             liveProvider = provider
@@ -1037,6 +1065,7 @@ internal class LiveViewModel @Inject constructor(
             try {
                 val fields = buildMap<String, Any?> {
                     put("musicService", provider.value)
+                    setup.schedule?.let { put("scheduledShowId", it.text("id")); put("talkShow", it.flag("talkShow")) }
                     put("queue", setup.queue.map(LiveTrack::fields))
                     put("notifyFollowers", setup.notifyFollowers)
                     put("isPrivate", setup.isPrivate)
@@ -1084,6 +1113,12 @@ internal class LiveViewModel @Inject constructor(
                 check(setup.invitees.isEmpty() || room.collaborative) { context.getString(R.string.live_dj_invites_are_unavailable_on_this_build) }
                 initialTrackRevision = room.revision
                 mount(room)
+                setup.schedule?.let { show ->
+                    viewModelScope.launch {
+                        runCatching { showCall(uid, "confirmStarted", show.text("id"), mapOf("notifyLiveFollowers" to setup.notifyFollowers)) }
+                            .onFailure { shows.token = show.text("id") }
+                    }
+                }
                 event("host_started", source = provider.value, roomId = room.id)
                 event("host_start_result", "success", "host_setup", room.id)
             } catch (error: Exception) {
@@ -1291,7 +1326,7 @@ internal class LiveViewModel @Inject constructor(
                             "revision" to latest.revision, "voiceProtocol" to 1,
                             "collaborationProtocol" to 1, "musicService" to liveProvider?.value,
                             "blockedJoinProtocol" to 1, "acceptedBlockedUserIds" to acceptedBlockedUserIds.toList(),
-                        ))
+                        ) + (entryFor(id)?.let {mapOf("scheduledSource" to shows.source)} ?: emptyMap()))
                         val people = response.rows("blockedJoinWarning").map(LivePerson::parse)
                         if (people.isEmpty()) break
                         if (!confirmBlockedJoin(people)) {
@@ -1340,6 +1375,7 @@ internal class LiveViewModel @Inject constructor(
                 }
                 if (!startSpotifyDuringJoin) mount(latest)
                 pendingJoin = null
+                entryFor(id)?.let {showEvent("room_joined",it.first);showEntry=null}
                 joinFinished("joined")
                 return@runOperation
             }
@@ -2508,7 +2544,7 @@ internal class LiveViewModel @Inject constructor(
         if (discoverySnapshots.size >= 16 && key !in discoverySnapshots) discoverySnapshots.remove(discoverySnapshots.keys.first())
         return discoverySnapshots.getOrPut(key) { LiveDiscoverySnapshotState() }
     }
-    suspend fun loadDiscoverySnapshot(query: String): LiveFields = repository.call("discoverySnapshot", fields = mapOf("query" to query, "rosterPreviewProtocol" to 1))
+    suspend fun loadDiscoverySnapshot(query: String): LiveFields = repository.call("discoverySnapshot", fields = mapOf("query" to query, "rosterPreviewProtocol" to 1) + (if (shows.enabled(state.value.uid)) mapOf("featuredRoomsProtocol" to 1) else emptyMap()))
 
     private val browseModels = linkedMapOf<Triple<String?, String, String>, LiveBrowsePageState>()
     private var browseAccount: String? = null

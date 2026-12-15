@@ -892,11 +892,17 @@
     <string name="corus_schedule_view_scheduled_show">"Deine geplante Show ansehen"</string>
     <string name="corus_schedule_view_show">"Deine Show ansehen"</string>
     <string name="corus_schedule_waiting">"Warten auf den Host"</string>
-    <string name="corus_schedule_waiting_room">"Warteraum"</string>
-    <string name="corus_schedule_waiting_room_hint">"Du trittst automatisch bei, sobald der Host live geht. Lass diesen Bildschirm geöffnet."</string>
+    <string name="corus_schedule_waiting_room">"Warten auf den Start der Show durch den Host"</string>
+    <string name="corus_schedule_waiting_room_hint">"Sobald die Show live ist, kannst du hier beitreten."</string>
     <string name="corus_schedule_when">"Wann"</string>
     <string name="corus_schedule_you">"Du"</string>
     <string name="corus_schedule_your_shows">"Deine Sendungen"</string>
     <string name="corus_schedule_youre_going">"Du bist dabei"</string>
     <string name="corus_schedule_yours">"Deine Show"</string>
+    <string name="corus_schedule_join_live">"Live beitreten"</string>
+    <string name="corus_schedule_invite_error">"Die Einladung konnte nicht aktualisiert werden."</string>
+    <string name="corus_schedule_invite_expired">"Einladung abgelaufen"</string>
+    <string name="corus_schedule_load_failed">"Die Show konnte nicht geladen werden"</string>
+    <string name="corus_schedule_show_unavailable">"Show nicht verfügbar"</string>
+    <string name="corus_schedule_show_unavailable_note">"Die Show ist möglicherweise vorbei oder wurde entfernt."</string>
 </resources>

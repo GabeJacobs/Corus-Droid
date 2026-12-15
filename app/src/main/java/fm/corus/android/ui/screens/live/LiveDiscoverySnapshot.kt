@@ -71,7 +71,8 @@ internal class LiveDiscoverySnapshotState {
         val complete = pendingSnapshot ?: return
         val previous = snapshot ?: return
         val previousPositions = previous.rooms.mapIndexed { index, entry -> entry.room.id to index }.toMap()
-        val rooms = complete.rooms.sortedWith(compareByDescending<LiveDiscoverySnapshotEntry> { it.peopleCount }
+        val rooms = complete.rooms.sortedWith(compareByDescending<LiveDiscoverySnapshotEntry> { it.room.featured && !it.room.isPrivate }
+            .thenByDescending { it.peopleCount }
             .thenBy { previousPositions[it.room.id] ?: Int.MAX_VALUE })
         pendingSnapshot = null
         snapshot = complete.copy(rooms = rooms)

@@ -1891,8 +1891,11 @@ object CorusStrings {
     @StringRes val schedule_image_options: Int = R.string.corus_schedule_image_options
     @StringRes val schedule_instagram: Int = R.string.corus_schedule_instagram
     @StringRes val schedule_instagram_link_hint: Int = R.string.corus_schedule_instagram_link_hint
+    @StringRes val schedule_invite_error: Int = R.string.corus_schedule_invite_error
+    @StringRes val schedule_invite_expired: Int = R.string.corus_schedule_invite_expired
     @StringRes val schedule_invite_on_save: Int = R.string.corus_schedule_invite_on_save
     @StringRes val schedule_invite_on_schedule: Int = R.string.corus_schedule_invite_on_schedule
+    @StringRes val schedule_join_live: Int = R.string.corus_schedule_join_live
     @StringRes val schedule_keep_show: Int = R.string.corus_schedule_keep_show
     @StringRes val schedule_keep_spot: Int = R.string.corus_schedule_keep_spot
     @StringRes val schedule_leave_lineup: Int = R.string.corus_schedule_leave_lineup
@@ -1902,6 +1905,7 @@ object CorusStrings {
     @StringRes val schedule_leave_rsvp: Int = R.string.corus_schedule_leave_rsvp
     @StringRes val schedule_leave_waiting_room: Int = R.string.corus_schedule_leave_waiting_room
     @StringRes val schedule_lineup: Int = R.string.corus_schedule_lineup
+    @StringRes val schedule_load_failed: Int = R.string.corus_schedule_load_failed
     @StringRes val schedule_missed: Int = R.string.corus_schedule_missed
     @StringRes val schedule_missing_name: Int = R.string.corus_schedule_missing_name
     @StringRes val schedule_missing_visual: Int = R.string.corus_schedule_missing_visual
@@ -1938,6 +1942,8 @@ object CorusStrings {
     @StringRes val schedule_show_image: Int = R.string.corus_schedule_show_image
     @StringRes val schedule_show_options: Int = R.string.corus_schedule_show_options
     @StringRes val schedule_show_preview: Int = R.string.corus_schedule_show_preview
+    @StringRes val schedule_show_unavailable: Int = R.string.corus_schedule_show_unavailable
+    @StringRes val schedule_show_unavailable_note: Int = R.string.corus_schedule_show_unavailable_note
     @StringRes val schedule_silent: Int = R.string.corus_schedule_silent
     @StringRes val schedule_social_title: Int = R.string.corus_schedule_social_title
     @StringRes val schedule_start_prompt_hint: Int = R.string.corus_schedule_start_prompt_hint

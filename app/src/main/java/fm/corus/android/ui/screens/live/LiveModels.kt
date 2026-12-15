@@ -111,6 +111,8 @@ internal fun List<LiveTrack>.playedTrackDJs(): List<LivePerson> =
     mapNotNull { it.playedBy }.distinctBy { it.uid }
 
 internal data class LiveRoom(val id: String, private val fields: LiveFields) {
+    val featured = fields.flag("featured")
+    val talkShow = fields.flag("talkShow")
     val demoAwaitingMusic = fields.flag("demoAwaitingMusic")
     val isPrivate = fields.flag("isPrivate")
     val hostControlSessionId = fields.text("hostControlSessionId").takeIf(String::isNotBlank)
@@ -314,6 +316,7 @@ internal data class LiveSearchPage(val tracks: List<LiveTrack>, val nextOffset: 
 
 internal data class LiveSetup(
     val id: String,
+    val schedule: LiveFields? = null,
     val title: String = "",
     val roomDescription: String = "",
     val roomImageURL: String? = null,
