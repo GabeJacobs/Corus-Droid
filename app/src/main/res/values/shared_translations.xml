@@ -647,7 +647,7 @@
     <string name="corus_schedule_unavailable">"Scheduled shows are unavailable"</string>
     <string name="corus_schedule_update_notice">"Changing the start time notifies people who RSVP’d when notifications are enabled."</string>
     <string name="corus_schedule_use_image">"Use image"</string>
-    <string name="corus_schedule_view_all">"View all"</string>
+    <string name="corus_schedule_view_all">"See all"</string>
     <string name="corus_schedule_view_queue">"View queue"</string>
     <string name="corus_schedule_view_scheduled_show">"View your scheduled show"</string>
     <string name="corus_schedule_view_show">"View your show"</string>
