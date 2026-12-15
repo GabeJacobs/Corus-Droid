@@ -72,7 +72,10 @@ class LiveUnavailableSongTest {
         if (transportFailure) whenever(repository.spotifyUri(any())).thenThrow(IllegalStateException("Offline"))
         else whenever(repository.spotifyUri(any())).thenReturn(null)
         val auth = mock<AuthRepository> { on { currentUser } doReturn MutableStateFlow(null) }
-        val vm = LiveViewModel(context, repository, auth, mock(), mock(), mock(), mock(), mock(), mock(), mock(), SaveChangedEvent(), spotifySaveAutoAdd = mock(), appleMusicSaveAutoAdd = mock())
+        val vm = LiveViewModel(context, repository, auth, mock(), mock(), mock(),
+            mock { on { current } doReturn MutableStateFlow(MusicService.SPOTIFY) }, mock(), mock(),
+            mock { on { hasFullAccessFlow } doReturn MutableStateFlow(false) }, SaveChangedEvent(),
+            spotifySaveAutoAdd = mock(), appleMusicSaveAutoAdd = mock())
         try {
             runCurrent()
             val song = mapOf("id" to "am:123", "source" to "applemusic", "title" to "Robot Stop", "durationMs" to 180_000)
@@ -80,9 +83,8 @@ class LiveUnavailableSongTest {
                 "status" to "playing", "current" to song, "queue" to listOf(song)))
             @Suppress("UNCHECKED_CAST")
             val state = LiveViewModel::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(vm) as MutableStateFlow<LiveUiState>
-            state.value = LiveUiState(uid = "host", room = playingRoom,
+            state.value = LiveUiState(uid = "host", room = playingRoom, playbackProvider = MusicService.SPOTIFY,
                 access = LiveAccess(false, true, false, false, false, false, false))
-            LiveViewModel::class.java.getDeclaredField("liveProvider").apply { isAccessible = true }.set(vm, MusicService.SPOTIFY)
             vm.skip("room", 3L)
             runCurrent()
             if (transportFailure) {
