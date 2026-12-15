@@ -540,7 +540,7 @@
     <string name="live_speak_to_test">"请说话"</string>
     <string name="live_starting_apple_music">"正在启动 Apple Music…"</string>
     <string name="live_starting_spotify">"正在启动 Spotify…"</string>
-    <string name="live_stop_recording">"停止录制"</string>
+    <string name="live_stop_recording">"停止录音"</string>
     <string name="live_stop_song_preview">"停止试听"</string>
     <string name="live_submit_report">"提交举报"</string>
     <string name="live_swipe_left_for_chat">"向左滑动打开聊天"</string>

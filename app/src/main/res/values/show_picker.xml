@@ -1,0 +1,8 @@
+<resources>
+    <style name="ShowPickerLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#6495ED</item>
+    </style>
+    <style name="ShowPickerDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#6495ED</item>
+    </style>
+</resources>

@@ -112,8 +112,38 @@ internal fun LiveHostSetup(
     privateRoomsAvailable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    var panel by remember(setup.id) { mutableStateOf<SetupPanel?>(null) }
+    val editing = setup.schedule?.flag("editing") == true
+    val uid = vm.state.value.uid
+    var draft by remember(setup.id, uid, editing) { mutableStateOf(setup.takeIf { editing }) }
     LaunchedEffect(vm, setup.id) { vm.preloadSongSuggestions() }
+    val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    androidx.compose.animation.AnimatedContent(
+        targetState = draft, modifier = modifier.fillMaxSize(),
+        transitionSpec = {
+            val direction = if (targetState != null) 1 else -1
+            androidx.compose.animation.slideInHorizontally { direction * it } togetherWith
+                androidx.compose.animation.slideOutHorizontally { -direction * it }
+        }, label = "Schedule navigation",
+    ) { snapshot ->
+        if (snapshot != null) {
+            ScheduledShowEditor(snapshot, profile, vm, visible) {
+                if (editing) vm.closeSetup() else draft = null
+            }
+        } else holder.SaveableStateProvider(setup.id) {
+            LiveHostForm(setup, profile, vm, busy, checkingAccess, roomOpened, visible && draft == null,
+                privateRoomsAvailable) { draft = setup }
+        }
+    }
+}
+
+@Composable
+private fun LiveHostForm(
+    setup: LiveSetup, profile: CymbalUser?, vm: LiveViewModel, busy: LiveProgress?,
+    checkingAccess: Boolean, roomOpened: Boolean, visible: Boolean, privateRoomsAvailable: Boolean,
+    openEditor: () -> Unit,
+) {
+    var panel by remember(setup.id) { mutableStateOf<SetupPanel?>(null) }
+
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val close = {
@@ -129,7 +159,7 @@ internal fun LiveHostSetup(
     }
 
     Column(
-        modifier.fillMaxSize().background(CorusColors.Background)
+        Modifier.fillMaxSize().background(CorusColors.Background)
             .statusBarsPadding().navigationBarsPadding().imePadding()
             .dismissKeyboardOnDownwardDrag(),
     ) {
@@ -372,10 +402,25 @@ internal fun LiveHostSetup(
                         vm.start()
                     }
                 }
-                if (showSchedule) ScheduleDraft(vm, setup, onOpen = {
-                    focus.clearFocus()
-                    keyboard?.hide()
-                })
+                if (showSchedule) {
+                    val existing = vm.shows.mine
+                    TextButton(
+                        onClick = {
+                            focus.clearFocus()
+                            keyboard?.hide()
+                            if (existing == null) openEditor() else {
+                                vm.closeSetup()
+                                vm.shows.source = "own_show"
+                                vm.shows.token = existing.text("id")
+                            }
+                        },
+                        enabled = visible,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        LiveText(stringResource(if (existing == null) CorusStrings.schedule_schedule
+                            else CorusStrings.schedule_view_scheduled_show), CorusFont.body, CorusColors.Accent)
+                    }
+                }
             }
         }
     }
@@ -591,7 +636,7 @@ internal fun LiveLoading(
 }
 
 @Composable
-private fun LiveSetupQueueEditor(
+internal fun LiveSetupQueueEditor(
     initial: List<LiveTrack>,
     vm: LiveViewModel,
     onDone: (List<LiveTrack>) -> Unit,
@@ -645,7 +690,7 @@ private fun LiveSetupQueueEditor(
                         LiveTrackRow(track, onTrack = { pickSong = true }, handle = {
                             Box {
                                 LiveIconButton(Icons.Default.MoreHoriz, stringResource(CorusStrings.corus_live_first_song), { menu = true })
-                                DropdownMenu(menu, { menu = false }) {
+                                DropdownMenu(menu, { menu = false }, containerColor = CorusColors.SheetControlBackground) {
                                     DropdownMenuItem(text = { LiveText(stringResource(CorusStrings.corus_live_choose_song)) }, onClick = { menu = false; pickSong = true })
                                     DropdownMenuItem(text = { LiveText(stringResource(CorusStrings.concert_remove)) }, onClick = { menu = false; first = null })
                                 }
@@ -1214,6 +1259,7 @@ internal fun LivePersonPicker(
     setup: Boolean = false,
     limit: Int = LIVE_MAX_GUEST_DJS,
     excluded: Set<String> = emptySet(),
+    selectionHint: String? = null,
     onSelection: (List<LivePerson>) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -1268,6 +1314,7 @@ internal fun LivePersonPicker(
         dismissKeyboardFromHeader = setup,
         fixedTopGap = 28.dp,
     ) {
+        selectionHint?.let { LiveText(it, CorusFont.caption, CorusColors.Secondary, Modifier.padding(bottom = 10.dp)) }
         val sheetFocus = LocalFocusManager.current
         val sheetKeyboard = LocalSoftwareKeyboardController.current
         OutlinedTextField(

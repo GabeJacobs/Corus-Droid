@@ -19,7 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import fm.corus.android.ui.theme.CorusFont
+import fm.corus.android.ui.theme.CorusColors
 import androidx.core.content.FileProvider
 import coil3.SingletonImageLoader
 import coil3.request.*
@@ -94,7 +95,7 @@ internal fun renderShowPoster(context:Context,show:LiveFields,theme:Int,art:Bitm
 }
 
 @Composable
-internal fun ShowPoster(show:LiveFields,close:()->Unit) {
+internal fun ShowPoster(show: LiveFields, viewPublished: (() -> Unit)? = null, close: () -> Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val link=show.text("shareURL")
@@ -126,34 +127,39 @@ internal fun ShowPoster(show:LiveFields,close:()->Unit) {
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Corus",link))
         copied=true
     }
-    Dialog(close) {
-        Surface(shape=MaterialTheme.shapes.extraLarge) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                poster?.let {Image(it.asImageBitmap(),show.text("title"),Modifier.width(202.dp).aspectRatio(9f/16f))}
-                Row { backgrounds.forEachIndexed {i,color->
-                    IconButton({theme=i},Modifier.semantics {contentDescription=listOf("Frosted","Navy","Blue","After Hours")[i];selected=i==theme}) {
-                        Box(Modifier.size(if(theme==i)36.dp else 28.dp).background(androidx.compose.ui.graphics.Color(Color.parseColor(color)),CircleShape))
-                    }
-                } }
-                TextButton({shareLiveLink(context,link)}){Text(stringResource(S.schedule_share))}
-                TextButton(::copyLink){Text(stringResource(S.schedule_copy_link))}
-                TextButton({save.launch("corus-show.png")},enabled=poster!=null){Text(stringResource(S.schedule_save_image))}
-                Button({
-                    val bitmap=poster ?: return@Button
-                    scope.launch {
-                        failed=!runCatching {
-                            val file=withContext(Dispatchers.IO){
-                                File.createTempFile("show_",".png",context.cacheDir).apply {outputStream().use {check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}}
-                            }
-                            val uri=FileProvider.getUriForFile(context,context.packageName+".provider",file)
-                            copyLink()
-                            handoffProfileShare(context,ProfileSharePayload(uri,mime="image/png",format="png"),link,false)
-                        }.getOrDefault(false)
-                    }
-                },enabled=poster!=null){Text(stringResource(S.schedule_instagram))}
-                if(copied)Text(stringResource(S.schedule_instagram_link_hint))
-                if(failed)Text(stringResource(S.schedule_error))
+    LiveSheet(stringResource(S.schedule_share), close, large = true, showCloseButton = true) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            if (viewPublished != null) {
+                LiveText("✓ " + stringResource(S.schedule_published), CorusFont.username)
+                TextButton(viewPublished) {
+                    LiveText(stringResource(S.schedule_view_show), CorusFont.captionMedium, CorusColors.Accent)
+                }
             }
+            poster?.let {Image(it.asImageBitmap(),show.text("title"),Modifier.width(202.dp).aspectRatio(9f/16f))}
+            Row { backgrounds.forEachIndexed {i,color->
+                IconButton({theme=i},Modifier.semantics {contentDescription=listOf("Frosted","Navy","Blue","After Hours")[i];selected=i==theme}) {
+                    Box(Modifier.size(if(theme==i)36.dp else 28.dp).background(androidx.compose.ui.graphics.Color(Color.parseColor(color)),CircleShape))
+                }
+            } }
+            TextButton({shareLiveLink(context,link)}){Text(stringResource(S.schedule_share))}
+            TextButton(::copyLink){Text(stringResource(S.schedule_copy_link))}
+            TextButton({save.launch("corus-show.png")},enabled=poster!=null){Text(stringResource(S.schedule_save_image))}
+            Button({
+                val bitmap=poster ?: return@Button
+                scope.launch {
+                    failed=!runCatching {
+                        val file=withContext(Dispatchers.IO){
+                            File.createTempFile("show_",".png",context.cacheDir).apply {outputStream().use {check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}}
+                        }
+                        val uri=FileProvider.getUriForFile(context,context.packageName+".provider",file)
+                        copyLink()
+                        handoffProfileShare(context,ProfileSharePayload(uri,mime="image/png",format="png"),link,false)
+                    }.getOrDefault(false)
+                }
+            },enabled=poster!=null){Text(stringResource(S.schedule_instagram))}
+            if(copied)Text(stringResource(S.schedule_instagram_link_hint))
+            if(failed)Text(stringResource(S.schedule_error))
         }
     }
 }

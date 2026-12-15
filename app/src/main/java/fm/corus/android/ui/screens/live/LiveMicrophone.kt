@@ -55,6 +55,7 @@ internal fun LiveMicrophone(
     welcome: Boolean,
     initial: LiveRecording?,
     close: () -> Unit,
+    scheduled: Boolean = false,
     done: (LiveRecording?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -169,6 +170,8 @@ internal fun LiveMicrophone(
                 finish()
             }
         },
+        dismissEnabled = !scheduled || !recorder.isRecording,
+        showCloseButton = scheduled && !recorder.isRecording,
     ) {
         LiveText(
             when {

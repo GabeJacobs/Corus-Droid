@@ -4,7 +4,18 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.sp
+import fm.corus.android.ui.theme.CorusColors
+import fm.corus.android.ui.theme.CorusFont
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -28,24 +39,55 @@ internal fun showCrop(src:Bitmap,zoom:Float,x:Float,y:Float):Bitmap {
 }
 
 @Composable
-internal fun ShowCrop(src:Bitmap,busy:Boolean,cancel:()->Unit,apply:(Bitmap)->Unit) {
-    var zoom by remember(src){mutableFloatStateOf(1f)}
-    var x by remember(src){mutableFloatStateOf(.5f)}
-    var y by remember(src){mutableFloatStateOf(.5f)}
-    val preview=remember(src,zoom,x,y){showCrop(src,zoom,x,y)}
-    Image(preview.asImageBitmap(),stringResource(S.schedule_crop_image),
-        Modifier.fillMaxWidth().aspectRatio(260f/86).pointerInput(src){
-            detectTransformGestures {_,pan,change,_->
-                zoom=(zoom*change).coerceIn(1f,4f)
-                val scale=maxOf(size.width.toFloat()/src.width,size.height.toFloat()/src.height)*zoom
-                x=(x-pan.x/(src.width*scale-size.width).coerceAtLeast(1f)).coerceIn(0f,1f)
-                y=(y-pan.y/(src.height*scale-size.height).coerceAtLeast(1f)).coerceIn(0f,1f)
+internal fun ColumnScope.ShowCrop(
+    src: Bitmap,
+    preview: @Composable ColumnScope.(@Composable () -> Unit) -> Unit,
+    apply: (Bitmap) -> Unit,
+) {
+    var zoom by remember(src) { mutableFloatStateOf(1f) }
+    var x by remember(src) { mutableFloatStateOf(.5f) }
+    var y by remember(src) { mutableFloatStateOf(.5f) }
+    val bitmap = remember(src) { src.asImageBitmap() }
+    // Paint both surfaces from the same transform. Only allocate the output bitmap on Done.
+    val draw: @Composable (Modifier, Boolean) -> Unit = { modifier, guide ->
+        Canvas(modifier.clip(RoundedCornerShape(if (guide) 12.dp else 0.dp)).background(Color.Black)) {
+            val height = size.width * 86 / 260
+            val top = (size.height - height) / 2
+            val scale = maxOf(size.width / src.width, height / src.height) * zoom
+            withTransform({
+                translate((size.width - src.width * scale) * x, top + (height - src.height * scale) * y)
+                scale(scale, scale, Offset.Zero)
+            }) { drawImage(bitmap) }
+            if (guide) {
+                drawRect(Color.Black.copy(.55f), size = Size(size.width, top))
+                drawRect(Color.Black.copy(.55f), Offset(0f, top + height), Size(size.width, top))
+                val line = Color.White.copy(.9f)
+                drawRect(line, Offset(0f, top), Size(size.width, height), style = Stroke(1.dp.toPx()))
+                for (i in 1..2) {
+                    val dx = size.width * i / 3
+                    val dy = top + height * i / 3
+                    drawLine(line, Offset(dx, top), Offset(dx, top + height), 1.dp.toPx())
+                    drawLine(line, Offset(0f, dy), Offset(size.width, dy), 1.dp.toPx())
+                }
             }
-        })
-    Text(stringResource(S.schedule_crop_hint))
-    Slider(zoom,{zoom=it},valueRange=1f..4f)
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Button({apply(preview)},enabled=!busy){Text(stringResource(S.schedule_use_image))}
-        TextButton(cancel,enabled=!busy){Text(stringResource(S.schedule_not_now))}
+        }
     }
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        draw(Modifier.width(260.dp).aspectRatio(1f).pointerInput(src) {
+            detectTransformGestures { _, pan, change, _ ->
+                zoom = (zoom * change).coerceIn(1f, 4f)
+                val height = size.width * 86f / 260
+                val scale = maxOf(size.width.toFloat() / src.width, height / src.height) * zoom
+                val dx = src.width * scale - size.width
+                val dy = src.height * scale - height
+                x = if (dx < 1) .5f else (x - pan.x / dx).coerceIn(0f, 1f)
+                y = if (dy < 1) .5f else (y - pan.y / dy).coerceIn(0f, 1f)
+            }
+        }, true)
+        LiveText(stringResource(S.schedule_crop_hint), CorusFont.caption, CorusColors.Secondary)
+        LiveText(stringResource(S.schedule_show_preview), CorusFont.songTitle.copy(fontSize = 15.sp), modifier = Modifier.width(260.dp))
+        preview { draw(Modifier.fillMaxSize(), false) }
+    }
+    LivePrimary(stringResource(S.common_done)) { apply(showCrop(src, zoom, x, y)) }
 }

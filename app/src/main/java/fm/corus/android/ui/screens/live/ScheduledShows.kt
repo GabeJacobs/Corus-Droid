@@ -22,8 +22,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
-import coil3.request.allowHardware
-import coil3.toBitmap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
@@ -501,7 +499,7 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                             restore(LiveSetup(id=target,schedule=fresh+("editing" to !start),title=fresh.text("title"),
                                 roomDescription=fresh.text("description"),roomImageURL=null,
                                 queue=fresh.rows("queue").mapNotNull(LiveTrack::parse),publicHostingAllowed=true,
-                                notifyFollowers=fresh.flag("notifyLiveFollowers"),invitees=fresh.rows(if(start) "djs" else "invitations").map(LivePerson::parse),
+                                notifyFollowers=fresh.flag("notifyLiveFollowers"),invitees=fresh.rows(if(start) "djs" else "invitations").map { LivePerson.parse(it["person"].liveFields() ?: it).copy(uid = it.text("uid")) },
                                 welcome=audio?.let { LiveRecording(Base64.decode(it.text("data"),0),(it["duration"] as Number).toDouble()) }))
                         } }
                         var early by remember {mutableStateOf(false)}
@@ -605,104 +603,6 @@ internal fun defaultShowDate(now:ZonedDateTime):ZonedDateTime {
     val earliest=now.plusHours(1)
     val rounded=earliest.withSecond(0).withNano(0).withMinute(earliest.minute/30*30)
     return if(rounded<earliest) rounded.plusMinutes(30) else rounded
-}
-
-@Composable
-internal fun ScheduleDraft(vm:LiveViewModel,setup:LiveSetup,onOpen:()->Unit) {
-    val uid=vm.state.value.uid ?: return
-    val session=vm.shows
-    if(!session.enabled(uid)) return
-    val edit=setup.schedule
-    val existing=session.mine?.takeIf {edit==null}
-    var open by remember { mutableStateOf(false) }
-    TextButton(
-        onClick = {
-            onOpen()
-            if (existing == null) open = true else {
-                vm.closeSetup()
-                session.source = "own_show"
-                session.token = existing.text("id")
-            }
-        },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) {
-        val label = when {
-            existing != null -> S.schedule_view_scheduled_show
-            edit != null -> S.schedule_edit_show
-            else -> S.schedule_schedule
-        }
-        LiveText(stringResource(label), CorusFont.body, C.Accent)
-    }
-    val zone = remember(edit?.get("timeZone")) {
-        runCatching { ZoneId.of(edit?.text("timeZone").orEmpty()) }.getOrDefault(ZoneId.systemDefault())
-    }
-    var date by remember { mutableStateOf(edit?.let { Instant.ofEpochMilli(it.number("startsAt")).atZone(zone) } ?: defaultShowDate(ZonedDateTime.now(zone))) }
-    var talk by remember { mutableStateOf(edit?.flag("talkShow")==true) }
-    var announce by remember { mutableStateOf(edit?.flag("notifyScheduledFollowers")==true) }
-    var image by remember { mutableStateOf(edit?.get("imageURL") as? String) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
-    val context=LocalContext.current
-    val scope=rememberCoroutineScope()
-    fun perform(block:suspend ()->Unit) {
-        if(busy)return
-        busy=true; error=false
-        scope.launch {
-            try { block() } catch(e:Exception) { error=true } finally { busy=false }
-        }
-    }
-    var crop by remember {mutableStateOf<android.graphics.Bitmap?>(null)}
-    val picker=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
-        if(uri!=null) perform {
-            val request=coil3.request.ImageRequest.Builder(context).data(uri).size(2048).allowHardware(false).build()
-            crop=(coil3.SingletonImageLoader.get(context).execute(request) as coil3.request.SuccessResult).image.toBitmap()
-        }
-    }
-    if(!open)return
-    AlertDialog({if(!busy)open=false},title={Text(stringResource(if(edit==null) S.schedule_schedule else S.schedule_edit_show))},text={
-        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(setup.title,{vm.editSetup{copy(title=limitLiveCharacters(it,32))}},label={Text(stringResource(S.schedule_name))})
-            OutlinedTextField(setup.roomDescription,{vm.editSetup{copy(roomDescription=limitLiveCharacters(it,500))}},label={Text(stringResource(S.schedule_description))})
-            TextButton({
-                android.app.DatePickerDialog(context,{_,year,month,day->
-                    android.app.TimePickerDialog(context,{_,hour,minute->
-                        date=ZonedDateTime.of(year,month+1,day,hour,minute,0,0,zone)
-                    },date.hour,date.minute,android.text.format.DateFormat.is24HourFormat(context)).show()
-                },date.year,date.monthValue-1,date.dayOfMonth).show()
-            }) { Text(date.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM,FormatStyle.SHORT))+" "+zone.id) }
-            if(crop!=null) ShowCrop(crop!!,busy,{crop=null}){ bitmap -> perform {
-                val encoded=withContext(Dispatchers.Default){
-                    val out=java.io.ByteArrayOutputStream()
-                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,93,out))
-                    Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP)
-                }
-                image=showCall(uid,"uploadImage",fields=mapOf("image" to encoded)).text("imageURL")
-                crop=null
-            } }
-            else Art(mapOf("imageURL" to image,"queueArtworkURLs" to setup.queue.mapNotNull {it.song.liveDisplayArtwork}))
-            TextButton({picker.launch("image/*")},enabled=!busy){Text(stringResource(S.schedule_add_image))}
-            if(image!=null) TextButton({image=null}){Text(stringResource(S.schedule_remove_image))}
-            Row(verticalAlignment=Alignment.CenterVertically){Switch(talk,{talk=it});Text(stringResource(S.schedule_talk_show))}
-            if(session.notifications) Row(verticalAlignment=Alignment.CenterVertically){Switch(announce,{announce=it});Text(stringResource(S.schedule_notify_schedule_short))}
-            if(error) Text(stringResource(S.schedule_error),color=MaterialTheme.colorScheme.error)
-        }
-    },confirmButton={
-        Button({perform{
-            val now=ZonedDateTime.now(zone)
-            check(date<=now.plusMonths(2) && (date>now || edit?.number("startsAt")==date.toInstant().toEpochMilli()))
-            val id=edit?.text("id") ?: setup.id
-            showCall(uid,if(edit==null)"create" else "update",id,mapOf("title" to setup.title,"description" to setup.roomDescription,
-                "startsAt" to date.toInstant().toEpochMilli(),"timeZone" to zone.id,"queue" to setup.queue.map(LiveTrack::fields),
-                "imageURL" to image,"inviteeIds" to setup.invitees.map {it.uid},"talkShow" to talk,
-                "notifyScheduledFollowers" to announce,"notifyLiveFollowers" to setup.notifyFollowers,
-                "welcomeDraft" to setup.welcome?.let {mapOf("duration" to it.seconds,"data" to Base64.encodeToString(it.bytes,Base64.NO_WRAP))}) +
-                (edit?.let {mapOf("revision" to it.number("revision"))} ?: emptyMap()))
-            android.widget.Toast.makeText(context,S.schedule_published,android.widget.Toast.LENGTH_SHORT).show()
-            open=false; vm.closeSetup(); session.source="published";session.token=id; session.revision++
-        }},enabled=!busy && crop==null && setup.title.isNotBlank() && (image!=null || setup.queue.any {it.song.liveDisplayArtwork!=null})) {
-            Text(stringResource(if(edit==null) S.schedule_schedule else S.schedule_edit_show))
-        }
-    })
 }
 
 @Composable

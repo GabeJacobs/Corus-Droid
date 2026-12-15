@@ -59,7 +59,7 @@ class ShowRenderTest {
         val vm = mock<LiveViewModel>()
         whenever(vm.state).thenReturn(state)
         whenever(vm.shows).thenReturn(session)
-        val track = LiveTrack.parse(mapOf("id" to "am:123", "source" to "applemusic", "title" to "Golden", "durationMs" to 180000))!!
+        val track = LiveTrack.parse(mapOf("id" to "am:123", "source" to "applemusic", "title" to "Golden", "artist" to "Hippo Campus", "durationMs" to 180000))!!
         val base = LiveSetup(id = "fixture", publicHostingAllowed = true, queue = listOf(track))
         val profile = fm.corus.android.data.model.CymbalUser("host", "mika", "Mika")
         var setup by mutableStateOf(base)
@@ -85,6 +85,31 @@ class ShowRenderTest {
             capture("$prefix-$night", false)
             go.assertIsEnabled()
             verifyOrder("Schedule a show")
+            schedule.performClick()
+            val save = rule.onNode(hasText("Schedule a show") and hasClickAction())
+            save.assertIsDisplayed().assertIsNotEnabled()
+            go.assertDoesNotExist()
+            rule.onNodeWithText("Add a show name").assertIsDisplayed()
+            rule.onNodeWithText("Date").assertIsDisplayed()
+            rule.onNodeWithText("Time").assertIsDisplayed()
+            capture("$prefix-editor-$night", false)
+            val footer = save.fetchSemanticsNode().boundsInRoot
+            val title = rule.onNodeWithContentDescription("Show name")
+            title.performTextInput("Night Bus Radio")
+            save.assertIsEnabled()
+            rule.onNodeWithText("Show preview").performScrollTo()
+            capture("$prefix-preview-$night", false)
+            rule.onNodeWithText("When I go live").performScrollTo()
+            rule.onNodeWithText("When I schedule").assertIsOn().performClick().assertIsOff()
+            rule.onNodeWithText("When I go live").assertIsOn()
+            rule.onNodeWithText("Talk show").performClick()
+            rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Show options")))
+                .performTouchInput { swipeUp() }
+            capture("$prefix-options-$night", false)
+            Assert.assertEquals(footer, save.fetchSemanticsNode().boundsInRoot)
+            rule.onNodeWithContentDescription("Back").performClick()
+            verifyOrder("Schedule a show")
+            rule.onNodeWithText("Night Bus Radio").assertDoesNotExist()
         }
         rule.runOnIdle { setup = base.copy(queue = emptyList()) }
         go.assertIsNotEnabled()
@@ -100,11 +125,112 @@ class ShowRenderTest {
         go.assertIsEnabled()
         rule.runOnIdle { setup = base.copy(schedule = show + ("editing" to true)) }
         go.assertDoesNotExist()
-        rule.onNodeWithText("Edit show").assertIsDisplayed()
+        rule.onNodeWithText("Show details").assertIsDisplayed()
+        rule.onNodeWithText("When I schedule").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Cancel show").performScrollTo().performClick()
+        rule.onNodeWithText("Keep show").performClick()
         rule.runOnIdle { setup = base; session.account = "another" }
         schedule.assertDoesNotExist()
         go.assertIsEnabled()
         verify(vm, never()).start()
+    }
+
+    @Test fun schedulePublishesOnlyOnExplicitSaveThenOffersView() {
+        val session = ShowSession().apply { account = "host"; updateHost("host", mapOf("show" to null)) }
+        val vm = mock<LiveViewModel>()
+        val state = kotlinx.coroutines.flow.MutableStateFlow(LiveUiState(uid = "host"))
+        whenever(vm.state).thenReturn(state)
+        whenever(vm.shows).thenReturn(session)
+        val track = LiveTrack.parse(mapOf("id" to "am:123", "source" to "applemusic", "title" to "Golden", "durationMs" to 180000))!!
+        val initial = LiveSetup("fixture", title = "Jazz", queue = listOf(track))
+        val calls = mutableListOf<Triple<String, String?, LiveFields>>()
+        rule.setContent {
+            CorusContentTheme(true) {
+                ScheduledShowEditor(initial, null, vm, true, request = { action, id, fields ->
+                    calls.add(Triple(action, id, fields))
+                    mapOf("show" to show + mapOf("id" to id, "title" to fields["title"]))
+                }) {}
+            }
+        }
+        rule.onNodeWithText("Talk show").performScrollTo().performClick()
+        rule.onNodeWithText("When I schedule").performScrollTo().performClick()
+        Assert.assertTrue(calls.isEmpty())
+        rule.onNode(hasText("Schedule a show") and hasClickAction()).performClick()
+        rule.onNodeWithText("View your show").assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            val (action, id, fields) = calls.single()
+            Assert.assertEquals("create", action)
+            Assert.assertEquals(session.token, id)
+            Assert.assertEquals("Jazz", fields["title"])
+            Assert.assertEquals(true, fields["talkShow"])
+            Assert.assertEquals(false, fields["notifyScheduledFollowers"])
+            Assert.assertEquals(true, fields["notifyLiveFollowers"])
+            verify(vm).closeSetup()
+            verify(vm, never()).start()
+        }
+    }
+
+    @Test fun lateEditorKeepsRevisionAndUnchangedWelcomeOnRetry() {
+        val session = ShowSession().apply { account = "host" }
+        val state = kotlinx.coroutines.flow.MutableStateFlow(LiveUiState(uid = "host"))
+        val vm = mock<LiveViewModel>()
+        whenever(vm.state).thenReturn(state)
+        whenever(vm.shows).thenReturn(session)
+        val start = System.currentTimeMillis() - 60000
+        val edit = show + mapOf("startsAt" to start, "canStart" to true, "editing" to true,
+            "revision" to 7L, "welcomeRevision" to 4L, "notifyScheduledFollowers" to false)
+        val track = LiveTrack.parse(mapOf("id" to "am:123", "source" to "applemusic", "title" to "Golden", "durationMs" to 180000))!!
+        val initial = LiveSetup("fixture", schedule = edit, title = "Late set", queue = listOf(track),
+            invitees = listOf(LivePerson("guest", "guest", null)), welcome = LiveRecording(byteArrayOf(1), 1.0))
+        val calls = mutableListOf<Triple<String, String?, LiveFields>>()
+        var closed = false
+        rule.setContent {
+            CorusContentTheme(false) {
+                ScheduledShowEditor(initial, null, vm, true, request = { action, id, fields ->
+                    calls.add(Triple(action, id, fields))
+                    if (calls.size == 1) throw java.io.IOException()
+                    mapOf("show" to edit)
+                }) { closed = true }
+            }
+        }
+        rule.onNodeWithText("When I go live").performScrollTo().performClick()
+        val save = rule.onNodeWithText("Save changes")
+        save.assertIsEnabled().performClick()
+        rule.onNodeWithText("OK").performClick()
+        Assert.assertFalse(closed)
+        save.performClick()
+        rule.runOnIdle {
+            Assert.assertTrue(closed)
+            Assert.assertEquals(2, calls.size)
+            Assert.assertEquals(calls.first(), calls.last())
+            val (action, id, fields) = calls.last()
+            Assert.assertEquals("update", action)
+            Assert.assertEquals(token, id)
+            Assert.assertEquals(start, fields["startsAt"])
+            Assert.assertEquals(7L, fields["revision"])
+            Assert.assertEquals(listOf("guest"), fields["inviteeIds"])
+            Assert.assertEquals(false, fields["notifyScheduledFollowers"])
+            Assert.assertEquals(false, fields["notifyLiveFollowers"])
+            Assert.assertFalse(fields.containsKey("welcomeDraft"))
+        }
+    }
+
+    @Test fun emptyDraftExplainsMissingVisualAndLocksOnAccountChange() {
+        val session = ShowSession().apply { account = "host"; updateHost("host", mapOf("show" to null)) }
+        val vm = mock<LiveViewModel>()
+        val state = kotlinx.coroutines.flow.MutableStateFlow(LiveUiState(uid = "host"))
+        whenever(vm.state).thenReturn(state)
+        whenever(vm.shows).thenReturn(session)
+        rule.setContent {
+            CorusContentTheme(true) {
+                ScheduledShowEditor(LiveSetup("empty", title = "Jazz"), null, vm, true) {}
+            }
+        }
+        rule.onNodeWithText("Add a show image or at least one song to the queue.").assertIsDisplayed()
+        rule.onNode(hasText("Schedule a show") and hasClickAction()).assertIsNotEnabled()
+        rule.onNodeWithText("Pick your first song").assertIsDisplayed()
+        rule.runOnIdle { session.clearAccess() }
+        rule.onNode(hasText("Schedule a show") and hasClickAction()).assertIsNotEnabled()
     }
 
     @Test fun unavailableAndTransient() {

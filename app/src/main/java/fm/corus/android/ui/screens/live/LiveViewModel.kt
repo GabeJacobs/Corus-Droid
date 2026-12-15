@@ -367,6 +367,9 @@ internal class LiveViewModel @Inject constructor(
     val state = _state.asStateFlow()
     val shows = ShowSession()
     private var showEntry: Triple<String,String,Long>? = null
+    fun editorEvent(action: String, id: String, source: String) {
+        analytics.logEvent("scheduled_show_" + action, mapOf("show_id" to id, "client_platform" to "android", "source" to source))
+    }
     fun showEvent(action:String,id:String) {
         analytics.logEvent("scheduled_show_"+action,mapOf("show_id" to id,"client_platform" to "android","source" to shows.source))
     }
