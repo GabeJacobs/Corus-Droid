@@ -27,20 +27,29 @@ import coil3.request.*
 import coil3.toBitmap
 import fm.corus.android.R
 import fm.corus.android.localization.CorusStrings as S
-import fm.corus.android.ui.components.ProfileSharePayload
-import fm.corus.android.ui.components.handoffProfileShare
+import fm.corus.android.ui.components.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import android.net.Uri
+import android.provider.MediaStore.Images.Media
+import android.os.Build
+import androidx.compose.ui.graphics.Color as Ink
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.*
 import java.io.File
 
-private val backgrounds=listOf("#383e50","#101d41","#4774ca","#251637")
-
-internal fun renderShowPoster(context:Context,show:LiveFields,theme:Int,art:Bitmap?,portraits:List<Bitmap?>):Bitmap {
+internal fun renderShowPoster(context: Context, show: LiveFields, theme: LiveStoryTheme, art: Bitmap?, portraits: List<Bitmap?>): LiveStoryLayers {
+    val backdrop = renderLiveStoryBackground(theme, art, true)
     val bitmap=Bitmap.createBitmap(1080,1920,Bitmap.Config.ARGB_8888)
     val canvas=Canvas(bitmap)
     canvas.scale(3f,3f)
-    canvas.drawColor(Color.parseColor(backgrounds[theme]))
+
     val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        typeface=Typeface.create("sans-serif-black",Typeface.BOLD)
+        typeface=nunitoPaint(context,14f,800,Color.WHITE).typeface
     }
     fun crop(src:Bitmap,x:Float,y:Float,w:Float,h:Float,r:Float) {
         val scale=maxOf(w/src.width,h/src.height)
@@ -59,107 +68,201 @@ internal fun renderShowPoster(context:Context,show:LiveFields,theme:Int,art:Bitm
         canvas.drawText(text,x,y,paint)
         paint.textScaleX=1f
     }
-    if(theme==0 && art!=null) {
-        crop(Bitmap.createScaledBitmap(art,9,12,true),0f,0f,360f,640f,0f)
-        canvas.drawColor(0x88000000.toInt())
+    fun lines(text:String, size:Float, min:Float, y:Float, weight:Int):Float {
+        val pen = android.text.TextPaint(nunitoPaint(context,size,weight,Color.WHITE))
+        var layout:android.text.StaticLayout
+        while(true) {
+            layout=android.text.StaticLayout.Builder.obtain(text,0,text.length,pen,296)
+                .setIncludePad(false).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+            if(layout.getEllipsisCount(layout.lineCount-1)==0 || pen.textSize<=min)break
+            pen.textSize=maxOf(min,pen.textSize-1)
+        }
+        canvas.save()
+        canvas.translate(32f,y)
+        layout.draw(canvas)
+        canvas.restore()
+        return y+layout.height
     }
     paint.color=Color.WHITE
-    canvas.drawBitmap(BitmapFactory.decodeResource(context.resources,R.drawable.show_wordmark),null,RectF(32f,64f,120f,88f),paint)
+    val logo=BitmapFactory.decodeResource(context.resources,R.drawable.show_wordmark)
+    val width=minOf(88f,24f*logo.width/logo.height)
+    val height=width*logo.height/logo.width
+    canvas.drawBitmap(logo,null,RectF(76f-width/2,76f-height/2,76f+width/2,76f+height/2),paint)
     if(art!=null)crop(art,32f,100f,296f,200f,16f)
-    if(show.flag("talkShow")){
+    if(art!=null && show.flag("talkShow")){
         paint.color=Color.rgb(22,119,236)
         canvas.drawRoundRect(218f,110f,318f,135f,13f,13f,paint)
         paint.textAlign=Paint.Align.CENTER
         label(context.getString(S.schedule_talk_show),268f,127f,12f,90f)
         paint.textAlign=Paint.Align.LEFT
     }
-    if(art==null) canvas.translate(0f,-144f)
+    if(art==null) canvas.translate(0f,-212f)
+    paint.letterSpacing=1.5f/11f
     label(context.getString(S.schedule_story_badge).uppercase(),32f,324f,11f)
-    val title=show.text("title")
-    paint.textSize=34f
-    val cut=paint.breakText(title,true,296f,null)
-    label(title.take(cut),32f,363f,34f)
-    val y=if(cut<title.length)400f else 363f
-    if(cut<title.length) label(title.drop(cut),32f,y,34f)
-    label(show.date(),32f,y+29,18f)
-    (listOfNotNull(show["host"].liveFields())+show.rows("djs")).take(4).forEachIndexed {i,person->
+    paint.letterSpacing=0f
+    val bottom=lines(show.text("title"),34f,22.1f,338f,900)
+    val locale=context.resources.configuration.locales[0]
+    val date=android.icu.text.DateFormat.getInstanceForSkeleton("EEEMMMdjmmz",locale).format(java.util.Date(show.number("startsAt")))
+    val y=lines(date,18f,15.3f,bottom+6,800)+12
+    val people=(listOfNotNull(show["host"].liveFields())+show.rows("djs")).take(4)
+    people.forEachIndexed {i,person->
         val x=32f+(i%2)*151
-        val top=y+46+(i/2)*39
+        val top=y+(i/2)*39
         val avatar=portraits.getOrNull(i)
         if(avatar!=null)crop(avatar,x,top,30f,30f,15f)
-        else {paint.color=0x44ffffff;canvas.drawCircle(x+15,top+15,15f,paint)}
+        else {paint.color=0x44ffffff;canvas.drawCircle(x+15,top+15,15f,paint)
+            paint.color=Color.WHITE
+            canvas.drawCircle(x+15,top+12,3.5f,paint)
+            canvas.drawRoundRect(x+8,top+17,x+22,top+23,4f,4f,paint)
+        }
         if(i==0)label(context.getString(S.schedule_story_hosted_by),x+37,top+9,10f,104f)
-        label(LivePerson.parse(person).username,x+37,top+if(i==0)26 else 20,14f,106f)
+        val name=person.text("profileName").ifBlank { "@"+LivePerson.parse(person).username.removePrefix("@") }
+        label(name,x+38,top+if(i==0)26 else 20,14f,if(people.size==1)258f else 106f)
     }
-    return bitmap
+    return packLiveStory(backdrop,bitmap)
 }
 
 @Composable
-internal fun ShowPoster(show: LiveFields, viewPublished: (() -> Unit)? = null, close: () -> Unit) {
+internal fun ShowPoster(show: LiveFields, instagram: Boolean, log: (String,String,String,String)->Unit,
+                        viewPublished: (() -> Unit)? = null, close: () -> Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
-    val link=show.text("shareURL")
-    var theme by remember {mutableIntStateOf(0)}
-    var poster by remember {mutableStateOf<Bitmap?>(null)}
+    val link=show.text("shareURL").ifBlank { "https://corus.fm/shows/"+show.text("shareCode").ifBlank {show.text("id")} }
+    var theme by remember {mutableStateOf<LiveStoryTheme?>(null)}
+    var layers by remember {mutableStateOf<LiveStoryLayers?>(null)}
+    var art by remember {mutableStateOf<Bitmap?>(null)}
+    var portraits by remember {mutableStateOf<List<Bitmap?>>(emptyList())}
     var failed by remember {mutableStateOf(false)}
     var copied by remember {mutableStateOf(false)}
+    var saved by remember(theme) {mutableStateOf(false)}
+    var busy by remember {mutableStateOf(false)}
+    fun event(source:String,result:String)=log(show.text("id"),source,result,theme?.key.orEmpty())
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) {uri->
         if(uri!=null)scope.launch {
             failed=!withContext(Dispatchers.IO) {runCatching {
-                context.contentResolver.openOutputStream(uri)?.use {poster?.compress(Bitmap.CompressFormat.PNG,100,it)}==true
+                context.contentResolver.openOutputStream(uri)?.use {layers?.preview?.compress(Bitmap.CompressFormat.PNG,100,it)}==true
             }.getOrDefault(false)}
+            saved=!failed
+            event("photos",if(failed)"error" else "saved")
         }
     }
-    LaunchedEffect(show["revision"],theme) {
-        poster=null
-        poster=withContext(Dispatchers.IO) {
-            suspend fun load(url:String?,size:Int):Bitmap? {
-                if(url.isNullOrBlank())return null
-                val request=ImageRequest.Builder(context).data(url).size(size).allowHardware(false).build()
-                return (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
-            }
-            val art=load(show["imageURL"] as? String ?: (show["queueArtworkURLs"] as? List<*>)?.firstOrNull() as? String,1080)
-            val portraits=(listOfNotNull(show["host"].liveFields())+show.rows("djs")).map {async{load(LivePerson.parse(it).avatar,120)}}.awaitAll()
-            renderShowPoster(context,show,theme,art,portraits)
+    fun saveImage() {
+        val image=layers?.preview ?: return
+        if(busy)return
+        if(Build.VERSION.SDK_INT<29) {save.launch("corus-show.png");return}
+        busy=true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val resolver=context.contentResolver
+                    val values=ContentValues().apply {
+                        put(Media.DISPLAY_NAME,"Corus-${System.currentTimeMillis()}.png")
+                        put(Media.MIME_TYPE,"image/png")
+                        put(Media.RELATIVE_PATH,"Pictures/Corus")
+                        put(Media.IS_PENDING,1)
+                    }
+                    val uri=checkNotNull(resolver.insert(Media.EXTERNAL_CONTENT_URI,values))
+                    try {
+                        check(resolver.openOutputStream(uri)?.use {image.compress(Bitmap.CompressFormat.PNG,100,it)}==true)
+                        check(resolver.update(uri,ContentValues().apply{put(Media.IS_PENDING,0)},null,null)==1)
+                    } catch(e:Exception){resolver.delete(uri,null,null);throw e}
+                }
+                saved=true;failed=false;event("photos","saved")
+            } catch(e:Exception){ensureActive();failed=true;event("photos","error")}
+            finally {busy=false}
         }
+    }
+    LaunchedEffect(show["id"],show["revision"]) {
+        suspend fun load(url:String?,size:Int):Bitmap? {
+            if(url.isNullOrBlank())return null
+            val request=ImageRequest.Builder(context).data(url).size(size).allowHardware(false).build()
+            return (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
+        }
+        val cover=async { load(show["imageURL"] as? String ?: (show["queueArtworkURLs"] as? List<*>)?.firstOrNull() as? String,1080) }
+        portraits=(listOfNotNull(show["host"].liveFields())+show.rows("djs")).take(4).map {async{load(LivePerson.parse(it).avatar,180)}}.awaitAll()
+        art=cover.await()
+        theme=if(art!=null)LiveStoryTheme.Frosted else LiveStoryTheme.Blue
+    }
+    LaunchedEffect(theme,art,portraits) {
+        val choice=theme ?: return@LaunchedEffect
+        failed=false
+        try { layers=withContext(Dispatchers.Default){renderShowPoster(context,show,choice,art,portraits)} }
+        catch(e:Exception){ensureActive();failed=true}
     }
     fun copyLink() {
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Corus",link))
         copied=true
     }
-    LiveSheet(stringResource(S.schedule_share), close, large = true, showCloseButton = true) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            if (viewPublished != null) {
+    fun png(bitmap:Bitmap):Uri {
+        val file=File.createTempFile("show_",".png",context.cacheDir)
+        file.outputStream().use {check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}
+        return FileProvider.getUriForFile(context,context.packageName+".provider",file)
+    }
+    fun send(source:String, task:suspend ()->Unit) {
+        if(busy)return
+        busy=true
+        scope.launch {
+            try { failed=false; task(); event(source,if(source=="copy_link")"copied" else "handoff") }
+            catch(e:Exception){ensureActive(); failed=true; event(source,"error")}
+            finally {busy=false}
+        }
+    }
+    LiveSheet(stringResource(S.schedule_share), close, large=true, showCloseButton=true, horizontalContentPadding=0.dp) {
+        Column(Modifier.fillMaxSize().padding(top=10.dp), horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            if(viewPublished!=null) {
                 LiveText("✓ " + stringResource(S.schedule_published), CorusFont.username)
-                TextButton(viewPublished) {
-                    LiveText(stringResource(S.schedule_view_show), CorusFont.captionMedium, CorusColors.Accent)
+                TextButton(viewPublished){LiveText(stringResource(S.schedule_view_show), CorusFont.captionMedium, CorusColors.Accent)}
+            }
+            Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                layers?.let { Image(it.preview.asImageBitmap(),show.text("title"),Modifier.widthIn(max=280.dp).fillMaxHeight().aspectRatio(9f/16f).clip(RoundedCornerShape(12.dp))) }
+                    ?: if(!failed) CircularProgressIndicator(color=CorusColors.Accent) else Unit
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                LiveStoryTheme.available(art).forEach { choice->
+                    val title=stringResource(choice.label)
+                    IconButton({if(choice!=theme){layers=null;theme=choice}},enabled=!busy && layers!=null,
+                        modifier=Modifier.semantics {contentDescription=title;selected=theme==choice}) {
+                        val swatch=Modifier.size(40.dp).border(2.dp,if(theme==choice)CorusColors.Accent else Ink.Transparent,CircleShape).padding(4.dp).clip(CircleShape)
+                        if(choice==LiveStoryTheme.Frosted && art!=null) Image(remember(art){Bitmap.createScaledBitmap(art!!,6,6,true).asImageBitmap()},null,swatch.background(Ink.Black),alpha=.58f,contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+                        else Box(swatch.background(when(choice){
+                            LiveStoryTheme.AfterHours->androidx.compose.ui.graphics.Brush.linearGradient(listOf(Ink(0xff5750f2),Ink(0xff32102e),Ink(0xfff02f98)))
+                            else->androidx.compose.ui.graphics.SolidColor(if(choice==LiveStoryTheme.Blue)Ink(0xff6495ed) else Ink(0xff172d58))
+                        }))
+                    }
                 }
             }
-            poster?.let {Image(it.asImageBitmap(),show.text("title"),Modifier.width(202.dp).aspectRatio(9f/16f))}
-            Row { backgrounds.forEachIndexed {i,color->
-                IconButton({theme=i},Modifier.semantics {contentDescription=listOf("Frosted","Navy","Blue","After Hours")[i];selected=i==theme}) {
-                    Box(Modifier.size(if(theme==i)36.dp else 28.dp).background(androidx.compose.ui.graphics.Color(Color.parseColor(color)),CircleShape))
-                }
-            } }
-            TextButton({shareLiveLink(context,link)}){Text(stringResource(S.schedule_share))}
-            TextButton(::copyLink){Text(stringResource(S.schedule_copy_link))}
-            TextButton({save.launch("corus-show.png")},enabled=poster!=null){Text(stringResource(S.schedule_save_image))}
-            Button({
-                val bitmap=poster ?: return@Button
-                scope.launch {
-                    failed=!runCatching {
-                        val file=withContext(Dispatchers.IO){
-                            File.createTempFile("show_",".png",context.cacheDir).apply {outputStream().use {check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))}}
-                        }
-                        val uri=FileProvider.getUriForFile(context,context.packageName+".provider",file)
+            if(failed)LiveText(stringResource(S.schedule_error))
+            HorizontalDivider(color=CorusColors.CardBackground)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                if(instagram && isInstagramAvailable(context)) InstagramShareButton(busy || layers==null) {
+                    val story=layers ?: return@InstagramShareButton
+                    send("instagram") {
+                        val (bg,sticker)=withContext(Dispatchers.IO){png(story.backdrop) to png(story.sticker)}
+                        for(uri in listOf(bg,sticker))context.grantUriPermission("com.instagram.android",uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         copyLink()
-                        handoffProfileShare(context,ProfileSharePayload(uri,mime="image/png",format="png"),link,false)
-                    }.getOrDefault(false)
+                        context.startActivity(buildAddToStoryIntent(bg,link,context.packageName,sticker).setPackage("com.instagram.android"))
+                    }
                 }
-            },enabled=poster!=null){Text(stringResource(S.schedule_instagram))}
-            if(copied)Text(stringResource(S.schedule_instagram_link_hint))
-            if(failed)Text(stringResource(S.schedule_error))
+                if(isWhatsAppAvailable(context)) ShareActionButton(stringResource(S.share_post_whatsapp),painter=painterResource(R.drawable.whatsapp_logo),backgroundColor=Ink(0xff25d366),iconTint=Ink.White) {
+                    send("whatsapp"){context.startActivity(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,link).setPackage("com.whatsapp"))}
+                }
+                XShareButton { send("x") {
+                    val url=Uri.parse("https://twitter.com/intent/tweet").buildUpon().appendQueryParameter("text",context.getString(S.schedule_social_title,show.text("title"))).appendQueryParameter("url",link).build()
+                    context.startActivity(Intent(Intent.ACTION_VIEW,url))
+                } }
+                ShareActionButton(stringResource(S.share_post_share_link),Icons.Default.Share){send("system_link"){shareLiveLink(context,link)}}
+                ShareActionButton(stringResource(if(copied)S.thread_copied else S.schedule_copy_link),if(copied)Icons.Default.Check else Icons.Default.ContentCopy){send("copy_link"){copyLink()}}
+                ShareActionButton(stringResource(S.instagram_v2_share_image),Icons.Default.Image){
+                    val image=layers?.preview ?: return@ShareActionButton
+                    send("system_image"){
+                        val uri=withContext(Dispatchers.IO){png(image)}
+                        val intent=Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM,uri).putExtra(Intent.EXTRA_TEXT,link).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        context.startActivity(Intent.createChooser(intent,context.getString(S.instagram_v2_share_image)))
+                    }
+                }
+                ShareActionButton(stringResource(S.schedule_save_image),if(saved)Icons.Default.Check else Icons.Default.Download){saveImage()}
+            }
         }
     }
 }

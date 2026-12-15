@@ -264,21 +264,55 @@ class ShowRenderTest {
             capture("waiting-$width-$night")
         }
     }
+    @Test @Config(qualifiers="w360dp-h780dp-mdpi")
+    fun posterWithoutArtworkDefaultsToBlue() {
+        var dark by mutableStateOf(false)
+        rule.setContent {
+            CorusContentTheme(dark) {
+                ShowPoster(show,false,{_,_,_,_->}) {}
+            }
+        }
+        rule.waitUntil(8000) {rule.onAllNodesWithContentDescription("Night Bus Radio").fetchSemanticsNodes().isNotEmpty()}
+        rule.onNodeWithContentDescription("Frosted").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Blue").assertIsSelected()
+        rule.onNodeWithText("Copy link").assertIsDisplayed()
+        capture("share-light")
+        rule.onNodeWithContentDescription("After Hours").performClick()
+        rule.waitUntil(8000) {rule.onAllNodesWithContentDescription("Night Bus Radio").fetchSemanticsNodes().isNotEmpty()}
+        rule.runOnIdle {dark=true}
+        rule.onNodeWithContentDescription("After Hours").assertIsSelected()
+        rule.onNodeWithText("Save image").performScrollTo().assertIsDisplayed()
+        capture("share-dark")
+    }
+
     @Test fun exportPixels(){
         val context=org.robolectric.RuntimeEnvironment.getApplication()
         val art=Bitmap.createBitmap(1200,600,Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.CYAN) }
         val cropped=showCrop(art,1f,.5f,.5f)
         Assert.assertEquals(1040,cropped.width)
         Assert.assertEquals(344,cropped.height)
+        val canvas=android.graphics.Canvas(cropped)
+        val pen=android.graphics.Paint().apply {
+            shader=android.graphics.LinearGradient(350f,0f,690f,344f,intArrayOf(0xff191c45.toInt(),0xffdb6351.toInt(),0xfffbd8a7.toInt()),null,android.graphics.Shader.TileMode.CLAMP)
+        }
+        canvas.drawPaint(pen)
+        File("build/show-renders").mkdirs()
+        File("build/show-renders/cover.png").outputStream().use {cropped.compress(Bitmap.CompressFormat.PNG,100,it)}
+        val fixture:LiveFields=show+mapOf<String,Any?>("djs" to listOf("Kai","Zoe","Ari").map {mapOf("uid" to it,"displayName" to it)})
+        val samples=mutableSetOf<Int>()
         for(i in 0..3){
-            val poster=renderShowPoster(context,show,i,cropped,emptyList())
+            val story=renderShowPoster(context,fixture,fm.corus.android.ui.components.LiveStoryTheme.entries[i],cropped,emptyList())
+            val poster=story.preview
+            samples.add(poster.getPixel(40,100))
+            Assert.assertEquals(0,story.sticker.getPixel(0,0))
             Assert.assertEquals(1080,poster.width)
             Assert.assertEquals(1920,poster.height)
-            Assert.assertEquals(android.graphics.Color.CYAN,poster.getPixel(540,600))
+            Assert.assertNotEquals(story.backdrop.getPixel(540,600),poster.getPixel(540,600))
             val file=File("build/show-renders/poster-$i.png")
             file.parentFile!!.mkdirs()
             file.outputStream().use {poster.compress(Bitmap.CompressFormat.PNG,100,it)}
         }
+        Assert.assertEquals(4,samples.size)
     }
     @Test fun attendeeCountStaysPutWhileAvatarsLoad() {
         val response = kotlinx.coroutines.CompletableDeferred<LiveFields>()
@@ -324,6 +358,47 @@ class ShowRenderTest {
         rule.runOnIdle {status="live"}
         rule.onNodeWithText("Join Room").assertIsDisplayed()
         rule.onNodeWithText("Join Live").assertDoesNotExist()
+    }
+
+    @Test fun djActionsAndLongDescription() {
+        val session=ShowSession().apply { account="listener" }
+        var accepted by mutableStateOf(false)
+        var dark by mutableStateOf(false)
+        val tracks=(1..4).map {mapOf("title" to "Song $it","artist" to "Ari")}
+        rule.setContent {
+            CorusContentTheme(dark) { key(accepted) {
+                ShowDetail(session,"listener",token,LocalLifecycleOwner.current.lifecycle,{},{_,_->},{},{_,_->}) {action,_,_->
+                    check(action=="get")
+                    val detail=show.toMutableMap()
+                    detail["description"]=if(accepted)"A late ride through London’s underground." else "Late nights in the city. ".repeat(16)
+                    detail["startsAt"]=System.currentTimeMillis()+3600000
+                    detail["invitation"]=if(accepted)"accepted" else "pending"
+                    detail["djs"]=if(accepted)listOf(mapOf("uid" to "listener","displayName" to "Jo")) else emptyList<LiveFields>()
+                    detail["queuePreview"]=tracks
+                    mapOf("show" to detail)
+                }
+            } }
+        }
+        rule.onNodeWithText("Accept invitation").assertExists()
+        rule.onNodeWithText("Decline invitation").assertExists()
+        rule.onNodeWithText("See more").performScrollTo().performClick()
+        rule.onNodeWithText("See more").assertDoesNotExist()
+        capture("dj-pending")
+        rule.runOnIdle {accepted=true}
+        rule.onNodeWithText("Leave DJ lineup").assertDoesNotExist()
+        rule.onNodeWithText("Song 3").assertExists()
+        rule.onNodeWithText("Song 4").assertDoesNotExist()
+        for(night in listOf(false,true)){
+            rule.runOnIdle {dark=night}
+            capture("dj-accepted-$night")
+        }
+        for(night in listOf(false,true)){
+            rule.runOnIdle {dark=night}
+            rule.onNodeWithContentDescription("More options").performClick()
+            rule.onNodeWithText("Leave DJ lineup").performClick()
+            rule.onNodeWithText("Keep my spot").performClick()
+            rule.onNodeWithText("Accept invitation").assertDoesNotExist()
+        }
     }
 
     @Test fun listenerActions() {

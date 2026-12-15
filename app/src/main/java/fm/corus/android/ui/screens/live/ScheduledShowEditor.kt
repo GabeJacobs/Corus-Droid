@@ -329,7 +329,7 @@ internal fun ScheduledShowEditor(
     }
     published?.let { show ->
         LaunchedEffect(id) { vm.editorEvent("share_opened", id, "published") }
-        ShowPoster(show, viewPublished = {
+        ShowPoster(show, vm.instagramShareEnabled, vm::storyEvent, viewPublished = {
             vm.shows.source = "published"
             vm.shows.token = id
             vm.closeSetup()

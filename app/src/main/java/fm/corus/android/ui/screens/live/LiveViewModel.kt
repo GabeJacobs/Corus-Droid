@@ -2606,6 +2606,10 @@ internal class LiveViewModel @Inject constructor(
     val fullClubAccess get() = subscriptions.hasFullAccessFlow
     val configRevision get() = repository.configRevision
     val listenerStatusEnabled get() = repository.listenerStatusEnabled
+    val instagramShareEnabled get() = repository.instagramShareEnabled
+    fun storyEvent(id:String, destination:String, outcome:String, theme:String) {
+        analytics.logEvent("scheduled_show_shared",mapOf("show_id" to id,"client_platform" to "android","source" to destination,"outcome" to outcome,"theme" to theme))
+    }
     val trackProgressEnabled get() = repository.trackProgressEnabled
 
     fun canViewPastRoom(room: LiveRoom): Boolean {
