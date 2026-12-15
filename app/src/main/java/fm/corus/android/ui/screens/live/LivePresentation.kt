@@ -610,7 +610,7 @@ internal fun LiveMiniPlayer(
                     MarqueeText(
                         when {
                             room.hostWaitStartsAt?.let { now >= it } == true && liveMutedHostHandle(room, state) == null -> parityCopy(stringResource(R.string.live_waiting_for_host))
-                            room.voiceMode == "talk" -> liveTalkStatus(room, state)
+                            room.voiceMode == "talk" -> liveTalkStatus(room, state).label
                             track == null -> stringResource(CorusStrings.corus_live_waiting_for_the_next_song)
                             mounted && state.isSpotifySongUnavailable -> stringResource(CorusStrings.live_not_available_on_spotify)
                             !ready -> parityCopy(stringResource(R.string.live_connect_a_streaming_provider))

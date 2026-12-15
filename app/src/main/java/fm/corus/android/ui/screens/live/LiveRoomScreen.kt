@@ -1601,8 +1601,10 @@ private fun liveTalkIsConnecting(state: LiveUiState): Boolean {
         (!canUseMic && state.waitingForRemoteMicrophone)
 }
 
+internal data class LiveTalkStatus(val label: String, val mutedIcon: Boolean = false)
+
 @Composable
-internal fun liveTalkStatus(room: LiveRoom, state: LiveUiState, audibleDJs: List<LivePerson> = liveAudibleDJs(room, state)): String {
+internal fun liveTalkStatus(room: LiveRoom, state: LiveUiState, audibleDJs: List<LivePerson> = liveAudibleDJs(room, state)): LiveTalkStatus {
     val canUseMic = state.hosting || state.dj != null
     // micEnabled is the requested state; LiveKit confirms publication separately.
     val micOn = liveMicrophoneIsOn(state)
@@ -1618,15 +1620,15 @@ internal fun liveTalkStatus(room: LiveRoom, state: LiveUiState, audibleDJs: List
         ?: state.lastTalkSpeakerUid?.takeIf { state.holdingTalkPresentation })
         ?.takeUnless { it == state.uid || it in state.mutedRemoteMicrophoneIDs }?.let(room::djHandle)
     return when {
-        state.muted -> stringResource(R.string.live_audio_muted)
-        state.voiceFailed -> stringResource(R.string.live_couldnt_connect_to_live_voice)
-        micOn -> stringResource(CorusStrings.corus_live_mic_is_on)
-        liveTalkIsConnecting(state) -> stringResource(CorusStrings.live_connecting_audio)
-        speakers.size > 1 -> stringResource(R.string.live_djs_talking)
-        speakerHandle != null -> stringResource(R.string.live_dj_is_talking, speakerHandle)
-        mutedHostHandle != null -> stringResource(CorusStrings.live_host_is_muted, mutedHostHandle)
-        micMuted -> stringResource(R.string.live_mic_is_muted)
-        else -> ""
+        state.muted -> LiveTalkStatus(stringResource(R.string.live_audio_muted), mutedIcon = true)
+        state.voiceFailed -> LiveTalkStatus(stringResource(R.string.live_couldnt_connect_to_live_voice))
+        micOn -> LiveTalkStatus(stringResource(CorusStrings.corus_live_mic_is_on))
+        liveTalkIsConnecting(state) -> LiveTalkStatus(stringResource(CorusStrings.live_connecting_audio))
+        speakers.size > 1 -> LiveTalkStatus(stringResource(R.string.live_djs_talking))
+        speakerHandle != null -> LiveTalkStatus(stringResource(R.string.live_dj_is_talking, speakerHandle))
+        mutedHostHandle != null -> LiveTalkStatus(stringResource(CorusStrings.live_host_is_muted, mutedHostHandle), mutedIcon = true)
+        micMuted -> LiveTalkStatus(stringResource(R.string.live_mic_is_muted), mutedIcon = true)
+        else -> LiveTalkStatus("")
     }
 }
 
@@ -1639,8 +1641,9 @@ private fun QuickUnmute(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Default.MicOff, null, tint = CorusColors.Accent)
-        LiveText(liveTalkStatus(room, state, audibleDJs),
+        val status = liveTalkStatus(room, state, audibleDJs)
+        Icon(if (status.mutedIcon) Icons.Default.MicOff else Icons.Default.Mic, null, tint = CorusColors.Accent)
+        LiveText(status.label,
             CorusFont.captionMedium, modifier = Modifier.weight(1f))
         Box(
             Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = unmute),
@@ -1700,11 +1703,10 @@ private fun RoomPlayerCard(
                 showingTalk -> {
                     Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val showMutedMicIcon = ((state.hosting || state.dj != null) && !state.micEnabled) ||
-                            (hasMutedHost && state.unmutedMicrophoneIDs.isEmpty())
-                        Icon(if (showMutedMicIcon) Icons.Default.MicOff else Icons.Default.Mic, null, tint = CorusColors.Accent)
+                        val status = liveTalkStatus(room, state, audibleDJs)
+                        Icon(if (status.mutedIcon) Icons.Default.MicOff else Icons.Default.Mic, null, tint = CorusColors.Accent)
                         LiveText(
-                            liveTalkStatus(room, state, audibleDJs),
+                            status.label,
                             CorusFont.songTitle, modifier = Modifier.weight(1f),
                         )
                         if (liveTalkIsConnecting(state)) {

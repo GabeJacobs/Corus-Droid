@@ -51,7 +51,8 @@ class Room {
  fun djHandle(uid: String) = "@" + uid
 }
 """ + effect.replace("LiveRoom", "Room").replace("LiveUiState", "State") + readiness.replace("LiveUiState", "State") + helper + """
-fun label(state: State, audibleDJs: List<Person> = emptyList()): String {
+fun label(state: State, audibleDJs: List<Person> = emptyList()) = presentation(state, audibleDJs).label
+private fun presentation(state: State, audibleDJs: List<Person> = emptyList()): LiveTalkStatus {
  val room = Room()
 """ + selection + "return " + status + """
 }
@@ -107,8 +108,13 @@ fun main() {
  check(label(State(hasReceivedRemoteMicrophone = true, voiceReconnecting = true)) == "Connecting live audio…")
  check(label(State(voiceConnected = true, unmutedMicrophoneIDs = setOf("clifton"))) == "@clifton is talking")
  val silent = State(voiceConnected = true, hasReceivedRemoteMicrophone = true, unmutedMicrophoneIDs = setOf("anotherDJ"))
+ val mutedDJ = silent.copy(dj = Person("gabe"), micEnabled = false)
+ check(presentation(mutedDJ) == LiveTalkStatus("@anotherDJ is talking", false))
+ check(presentation(mutedDJ.copy(unmutedMicrophoneIDs = emptySet())).mutedIcon)
+ check(presentation(hostMuted).mutedIcon)
  check(label(silent) == "@anotherDJ is talking") { "Silent open mic must identify any DJ, not just the initiator" }
  val multiple = silent.copy(unmutedMicrophoneIDs = setOf("clifton", "anotherDJ", "thirdDJ"))
+ check(!presentation(multiple.copy(hosting = true)).mutedIcon)
  check(label(multiple) == "DJs talking") { "Multiple silent open mics must keep the group label" }
  check(label(multiple, listOf(Person("anotherDJ"))) == "DJs talking") {
   "A pause from one DJ must not replace the group label"
