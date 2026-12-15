@@ -1359,7 +1359,7 @@ internal fun LivePersonPicker(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         LiveAvatar(person, 28.dp)
-                        InvitePersonName(person, compact = true, modifier = Modifier.widthIn(max = 130.dp))
+                        LiveProfileName(person, compact = true, modifier = Modifier.widthIn(max = 130.dp))
                         Icon(Icons.Default.Close, null, Modifier.size(14.dp), tint = CorusColors.Secondary)
                     }
                 }
@@ -1400,7 +1400,7 @@ internal fun LivePersonPicker(
                     ) {
                         LiveAvatar(person, 36.dp)
                         Column(Modifier.weight(1f)) {
-                            InvitePersonName(person)
+                            LiveProfileName(person)
                             person.profile?.displayName?.takeIf(String::isNotBlank)?.let {
                                 LiveText(it, CorusFont.caption, CorusColors.Secondary, lines = 1)
                             }
@@ -1435,7 +1435,7 @@ internal fun LivePersonPicker(
                                 tint = CorusColors.Accent,
                             )
                         }
-                        InvitePersonName(person, compact = true)
+                        LiveProfileName(person, compact = true)
                     }
                 }
             }
@@ -1450,7 +1450,7 @@ internal fun LivePersonPicker(
 }
 
 @Composable
-private fun InvitePersonName(person: LivePerson, compact: Boolean = false, modifier: Modifier = Modifier) {
+internal fun LiveProfileName(person: LivePerson, compact: Boolean = false, modifier: Modifier = Modifier) {
     val profile = person.profile
     UsernameWithFlair(
         username = person.username.removePrefix("@"),

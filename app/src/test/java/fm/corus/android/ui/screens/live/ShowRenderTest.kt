@@ -435,6 +435,42 @@ class ShowRenderTest {
         Assert.assertTrue(personalShows("viewer", show, emptyList(), now).isEmpty())
     }
 
+    @Test fun lineupProfilesAndNavigation() {
+        val calls = mutableListOf<List<String>>()
+        val visits = mutableListOf<String>()
+        var dark by mutableStateOf(false)
+        val lineup = show + ("djs" to listOf(mapOf("uid" to "other", "displayName" to "@guest")))
+        rule.setContent {
+            CorusContentTheme(dark) {
+                Surface(color = fm.corus.android.ui.theme.CorusColors.SheetBackground) {
+                    Column(Modifier.fillMaxSize().padding(20.dp)) {
+                        ShowLineup(lineup, "viewer", { ids ->
+                            calls.add(ids)
+                            listOf("host", "other").associateWith { id ->
+                                val host = id == "host"
+                                val user = fm.corus.android.data.model.CymbalUser(id, if (host) "mika" else "guest",
+                                    if (host) "Mika Moon" else "Joe Park", isClubMember = true,
+                                    profileFlair = if (host) "vinyl" else "corusLogo")
+                                LivePerson(id, user.username, null, user)
+                            }
+                        }, { visits.add(it) })
+                    }
+                }
+            }
+        }
+        for (night in listOf(false, true)) {
+            rule.runOnIdle { dark = night }
+            rule.onNodeWithText("Mika Moon").assertIsDisplayed()
+            rule.onNodeWithText("Joe Park").assertIsDisplayed()
+            rule.onNodeWithText("@guest").assertDoesNotExist()
+            capture("lineup-$night", false)
+        }
+        rule.onNodeWithText("mika").performClick()
+        rule.onNodeWithText("Joe Park").performClick()
+        Assert.assertEquals(listOf("host", "other"), visits)
+        Assert.assertEquals(listOf(visits), calls)
+    }
+
     @Test fun browseCards() {
         var dark by mutableStateOf(false)
         rule.setContent {
@@ -559,8 +595,8 @@ class ShowRenderTest {
         }
         rule.onNodeWithText("Accept invitation").assertExists()
         rule.onNodeWithText("Decline invitation").assertExists()
-        rule.onNodeWithText("See more").performScrollTo().performClick()
-        rule.onNodeWithText("See more").assertDoesNotExist()
+        rule.onNodeWithText("Show more").performScrollTo().performClick()
+        rule.onNodeWithText("Show more").assertDoesNotExist()
         capture("dj-pending")
         rule.runOnIdle {accepted=true}
         rule.onNodeWithText("Leave DJ lineup").assertDoesNotExist()

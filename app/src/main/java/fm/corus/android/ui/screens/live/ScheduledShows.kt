@@ -426,7 +426,7 @@ internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean,profile:(String
             confirmButton={TextButton({close();session.source="own_show";session.token=show.text("id")}){Text(stringResource(S.schedule_view_show), style = CorusFont.custom(800,15))}},
             dismissButton={TextButton({close()}){Text(stringResource(S.schedule_not_now), style = CorusFont.custom(800,15))}})
     }
-    session.token?.let { key(uid,it) { ShowDetail(session,uid,it,lifecycle,setlist,vm::joinShow,vm::restoreShow,vm::showEvent,profile=profile, instagram=vm.instagramShareEnabled, storyEvent=vm::storyEvent) } }
+    session.token?.let { key(uid,it) { ShowDetail(session,uid,it,lifecycle,setlist,vm::joinShow,vm::restoreShow,vm::showEvent,profile=profile, loadProfiles=vm::listenerProfiles, instagram=vm.instagramShareEnabled, storyEvent=vm::storyEvent) } }
 }
 
 @Composable
@@ -482,7 +482,7 @@ private fun DetailShare(primary: Boolean, click: () -> Unit) {
             contentColor = if (primary) Color.White else C.Accent)) {
         Icon(Icons.Default.Share, null, Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        LiveText(stringResource(S.schedule_share), CorusFont.bodyMedium, LocalContentColor.current)
+        LiveText(stringResource(S.schedule_share), CorusFont.custom(800, 15), LocalContentColor.current)
     }
 }
 
@@ -534,7 +534,7 @@ private fun DetailIntro(show: LiveFields, now: Long, owner: Boolean) {
                 LiveText(stringResource(S.schedule_about).uppercase(), CorusFont.sectionHeader, C.Secondary)
                 LiveText(description, modifier = Modifier.animateContentSize(), lines = if (expanded) Int.MAX_VALUE else 5)
                 if (!expanded) TextButton({ expanded = true }, contentPadding = PaddingValues(0.dp)) {
-                    LiveText(stringResource(S.parity_see_more), color = C.Accent)
+                    LiveText(stringResource(S.parity_25911d48e023), color = C.Accent)
                 }
             }
         }
@@ -556,6 +556,7 @@ private fun RoomAction(show: LiveFields, owner: Boolean, busy: Boolean, enter: (
 internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Lifecycle,setlist:(String)->Unit,
     join:(String,String)->Unit, restore:(LiveSetup)->Unit, track:(String,String)->Unit,profile:(String)->Unit={},
     instagram:Boolean=false, storyEvent:(String,String,String,String)->Unit={_,_,_,_->},
+    loadProfiles: suspend (List<String>) -> Map<String, LivePerson> = { emptyMap() },
     request:suspend (String,String,LiveFields)->LiveFields={action,id,fields->showCall(uid,action,id,fields)}) {
     var current by remember { mutableStateOf<LiveFields?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -740,9 +741,7 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                     val count=show.number("rsvpCount").toInt()
                     fun visit(person:String){ if(person.isNotBlank()){close();profile(person)} }
                     if(!owner && count>0) key(id,count) { Attendees(id,count,::visit,request) }
-                    LiveText(stringResource(S.schedule_lineup).uppercase(), CorusFont.sectionHeader, C.Secondary)
-                    Column(Modifier.fillMaxWidth().background(C.SheetControlBackground, RoundedCornerShape(16.dp))) {
-                        (listOfNotNull(show["host"].liveFields())+show.rows("djs")).forEach { Person(it,::visit) }
+                    ShowLineup(show, uid, loadProfiles, ::visit) {
                         if (owner && count > 0) key(id,count) {
                             HorizontalDivider(Modifier.padding(start = 62.dp), color = C.Secondary.copy(.2f))
                             Attendees(id,count,::visit,request)
@@ -808,6 +807,59 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                 }
             }
           }
+    }
+}
+
+@Composable
+internal fun ShowLineup(
+    show: LiveFields, uid: String,
+    loadProfiles: suspend (List<String>) -> Map<String, LivePerson>,
+    visit: (String) -> Unit, footer: @Composable () -> Unit = {},
+) {
+    val people = (listOfNotNull(show["host"].liveFields()) + show.rows("djs")).map(LivePerson::parse)
+    val ids = people.map { it.uid }.filter { it.isNotBlank() }.distinct()
+    var profiles by remember(uid, show["id"]) { mutableStateOf(emptyMap<String, LivePerson>()) }
+    // Profile reads must never block the waiting room or determine show availability.
+    LaunchedEffect(uid, show["id"], ids) {
+        profiles = profiles.filterKeys { it in ids }
+        while (isActive) {
+            val missing = ids.filter { profiles[it]?.profile == null }
+            if (missing.isEmpty()) break
+            try {
+                val fetched = loadProfiles(missing)
+                ensureActive()
+                profiles = profiles + fetched.filter { (id, person) ->
+                    id in missing && person.uid == id && person.profile?.id == id
+                }
+            } catch (e: Exception) { ensureActive() }
+            if (ids.all { profiles[it]?.profile != null }) break
+            delay(30_000)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LiveText(stringResource(S.schedule_lineup).uppercase(), CorusFont.sectionHeader, C.Secondary)
+        Column(Modifier.fillMaxWidth().background(C.SheetControlBackground, RoundedCornerShape(16.dp))) {
+            people.forEach { fallback ->
+                val person = profiles[fallback.uid] ?: fallback
+                val user = person.profile
+                Row(Modifier.fillMaxWidth().heightIn(min = 68.dp)
+                    .clickable(enabled = person.uid.isNotBlank()) { visit(person.uid) }
+                    .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    UserAvatarView(user?.avatarURL ?: person.avatar ?: fallback.avatar, user?.avatarThumbURL,
+                        displayName = user?.displayName?.takeIf { it.isNotBlank() } ?: person.username,
+                        size = 36.dp, usesSolidLoadingPlaceholder = true)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        LiveProfileName(person)
+                        user?.displayName?.takeIf { it.isNotBlank() }?.let {
+                            LiveText(it, CorusFont.caption, C.Secondary, lines = 1)
+                        }
+                    }
+                    Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp), tint = C.Secondary)
+                }
+            }
+            footer()
+        }
     }
 }
 
