@@ -205,7 +205,11 @@ internal fun FullScreenPhotoViewer(
                         ),
                 ) {
                     AsyncImage(
-                        model = p.url,
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(p.url)
+                            .size(PHOTO_MAX_EDGE)
+                            .scale(coil3.size.Scale.FIT)
+                            .build(),
                         contentDescription = p.subjectName
                             ?.let { stringResource(R.string.photo_viewer_photo_of, it) }
                             ?: stringResource(fm.corus.android.localization.CorusStrings.thread_photo),
@@ -224,7 +228,8 @@ internal fun FullScreenPhotoViewer(
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
                                 .data(fullUrl)
-                                .size(coil3.size.Size.ORIGINAL)
+                                .size(PHOTO_MAX_EDGE)
+                                .scale(coil3.size.Scale.FIT)
                                 .build(),
                             contentDescription = null,
                             modifier = Modifier.fillMaxSize(),

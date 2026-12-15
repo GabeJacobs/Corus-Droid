@@ -22,7 +22,6 @@
 
     <!-- Package visibility (Android 11+): the share sheet detects Instagram and
          WhatsApp via PackageManager.getPackageInfo(); without these <queries>
-        <package android:name="com.apple.android.music" />
         <package android:name="com.google.android.calendar" />
         <package android:name="com.google.android.apps.maps" />
          entries that call always throws NameNotFoundException, so the Instagram
@@ -32,6 +31,11 @@
         <package android:name="com.twitter.android" />
         <package android:name="com.whatsapp" />
         <package android:name="com.spotify.music" />
+        <package android:name="com.apple.android.music" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="market" />
+        </intent>
         <!-- Firebase's Apple sign-in opens a web page. The auth emulator uses HTTP. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />

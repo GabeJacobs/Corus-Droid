@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -58,7 +56,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.exifinterface.media.ExifInterface
 import fm.corus.android.R
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
@@ -335,42 +332,5 @@ class TakeSelfiePicture : ActivityResultContracts.TakePicture() {
             putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
             putExtra("com.google.assistant.extra.USE_FRONT_CAMERA", true)
         }
-    }
-}
-
-/**
- * Decode a content URI to a Bitmap with EXIF orientation applied.
- */
-fun uriToBitmap(context: Context, uri: Uri): Bitmap? {
-    return try {
-        val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-        val bitmap = BitmapFactory.decodeStream(inputStream)
-        inputStream.close()
-        if (bitmap == null) return null
-
-        // Read EXIF orientation
-        val exifStream = context.contentResolver.openInputStream(uri) ?: return bitmap
-        val exif = ExifInterface(exifStream)
-        exifStream.close()
-        val orientation = exif.getAttributeInt(
-            ExifInterface.TAG_ORIENTATION,
-            ExifInterface.ORIENTATION_NORMAL,
-        )
-
-        val rotation = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
-        }
-
-        if (rotation == 0f) {
-            bitmap
-        } else {
-            val matrix = Matrix().apply { postRotate(rotation) }
-            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        }
-    } catch (_: Exception) {
-        null
     }
 }

@@ -1,5 +1,8 @@
 package fm.corus.android.ui.screens.messaging
 
+import fm.corus.android.ui.components.decodePhoto
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import fm.corus.android.ui.components.CorusModalBottomSheet
 import androidx.compose.material.icons.filled.MoreHoriz
 import fm.corus.android.localization.CorusStrings
@@ -867,6 +870,35 @@ fun MessageThreadScreen(
     val typerIds by viewModel.typerIds.collectAsState()
     val resolvedThreadId by viewModel.resolvedThreadId.collectAsState()
     val isGroup = groupInfo?.isGroup == true
+    // Historical identities belong only to bubbles and replies, never the roster.
+    val formerIds = remember(messages, groupInfo?.memberIds, isGroup) {
+        if (!isGroup) emptySet() else buildSet<String> {
+            for (message in messages) {
+                if (!message.isSystem) add(message.fromUserId)
+                message.replyToUserId?.let { add(it) }
+            }
+            removeAll(groupInfo?.memberIds.orEmpty().toSet())
+            remove("")
+        }
+    }
+    var formerProfiles by remember(resolvedThreadId) {
+        mutableStateOf(emptyMap<String, fm.corus.android.data.model.CymbalUser?>())
+    }
+    LaunchedEffect(resolvedThreadId, formerIds) {
+        formerProfiles = formerProfiles.filterKeys { it in formerIds }
+        val pending = formerIds - formerProfiles.keys
+        if (pending.isNotEmpty()) {
+            try {
+                val found = viewModel.userRepository.fetchFormerAuthors(pending.toList()).associateBy { it.id }
+                formerProfiles = formerProfiles + pending.associateWith { found[it] }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Leave unresolved profiles unlabelled on network errors.
+            }
+        }
+    }
+    fun messageAuthor(id: String) = resolveMessageAuthor(id, membersById, formerIds, formerProfiles)
     val isCityChat = !groupInfo?.cityChatId.isNullOrBlank()
     val groupBlocked by viewModel.blockedUserIds.collectAsState()
     val groupBlocksReady by viewModel.groupBlocksReady.collectAsState()
@@ -952,7 +984,23 @@ fun MessageThreadScreen(
     var fullScreenVideoUrl by remember { mutableStateOf<String?>(null) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val composerFocusRequester = remember { FocusRequester() }
-    val mentionSuggestions by viewModel.mentionSuggestions.collectAsState()
+    val globalMentions by viewModel.mentionSuggestions.collectAsState()
+    val groupQuery = if (isGroup && !isCityChat && messageText.selection.collapsed) {
+        parseMentionQuery(messageText.text, messageText.selection.start, allowEmpty = true)
+    } else null
+    val mentionSuggestions = remember(groupQuery, groupInfo, membersById, messages, composerUid,
+        groupBlocked, globalMentions, isGroup, isCityChat, groupBlocksReady) {
+        when {
+            !isGroup || isCityChat -> globalMentions
+            groupQuery == null || !groupBlocksReady -> emptyList()
+            else -> groupMentions(
+                groupQuery,
+                groupInfo?.memberIds.orEmpty().mapNotNull { membersById[it] },
+                messages.filterNot { it.isSystem }.map { it.fromUserId },
+                composerUid, groupBlocked, globalMentions,
+            )
+        }
+    }
     val isSearchingMentions by viewModel.isSearchingMentions.collectAsState()
     val hashtagSuggestions by viewModel.hashtagSuggestions.collectAsState()
     val coroutineScope = rememberCoroutineScope()
@@ -1032,10 +1080,12 @@ fun MessageThreadScreen(
         }
     }
 
+    var photoDecodeJob by remember { mutableStateOf<Job?>(null) }
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
+            photoDecodeJob?.cancel()
             val mime = context.contentResolver.getType(uri).orEmpty()
             if (mime.startsWith("video")) {
                 if (viewModel.dmVideoEnabled) {
@@ -1045,16 +1095,26 @@ fun MessageThreadScreen(
                 }
                 return@rememberLauncherForActivityResult
             }
-            try {
-                val inputStream = context.contentResolver.openInputStream(uri)
-                val imageData = inputStream?.readBytes()
-                inputStream?.close()
-                if (imageData != null) {
-                    viewModel.clearComposerVideo()
-                    stagedPhotoBytes = imageData
-                    stagedPhotoBitmap = android.graphics.BitmapFactory.decodeByteArray(imageData, 0, imageData.size)
+            photoDecodeJob = coroutineScope.launch {
+                val photo = withContext(Dispatchers.IO) {
+                    try {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: return@withContext null
+                        decodePhoto(bytes)?.let { bytes to it }
+                    } catch (_: Exception) {
+                        null
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    }
                 }
-            } catch (_: Exception) { }
+                if (photo == null) {
+                    ToastManager.show(context.getString(CorusStrings.photo_viewer_error))
+                    return@launch
+                }
+                viewModel.clearComposerVideo()
+                stagedPhotoBytes = photo.first
+                stagedPhotoBitmap = photo.second
+            }
         }
     }
 
@@ -1353,23 +1413,18 @@ fun MessageThreadScreen(
                 val newer = messages.getOrNull(index - 1)
                 val mine = message.fromUserId == viewModel.currentUserId
                 val incomingInGroup = isGroup && !mine && !message.isSystem
-                val sender = if (incomingInGroup) membersById[message.fromUserId] else null
-                // A sender no longer in memberIds (deleted their account / was
-                // removed) gets a neutral "Deleted account" placeholder instead
-                // of a blank name + avatar. Gated on groupInfo being loaded so a
-                // still-current sender doesn't flash the placeholder mid-load.
-                val senderMissing = incomingInGroup && groupInfo != null &&
-                    message.fromUserId !in (groupInfo?.memberIds ?: emptyList())
+                val author = if (incomingInGroup) messageAuthor(message.fromUserId) else null
+                val sender = author?.user
+                val senderMissing = author?.missing == true
                 val showSenderLabel = incomingInGroup &&
                     (older == null || older.isSystem || older.fromUserId != message.fromUserId || collapseGroupMessage(isGroup, older.fromUserId, older.isSystem, groupBlocked, older.id in revealedBlockedMessages))
                 val showAvatar = incomingInGroup &&
                     (newer == null || newer.isSystem || newer.fromUserId != message.fromUserId || collapseGroupMessage(isGroup, newer.fromUserId, newer.isSystem, groupBlocked, newer.id in revealedBlockedMessages))
                 val deletedAccountLabel = stringResource(id = fm.corus.android.localization.CorusStrings.messaging_thread_deleted_account)
                 val replyName = if (isGroup && message.replyToUserId != null && !mine)
-                    membersById[message.replyToUserId]?.username
-                        ?: if (groupInfo != null &&
-                            message.replyToUserId !in (groupInfo?.memberIds ?: emptyList())
-                        ) deletedAccountLabel else null
+                    messageAuthor(message.replyToUserId).let { reply ->
+                        reply.user?.username ?: if (reply.missing) deletedAccountLabel else null
+                    }
                 else null
 
                 MessageInsert(
@@ -1676,6 +1731,7 @@ fun MessageThreadScreen(
         MentionSuggestionsList(
             users = mentionSuggestions.take(4),
             onSelect = { user ->
+                mentionSearchJob?.cancel()
                 messageText = applyMention(messageText, user.username)
                 viewModel.clearMentions()
             },
@@ -1829,15 +1885,19 @@ fun MessageThreadScreen(
                         if (editingMessage == null && sentComposerText == null) {
                             draftStore.save(composerUid, persistThreadId, newValue.text, otherUserId)
                         }
-                        if (textChanged) {
+                        if (textChanged || (isGroup && !isCityChat)) {
                             mentionSearchJob?.cancel()
+                            if (isGroup && !isCityChat) {
+                                viewModel.clearMentions()
+                                viewModel.clearHashtags()
+                            }
                             mentionSearchJob = coroutineScope.launch {
                                 delay(200)
                                 val caret = newValue.selection.start
                                 val mention = parseMentionQuery(newValue.text, caret)
                                 if (mention != null) {
                                     viewModel.clearHashtags()
-                                    viewModel.searchMentions(mention)
+                                    viewModel.searchMentions(mention, allowSingle = isGroup && !isCityChat)
                                 } else {
                                     viewModel.clearMentions()
                                     val hashtag = parseHashtagQuery(newValue.text, caret)
@@ -2300,8 +2360,7 @@ private fun MessageBubble(
     showHeartBurst: Boolean = false,
     isGroup: Boolean = false,
     sender: fm.corus.android.data.model.CymbalUser? = null,
-    // Sender is no longer a participant (deleted account / removed); render a
-    // neutral placeholder since `sender` will be null.
+    // Only show a placeholder after a successful lookup returns no profile.
     senderMissing: Boolean = false,
     showSenderLabel: Boolean = false,
     showAvatar: Boolean = false,
@@ -3671,4 +3730,16 @@ internal suspend fun LazyListState.jumpToLatestMessage(onReached: () -> Unit) {
     // A cancelled jump must leave the unread pill available for another tap.
     scrollToItem(0)
     if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) onReached()
+}
+
+internal data class MessageAuthor<T>(val user: T?, val missing: Boolean)
+
+internal fun <T> resolveMessageAuthor(
+    id: String,
+    members: Map<String, T>,
+    formerIds: Set<String>,
+    checked: Map<String, T?>,
+): MessageAuthor<T> {
+    if (id !in formerIds) return MessageAuthor(members[id], false)
+    return MessageAuthor(checked[id], id in checked && checked[id] == null)
 }

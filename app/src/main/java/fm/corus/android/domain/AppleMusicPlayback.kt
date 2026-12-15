@@ -1,6 +1,10 @@
 package fm.corus.android.domain
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.content.Intent
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -188,9 +192,12 @@ class AppleMusicPlayback @Inject constructor(
             val pending = PendingAuthorization(userId)
             pendingAuthorization = pending
             try {
-                @Suppress("DEPRECATION")
-                activity.startActivityForResult(sdk.authorizationIntent(token), AUTH_REQUEST_CODE)
-                withTimeout(5 * 60_000L) { pending.result.await() }
+                if (activity.launchAppleMusicAuthorization { sdk.authorizationIntent(token) }) {
+                    withTimeout(5 * 60_000L) { pending.result.await() }
+                } else {
+                    pending.result.complete(null)
+                    null
+                }
             } catch (_: TimeoutCancellationException) {
                 null
             } finally {
@@ -228,5 +235,35 @@ class AppleMusicPlayback @Inject constructor(
     companion object {
         const val AUTH_REQUEST_CODE = 53292
         fun isAvailable(): Boolean = isAppleMusicSdkAvailable()
+    }
+}
+
+private const val APPLE_MUSIC_PACKAGE = "com.apple.android.music"
+
+// MusicKitAuth 1.1.5 sends missing and pre-765 versions to AMInstallActivity.
+// That activity opens market:// unconditionally, after our launch has returned.
+@Suppress("DEPRECATION")
+internal fun Activity.launchAppleMusicAuthorization(authIntent: () -> Intent): Boolean {
+    val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$APPLE_MUSIC_PACKAGE"))
+    val canInstall = market.resolveActivity(packageManager) != null
+    val canAuthenticate = canInstall || try {
+        val info = packageManager.getPackageInfo(APPLE_MUSIC_PACKAGE, 0)
+        info.versionCode >= 765 && info.applicationInfo?.enabled == true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+    return try {
+        if (canAuthenticate) {
+            startActivityForResult(authIntent(), AppleMusicPlayback.AUTH_REQUEST_CODE)
+            true
+        } else {
+            startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=$APPLE_MUSIC_PACKAGE")))
+            false
+        }
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 }

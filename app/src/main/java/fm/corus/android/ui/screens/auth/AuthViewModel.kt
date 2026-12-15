@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuth.AuthStateListener
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -469,9 +471,8 @@ class AuthViewModel @Inject constructor(
             // identified; subscription status is read from the SharedPreferences
             // cache meanwhile, so gating is never wrong.
 
-            viewModelScope.launch { userRepository.prefetchFollowingSet(user.uid) }
+            viewModelScope.warmRelationshipCaches(userRepository, user.uid)
             viewModelScope.launch { userRepository.prefetchBlockedSet(user.uid) }
-            viewModelScope.launch { userRepository.prefetchMutedSet(user.uid) }
             userRepository.startBannedUsersListener()
             viewModelScope.launch { userRepository.prefetchSuggestedMatches(user.uid) }
             viewModelScope.launch { authRepository.registerFCMToken() }
@@ -780,9 +781,8 @@ class AuthViewModel @Inject constructor(
             analytics = analyticsService,
         )
         unreadCountsRepository.start(uid)
-        viewModelScope.launch { userRepository.prefetchFollowingSet(uid) }
+        viewModelScope.warmRelationshipCaches(userRepository, uid)
         viewModelScope.launch { userRepository.prefetchBlockedSet(uid) }
-        viewModelScope.launch { userRepository.prefetchMutedSet(uid) }
         userRepository.startBannedUsersListener()
         viewModelScope.launch { userRepository.prefetchSuggestedMatches(uid) }
         viewModelScope.launch {
@@ -1115,4 +1115,20 @@ class AuthViewModel @Inject constructor(
     fun clearError() {
         _error.value = null
     }
+}
+
+// These reads run independently of the sign-in coroutine. A rejected read must
+// leave the cached values intact and must not abort startup or the other read.
+internal fun CoroutineScope.warmRelationshipCaches(users: UserRepository, uid: String) {
+    fun refresh(name: String, read: suspend (String) -> Unit) {
+        launch {
+            try {
+                read(uid)
+            } catch (error: FirebaseFirestoreException) {
+                Log.w("AuthVM", "$name refresh failed (${error.code})")
+            }
+        }
+    }
+    refresh("following", users::prefetchFollowingSet)
+    refresh("muted", users::prefetchMutedSet)
 }

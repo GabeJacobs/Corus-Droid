@@ -1582,9 +1582,9 @@ class MessageThreadViewModel @Inject constructor(
 
     private var hashtagSearchJob: Job? = null
 
-    fun searchMentions(query: String) {
+    fun searchMentions(query: String, allowSingle: Boolean = false) {
         mentionSearchJob?.cancel()
-        if (query.length < 2) {
+        if (query.isEmpty() || (!allowSingle && query.length < 2)) {
             _mentionSuggestions.value = emptyList()
             _isSearchingMentions.value = false
             return
@@ -1593,11 +1593,13 @@ class MessageThreadViewModel @Inject constructor(
         mentionSearchJob = viewModelScope.launch {
             try {
                 val results = userRepository.searchUsers(query, limit = 4)
-                _mentionSuggestions.value = results
+                if (isActive) _mentionSuggestions.value = results
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
-                _mentionSuggestions.value = emptyList()
+                if (isActive) _mentionSuggestions.value = emptyList()
             } finally {
-                _isSearchingMentions.value = false
+                if (isActive) _isSearchingMentions.value = false
             }
         }
     }

@@ -1,5 +1,7 @@
 package fm.corus.android.ui.screens.messaging
 
+import fm.corus.android.ui.components.ToastManager
+import fm.corus.android.localization.CorusStrings
 import fm.corus.android.ui.components.CorusModalBottomSheet
 import fm.corus.android.domain.CityChatPolicy
 import android.graphics.Bitmap
@@ -99,6 +101,7 @@ internal fun GroupInfoSheet(
             decodeScope.launch {
                 val bmp = withContext(Dispatchers.IO) { uriToBitmap(context, uri) }
                 if (bmp != null) cropBitmap = bmp
+                else ToastManager.show(context.getString(CorusStrings.photo_viewer_error))
             }
         }
     }

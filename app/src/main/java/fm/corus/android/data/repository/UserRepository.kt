@@ -638,6 +638,10 @@ class UserRepository @Inject constructor(
         invalidateTasteMatchesCache()
     }
 
+    // A cached profile can outlive account deletion, and an offline miss proves nothing.
+    suspend fun fetchFormerAuthors(ids: List<String>): List<CymbalUser> =
+        firestoreDataSource.fetchUsersByIds(ids, com.google.firebase.firestore.Source.SERVER)
+
     // ── Popular ──
 
     suspend fun fetchPopularUsers(limit: Int = 10, excludeIds: Set<String> = emptySet()): List<CymbalUser> {

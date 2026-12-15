@@ -1481,13 +1481,16 @@ class FirestoreDataSource @Inject constructor(
 
     // ── Popular Users ──
 
-    suspend fun fetchUsersByIds(ids: List<String>): List<CymbalUser> {
+    suspend fun fetchUsersByIds(ids: List<String>): List<CymbalUser> =
+        fetchUsersByIds(ids, com.google.firebase.firestore.Source.DEFAULT)
+
+    suspend fun fetchUsersByIds(ids: List<String>, source: com.google.firebase.firestore.Source): List<CymbalUser> {
         if (ids.isEmpty()) return emptyList()
         val users = mutableListOf<CymbalUser>()
         ids.chunked(30).forEach { chunk ->
             val snapshot = firestore.collection("users_v2")
                 .whereIn(FieldPath.documentId(), chunk)
-                .get().await()
+                .get(source).await()
             snapshot.documents.forEach { doc ->
                 if (cachedBannedSet.contains(doc.id)) return@forEach
                 val data = doc.data ?: return@forEach

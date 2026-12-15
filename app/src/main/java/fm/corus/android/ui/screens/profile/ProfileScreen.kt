@@ -1,5 +1,6 @@
 package fm.corus.android.ui.screens.profile
 
+import fm.corus.android.localization.CorusStrings
 import fm.corus.android.ui.components.rememberGuardedSheetState
 
 import fm.corus.android.ui.components.CorusModalBottomSheet
@@ -371,7 +372,8 @@ fun ProfileScreen(
         if (uri != null) {
             decodeScope.launch {
                 val bmp = withContext(Dispatchers.IO) { uriToBitmap(context, uri) }
-                cropBitmap = bmp
+                if (bmp != null) cropBitmap = bmp
+                else ToastManager.show(context.getString(CorusStrings.photo_viewer_error))
             }
         }
     }
@@ -1566,7 +1568,8 @@ fun ProfileScreen(
                 showSelfieCapture = false
                 decodeScope.launch {
                     val bmp = withContext(Dispatchers.IO) { uriToBitmap(context, cameraPhotoUri) }
-                    cropBitmap = bmp
+                    if (bmp != null) cropBitmap = bmp
+                    else ToastManager.show(context.getString(CorusStrings.photo_viewer_error))
                 }
             },
             onCancel = { showSelfieCapture = false },

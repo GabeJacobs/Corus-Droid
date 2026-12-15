@@ -777,7 +777,7 @@ fun UsernameWithFlair(
  * @mention, or null otherwise. Defaults to the end of the string (legacy
  * behavior) when the caret is not supplied.
  */
-fun parseMentionQuery(text: String, caret: Int = text.length): String? {
+fun parseMentionQuery(text: String, caret: Int = text.length, allowEmpty: Boolean = false): String? {
     val clamped = caret.coerceIn(0, text.length)
     var wordStart = clamped
     while (wordStart > 0) {
@@ -787,7 +787,7 @@ fun parseMentionQuery(text: String, caret: Int = text.length): String? {
     }
     if (wordStart >= clamped) return null
     val word = text.substring(wordStart, clamped)
-    return if (word.startsWith("@") && word.length > 1) word.drop(1) else null
+    return if (word.startsWith("@") && (allowEmpty || word.length > 1)) word.drop(1) else null
 }
 
 /**

@@ -1,5 +1,8 @@
 package fm.corus.android.ui.screens.auth
 
+import fm.corus.android.ui.components.ToastManager
+import fm.corus.android.localization.CorusStrings
+import fm.corus.android.ui.components.decodePhoto
 import android.net.Uri
 import android.content.Context
 import android.content.Intent
@@ -50,7 +53,6 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
 import java.net.URL
 import fm.corus.android.R
@@ -110,7 +112,8 @@ fun OnboardingScreen(
         if (uri != null) {
             decodeScope.launch {
                 val bmp = withContext(Dispatchers.IO) { uriToBitmap(context, uri) }
-                cropBitmap = bmp
+                if (bmp != null) cropBitmap = bmp
+                else ToastManager.show(context.getString(CorusStrings.photo_viewer_error))
             }
         }
     }
@@ -133,7 +136,7 @@ fun OnboardingScreen(
         val (bytes, uri) = withContext(Dispatchers.IO) {
             try {
                 val raw = URL(providerPhotoUrl).openStream().use { it.readBytes() }
-                val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return@withContext null
+                val bmp = decodePhoto(raw) ?: return@withContext null
                 val baos = ByteArrayOutputStream()
                 bmp.compress(Bitmap.CompressFormat.JPEG, 80, baos)
                 val jpeg = baos.toByteArray()
@@ -609,7 +612,8 @@ fun OnboardingScreen(
                 showSelfieCapture = false
                 decodeScope.launch {
                     val bmp = withContext(Dispatchers.IO) { uriToBitmap(context, cameraPhotoUri) }
-                    cropBitmap = bmp
+                    if (bmp != null) cropBitmap = bmp
+                    else ToastManager.show(context.getString(CorusStrings.photo_viewer_error))
                 }
             },
             onCancel = { showSelfieCapture = false },
