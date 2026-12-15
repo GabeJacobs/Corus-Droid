@@ -964,6 +964,8 @@ class RemoteConfigService @Inject constructor(
         if (feedConfig.uid != uid || feedConfig.generation != generation || auth.currentUser?.uid != uid) {
             return@synchronized false
         }
+        schedulingAccount = uid?.takeIf { hasAppliedUserSignal && lastAppliedUserSignal == it &&
+            remoteConfig.getBoolean("live_scheduling_enabled") }
         newTabResolvedUid = uid
         cacheFeedFlags()
         if (uid != null) feedConfig = feedConfig.copy(values = cacheFeedConfig(uid))
@@ -982,6 +984,13 @@ class RemoteConfigService @Inject constructor(
     // distinguished by [hasAppliedUserSignal] so the first apply always counts.
     @Volatile private var lastAppliedUserSignal: String? = null
     @Volatile private var hasAppliedUserSignal = false
+    // A cold config or a different account's cached flags are not a negative answer.
+    fun schedulingEnabledFor(uid: String): Boolean? = synchronized(tabLock) {
+        if (newTabResolvedUid == uid) schedulingAccount == uid else null
+    }
+
+    @Volatile var schedulingAccount: String? = null
+        private set
     private val fetchMutex = Mutex()
     private val initialFetchGate = CompletableDeferred<Unit>()
 
@@ -994,6 +1003,7 @@ class RemoteConfigService @Inject constructor(
     /// applied UID differs from the previously applied one (login / switch),
     /// meaning any cached config was evaluated for a different user.
     suspend fun setCurrentUserSignal(uid: String?): Boolean {
+        if (schedulingAccount != uid) schedulingAccount = null
         if (newTabResolvedUid != uid) { newTabResolvedUid = null; _revision.value += 1; ReferralService.setEnabled(referralsEnabled, auth.currentUser?.uid); ReferralAttribution.updateEnabled(referralAttributionEnabled) }
         if (BuildConfig.DEBUG && debugServerUid != uid) {
             debugServerValues = emptyMap()
@@ -1246,6 +1256,7 @@ class RemoteConfigService @Inject constructor(
             "notification_filters_enabled" to true,
             "books_enabled" to false,
             "live_show_go_live_on_launch" to false,
+            "live_scheduling_enabled" to false,
             "live_track_progress_enabled" to false,
             "live_listener_status_enabled" to true,
             "live_free_private_hosting_enabled" to false,

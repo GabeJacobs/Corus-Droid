@@ -1,6 +1,7 @@
 package fm.corus.android.data.model
 
 enum class NotificationType(val value: String) {
+    SCHEDULED("scheduled_show"),
     GIFT("gift"),
     GIFT_THANKS("gift_thanks"),
     LIKE("like"),

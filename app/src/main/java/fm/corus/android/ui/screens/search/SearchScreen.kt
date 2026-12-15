@@ -194,6 +194,7 @@ fun SearchScreen(
     onNavigateToAlbum: (fm.corus.android.ui.navigation.AlbumPageRoute) -> Unit = {},
     onNavigateToDirector: (fm.corus.android.ui.navigation.DirectorPageRoute) -> Unit = {},
     onNavigateToTrending: (String) -> Unit = {},
+    onNavigateToLiveNow: () -> Unit = {},
     onNavigateToMap: () -> Unit = {},
 ) {
     val remoteConfigReady by viewModel.remoteConfigReady.collectAsState()
@@ -698,7 +699,7 @@ fun SearchScreen(
                     ) { page ->
                     when (SearchTab.entries.getOrElse(page) { SearchTab.USERS }) {
                     SearchTab.LIVE -> {
-                        fm.corus.android.ui.screens.live.LiveBrowseScreen(searchQuery, liveListState, isActive = showBrowseTabs && page == browsePagerState.settledPage, refreshID = liveRefreshID, onProfile = navigateToUser)
+                        fm.corus.android.ui.screens.live.LiveBrowseScreen(searchQuery, liveListState, isActive = showBrowseTabs && page == browsePagerState.settledPage, refreshID = liveRefreshID, onProfile = navigateToUser, onViewAll = onNavigateToLiveNow)
                     }
                     SearchTab.USERS -> {
                         SuggestedUsersContent(
@@ -735,7 +736,7 @@ fun SearchScreen(
                             LazyColumn(
                                 state = songsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = CorusSpacing.lg, bottom = CorusSpacing.xxxl),
+                                contentPadding = exploreTrendingPadding,
                             ) {
                                 compactTrendingSongsSection(
                                     songs = trendingSongs,
@@ -831,7 +832,7 @@ fun SearchScreen(
                             LazyColumn(
                                 state = filmsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = CorusSpacing.lg, bottom = CorusSpacing.xxxl),
+                                contentPadding = exploreTrendingPadding,
                             ) {
                                 compactTrendingFilmsSection(
                                     movies = trendingMovies,
@@ -1424,7 +1425,7 @@ private fun SuggestedUsersContent(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(top = exploreHeaderInset),
     ) {
         searchBrowseHeader(onNavigateToMap)
         contactsSections(
@@ -1967,6 +1968,10 @@ private fun LazyListScope.inviteFriendsSection() {
 }
 
 // ── Unified search (unified_search_enabled) ──
+
+// Match Live Now's 26dp centerline. SectionHeader adds 8dp above its 24dp icon.
+private val exploreHeaderInset = 6.dp
+internal val exploreTrendingPadding = PaddingValues(top = exploreHeaderInset, bottom = CorusSpacing.xxxl)
 
 /** Compact trending-songs strip on the blended zero state: header + top 4
  *  rows; See all pushes the full trending list (TrendingListScreen). Hidden

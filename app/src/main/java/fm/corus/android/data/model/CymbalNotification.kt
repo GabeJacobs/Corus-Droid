@@ -25,6 +25,7 @@ data class CymbalNotification(
     val releaseTitle: String? = null,
     val cityName: String? = null,
     val eventIds: List<String> = emptyList(),
+    val scheduledActivity: Map<String, Any?>? = null,
     val postAlbumArtURL: String? = null,
     val commentText: String? = null,
     val commentId: String? = null,
@@ -79,6 +80,7 @@ data class CymbalNotification(
             NotificationType.PLAY_MILESTONE -> "played your corus."
             NotificationType.TRENDING -> "Your corus is trending."
             NotificationType.NEW_RELEASE, NotificationType.CONCERT_ANNOUNCEMENT -> bodyText.orEmpty()
+            NotificationType.SCHEDULED -> scheduledActivity?.get("title") as? String ?: ""
             NotificationType.CONCERT_GOING -> bodyText ?: "is also going to ${concertTitle ?: "this concert"}."
         }
 
@@ -113,6 +115,7 @@ data class CymbalNotification(
                 releaseTitle = data["releaseTitle"] as? String,
                 cityName = data["cityName"] as? String,
                 eventIds = (data["eventIds"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                scheduledActivity = data["scheduledActivity"] as? Map<String, Any?>,
                 postAlbumArtURL = data["postAlbumArtURL"] as? String,
                 commentText = data["commentText"] as? String,
                 commentId = data["commentId"] as? String,

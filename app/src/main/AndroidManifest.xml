@@ -151,6 +151,7 @@
                 <data android:host="corus.fm" />
                 <data android:pathPrefix="/post/" />
                 <data android:pathPrefix="/live/" />
+                <data android:pathPrefix="/shows/" />
                 <data android:pathPrefix="/invite/" />
                 <data android:pathPrefix="/u/" />
                 <data android:pathPrefix="/song/" />

@@ -22,6 +22,7 @@ sealed class DeepLinkDestination {
         val inviteExpiresAt: Long? = null,
         val hostName: String? = null,
     ) : DeepLinkDestination()
+    data class Show(val token: String, val pushType:String?=null, val notificationId:String?=null) : DeepLinkDestination()
     data class LiveSetlist(val roomId: String) : DeepLinkDestination()
     data object Club : DeepLinkDestination()
     data class Map(val cityId: String?, val userIds: List<String>) : DeepLinkDestination()
@@ -35,6 +36,7 @@ sealed class DeepLinkDestination {
     data class Entity(val segment: EntitySegment, val key: String) : DeepLinkDestination()
 
     fun analyticsType(): String = when (this) {
+        is Show -> "corus_scheduled_show"
         is LiveSetlist -> "live_setlist"
         is FollowingFeed -> "following_feed"
         is Profile -> "profile"
@@ -86,6 +88,7 @@ object DeepLinkHandler {
             "thread" -> uri.pathSegments.firstOrNull()?.let { DeepLinkDestination.Thread(it) }
             "hashtag" -> uri.pathSegments.firstOrNull()?.let { DeepLinkDestination.Hashtag(it) }
             "club" -> DeepLinkDestination.Club
+            "shows" -> showDestination(uri.pathSegments.singleOrNull()) ?: DeepLinkDestination.Show("")
             "live" -> liveDestination(uri.pathSegments.singleOrNull(), sharedLink = true)
             "concert" -> uri.pathSegments.lastOrNull()?.takeIf { it.isNotBlank() }?.let(DeepLinkDestination::Concert)
             else -> entityDestination(uri.host, uri.pathSegments.firstOrNull())
@@ -103,6 +106,7 @@ object DeepLinkHandler {
         if (segments.isEmpty()) return null
         return when (segments[0]) {
             "post" -> segments.getOrNull(1)?.let { DeepLinkDestination.Post(it) }
+            "shows" -> showDestination(segments.getOrNull(1)?.takeIf { segments.size == 2 }) ?: DeepLinkDestination.Show("")
             "live" -> {
                 val room = liveDestination(segments.getOrNull(1)?.takeIf { segments.size == 2 }, sharedLink = true)
                 if (room != null && uri.getQueryParameter("setlist") == "1" && uri.getQueryParameter("source") == "share") {
@@ -114,6 +118,10 @@ object DeepLinkHandler {
             else -> entityDestination(segments[0], segments.getOrNull(1))
         }
     }
+
+    private fun showDestination(token: String?) = token?.takeIf {
+        it.matches(Regex("[a-zA-Z0-9]{8}|[a-zA-Z0-9_-]{16,80}"))
+    }?.let { DeepLinkDestination.Show(it) }
 
     private fun liveDestination(roomId: String?, fromInvite: Boolean = false, sharedLink: Boolean = false) =
         roomId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
@@ -132,6 +140,15 @@ object DeepLinkHandler {
     fun parseNotificationData(data: Map<String, String>): DeepLinkDestination? {
         val type = data["type"] ?: return fallbackParse(data)
         return when (type) {
+            "corus_scheduled_show" -> showDestination(data["showId"])?.takeIf {it.token.length>=16}?.let { show ->
+                val kind=data["pushType"] ?: if(data["roomId"]!=null)"live" else "legacy"
+                val allowed=setOf("announcement","dj_invite","dj_accepted","dj_declined","rsvp","reminder",
+                    "host_30","host_5","host_due","rescheduled","cancelled","missed","live")
+                show.copy(pushType=kind.takeIf { it in allowed } ?: "legacy",
+                    notificationId=data["notificationId"]?.takeIf { id ->
+                        runCatching {java.util.UUID.fromString(id).toString().equals(id,true)}.getOrDefault(false)
+                    })
+            }
             "corus_live" -> liveDestination(data["roomId"])?.copy(
                 hostName = data["hostName"]?.trim()?.takeIf { it.isNotEmpty() },
             )

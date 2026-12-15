@@ -112,8 +112,38 @@ internal fun LiveHostSetup(
     privateRoomsAvailable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    var panel by remember(setup.id) { mutableStateOf<SetupPanel?>(null) }
+    val editing = setup.schedule?.flag("editing") == true
+    val uid = vm.state.value.uid
+    var draft by remember(setup.id, uid, editing) { mutableStateOf(setup.takeIf { editing }) }
     LaunchedEffect(vm, setup.id) { vm.preloadSongSuggestions() }
+    val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    androidx.compose.animation.AnimatedContent(
+        targetState = draft, modifier = modifier.fillMaxSize(),
+        transitionSpec = {
+            val direction = if (targetState != null) 1 else -1
+            androidx.compose.animation.slideInHorizontally { direction * it } togetherWith
+                androidx.compose.animation.slideOutHorizontally { -direction * it }
+        }, label = "Schedule navigation",
+    ) { snapshot ->
+        if (snapshot != null) {
+            ScheduledShowEditor(snapshot, profile, vm, visible) {
+                if (editing) vm.closeSetup() else draft = null
+            }
+        } else holder.SaveableStateProvider(setup.id) {
+            LiveHostForm(setup, profile, vm, busy, checkingAccess, roomOpened, visible && draft == null,
+                privateRoomsAvailable) { draft = setup }
+        }
+    }
+}
+
+@Composable
+private fun LiveHostForm(
+    setup: LiveSetup, profile: CymbalUser?, vm: LiveViewModel, busy: LiveProgress?,
+    checkingAccess: Boolean, roomOpened: Boolean, visible: Boolean, privateRoomsAvailable: Boolean,
+    openEditor: () -> Unit,
+) {
+    var panel by remember(setup.id) { mutableStateOf<SetupPanel?>(null) }
+
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val close = {
@@ -129,7 +159,7 @@ internal fun LiveHostSetup(
     }
 
     Column(
-        modifier.fillMaxSize().background(CorusColors.Background)
+        Modifier.fillMaxSize().background(CorusColors.Background)
             .statusBarsPadding().navigationBarsPadding().imePadding()
             .dismissKeyboardOnDownwardDrag(),
     ) {
@@ -310,7 +340,7 @@ internal fun LiveHostSetup(
                 LiveSetupOption(stringResource(CorusStrings.corus_live_notify_followers), Icons.Outlined.NotificationsNone, setup.notifyFollowers) {
                     focus.clearFocus(); panel = SetupPanel.NOTIFY
                 }
-                if (privateRoomsAvailable) {
+                if (privateRoomsAvailable && setup.schedule == null) {
                     val privateRoomLabel = stringResource(R.string.live_private_room)
                     val requiresClub = !checkingAccess && !setup.publicHostingAllowed
                     HorizontalDivider(Modifier.padding(start = 40.dp), color = CorusColors.Secondary.copy(alpha = .25f))
@@ -356,13 +386,40 @@ internal fun LiveHostSetup(
                     focus.clearFocus(); panel = SetupPanel.MIC
                 }
             }
-            Box(
+            val editing = setup.schedule?.flag("editing") == true
+            val uid = vm.state.value.uid
+            val showSchedule = vm.shows.enabled(uid) && (editing ||
+                (setup.schedule == null && setup.publicHostingAllowed && !setup.isPrivate && vm.shows.hostResolved))
+            Column(
                 Modifier.widthIn(max = 480.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
-                    .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 32.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 20.dp, bottom = if (showSchedule) 4.dp else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LivePrimary(stringResource(CorusStrings.corus_live_go_live), setup.queue.isNotEmpty() && !checkingAccess && visible) {
-                    focus.clearFocus()
-                    vm.start()
+                if (!editing) {
+                    LivePrimary(stringResource(CorusStrings.corus_live_go_live), setup.queue.isNotEmpty() && !checkingAccess && visible) {
+                        focus.clearFocus()
+                        vm.start()
+                    }
+                }
+                if (showSchedule) {
+                    val existing = vm.shows.mine
+                    TextButton(
+                        onClick = {
+                            focus.clearFocus()
+                            keyboard?.hide()
+                            if (existing == null) openEditor() else {
+                                vm.closeSetup()
+                                vm.shows.source = "own_show"
+                                vm.shows.token = existing.text("id")
+                            }
+                        },
+                        enabled = visible,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        LiveText(stringResource(if (existing == null) CorusStrings.schedule_schedule
+                            else CorusStrings.schedule_view_scheduled_show), CorusFont.body, CorusColors.Accent)
+                    }
                 }
             }
         }
@@ -579,7 +636,7 @@ internal fun LiveLoading(
 }
 
 @Composable
-private fun LiveSetupQueueEditor(
+internal fun LiveSetupQueueEditor(
     initial: List<LiveTrack>,
     vm: LiveViewModel,
     onDone: (List<LiveTrack>) -> Unit,
@@ -633,7 +690,7 @@ private fun LiveSetupQueueEditor(
                         LiveTrackRow(track, onTrack = { pickSong = true }, handle = {
                             Box {
                                 LiveIconButton(Icons.Default.MoreHoriz, stringResource(CorusStrings.corus_live_first_song), { menu = true })
-                                DropdownMenu(menu, { menu = false }) {
+                                DropdownMenu(menu, { menu = false }, containerColor = CorusColors.SheetControlBackground) {
                                     DropdownMenuItem(text = { LiveText(stringResource(CorusStrings.corus_live_choose_song)) }, onClick = { menu = false; pickSong = true })
                                     DropdownMenuItem(text = { LiveText(stringResource(CorusStrings.concert_remove)) }, onClick = { menu = false; first = null })
                                 }
@@ -1202,6 +1259,7 @@ internal fun LivePersonPicker(
     setup: Boolean = false,
     limit: Int = LIVE_MAX_GUEST_DJS,
     excluded: Set<String> = emptySet(),
+    selectionHint: String? = null,
     onSelection: (List<LivePerson>) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -1256,6 +1314,7 @@ internal fun LivePersonPicker(
         dismissKeyboardFromHeader = setup,
         fixedTopGap = 28.dp,
     ) {
+        selectionHint?.let { LiveText(it, CorusFont.caption, CorusColors.Secondary, Modifier.padding(bottom = 10.dp)) }
         val sheetFocus = LocalFocusManager.current
         val sheetKeyboard = LocalSoftwareKeyboardController.current
         OutlinedTextField(
@@ -1300,7 +1359,7 @@ internal fun LivePersonPicker(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         LiveAvatar(person, 28.dp)
-                        InvitePersonName(person, compact = true, modifier = Modifier.widthIn(max = 130.dp))
+                        LiveProfileName(person, compact = true, modifier = Modifier.widthIn(max = 130.dp))
                         Icon(Icons.Default.Close, null, Modifier.size(14.dp), tint = CorusColors.Secondary)
                     }
                 }
@@ -1341,7 +1400,7 @@ internal fun LivePersonPicker(
                     ) {
                         LiveAvatar(person, 36.dp)
                         Column(Modifier.weight(1f)) {
-                            InvitePersonName(person)
+                            LiveProfileName(person)
                             person.profile?.displayName?.takeIf(String::isNotBlank)?.let {
                                 LiveText(it, CorusFont.caption, CorusColors.Secondary, lines = 1)
                             }
@@ -1376,7 +1435,7 @@ internal fun LivePersonPicker(
                                 tint = CorusColors.Accent,
                             )
                         }
-                        InvitePersonName(person, compact = true)
+                        LiveProfileName(person, compact = true)
                     }
                 }
             }
@@ -1391,7 +1450,7 @@ internal fun LivePersonPicker(
 }
 
 @Composable
-private fun InvitePersonName(person: LivePerson, compact: Boolean = false, modifier: Modifier = Modifier) {
+internal fun LiveProfileName(person: LivePerson, compact: Boolean = false, modifier: Modifier = Modifier) {
     val profile = person.profile
     UsernameWithFlair(
         username = person.username.removePrefix("@"),

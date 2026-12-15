@@ -282,6 +282,7 @@ fun SearchNavGraph(
                 onNavigateToAlbum = { route -> navController.navigate(route) },
                 onNavigateToDirector = { route -> navController.navigate(route) },
                 onNavigateToTrending = { kind -> navController.navigate(TrendingListRoute(kind)) },
+                onNavigateToLiveNow = { navController.navigate(LiveNowRoute) },
             )
 
         }
@@ -1125,6 +1126,7 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onNavigateToAlbum = { route -> navController.navigate(route) },
             onNavigateToDirector = { route -> navController.navigate(route) },
             onNavigateToTrending = { kind -> navController.navigate(TrendingListRoute(kind)) },
+            onNavigateToLiveNow = { navController.navigate(LiveNowRoute) },
         )
         }
     }
@@ -1143,6 +1145,13 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onBack = { navController.safePopBackStack() },
             onArtist = { navController.navigate(it) },
             onProfile = { navController.navigate(OtherProfileRoute(it)) },
+        )
+    }
+
+    composable<LiveNowRoute> {
+        fm.corus.android.ui.screens.live.LiveNowScreen(
+            onBack = { navController.safePopBackStack() },
+            onProfile = { user -> navController.navigate(user.toOtherProfileRoute()) },
         )
     }
 

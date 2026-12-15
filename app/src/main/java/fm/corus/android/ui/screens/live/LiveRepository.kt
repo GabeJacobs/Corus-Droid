@@ -82,6 +82,7 @@ internal class LiveRepository @Inject constructor(
     val pastRoomsFreeAccessEnabled get() = remoteConfig.livePastRoomsFreeAccessEnabled
     val configRevision get() = remoteConfig.revision
     val listenerStatusEnabled get() = remoteConfig.liveListenerStatusEnabled
+    val instagramShareEnabled get() = remoteConfig.instagramShareEnabled
     val trackProgressEnabled get() = remoteConfig.liveTrackProgressEnabled
     fun hostIsBlocked(uid: String) = users.isUserHidden(uid)
     val blockedAuthors get() = users.blockedIds

@@ -11,6 +11,12 @@ import java.util.Date
 
 class NotificationFilterTest {
 
+    @Test
+    fun liveImmediatelyFollowsTagsAndMentions() {
+        val filters = NotificationFilter.entries
+        assertEquals(filters.indexOf(NotificationFilter.TAGS_AND_MENTIONS) + 1, filters.indexOf(NotificationFilter.LIVE))
+    }
+
     private fun user(id: String) = CymbalUser(
         id = id,
         username = id,

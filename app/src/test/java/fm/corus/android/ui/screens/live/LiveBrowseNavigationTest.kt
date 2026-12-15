@@ -44,6 +44,7 @@ class LiveBrowseNavigationTest {
             this.snapshot = LiveDiscoverySnapshot(emptyList(), 1)
         }
         val vm = mock<LiveViewModel>()
+        whenever(vm.shows).thenReturn(ShowSession().apply { clearAccess(disabledFor = "gabe") })
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = "gabe")))
         whenever(vm.browseModel("gabe", "past", "")).thenReturn(past)
         whenever(vm.browseModel("gabe", "mine", "")).thenReturn(mine)

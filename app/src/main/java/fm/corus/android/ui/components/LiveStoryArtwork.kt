@@ -62,6 +62,9 @@ private const val BADGE = 0xff4774ca.toInt()
 private const val SECONDARY = 0xffd6e5ff.toInt()
 
 internal fun renderLiveStoryBackground(story: LiveStory, theme: LiveStoryTheme, art: Bitmap?): Bitmap =
+    renderLiveStoryBackground(theme, art, story.presenter != null)
+
+internal fun renderLiveStoryBackground(theme: LiveStoryTheme, art: Bitmap?, dj: Boolean): Bitmap =
     Bitmap.createBitmap(WIDTH * SCALE, HEIGHT * SCALE, Bitmap.Config.ARGB_8888).also { bitmap ->
         val canvas = Canvas(bitmap).apply { scale(SCALE.toFloat(), SCALE.toFloat()) }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -88,7 +91,6 @@ internal fun renderLiveStoryBackground(story: LiveStory, theme: LiveStoryTheme, 
             }
             LiveStoryTheme.Navy -> {
                 gradient(intArrayOf(0xff172d58.toInt(), 0xff0c1730.toInt()), diagonal = true)
-                val dj = story.presenter != null
                 glow(if (dj) .22f else .85f, if (dj) .30f else .33f, 285f, 0xf23159a9.toInt())
                 glow(1f, .5f, 240f, 0xb8274485.toInt())
             }
@@ -188,7 +190,7 @@ internal fun renderLiveStory(
     return packLiveStory(backdrop, foreground).also { foreground.recycle() }
 }
 
-private fun packLiveStory(background: Bitmap, foreground: Bitmap): LiveStoryLayers {
+internal fun packLiveStory(background: Bitmap, foreground: Bitmap): LiveStoryLayers {
     val width = foreground.width
     val height = foreground.height
     val pixels = IntArray(width * height)
@@ -216,13 +218,18 @@ private fun packLiveStory(background: Bitmap, foreground: Bitmap): LiveStoryLaye
     val x = (source.exactCenterX() - w / 2).coerceIn(inset.left, maxOf(inset.left, inset.right - w))
     val y = (source.exactCenterY() - h / 2).coerceIn(inset.top, maxOf(inset.top, inset.bottom - h))
     val sticker = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val preview = background.copy(Bitmap.Config.ARGB_8888, true)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     Canvas(sticker).drawBitmap(foreground, source, RectF(
         (x - inset.left) / scale, (y - inset.top) / scale,
         (x + w - inset.left) / scale, (y + h - inset.top) / scale,
     ), paint)
-    Canvas(preview).drawBitmap(sticker, null, inset, paint)
+    return compositeLiveStory(background,sticker)
+}
+
+internal fun compositeLiveStory(background:Bitmap, sticker:Bitmap):LiveStoryLayers {
+    val preview=background.copy(Bitmap.Config.ARGB_8888,true)
+    val inset=RectF(background.width*.125f,background.height*.125f,background.width*.875f,background.height*.875f)
+    Canvas(preview).drawBitmap(sticker,null,inset,Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
     return LiveStoryLayers(background, sticker, preview)
 }
 

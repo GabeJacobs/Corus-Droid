@@ -13,6 +13,7 @@ enum class NotificationFilter(val value: String) {
     COMMENTS("comments"),
     FOLLOWS("follows"),
     TAGS_AND_MENTIONS("tags_and_mentions"),
+    LIVE("live"),
     GIFTS("gifts"),
     RELEASES_AND_CONCERTS("releases_and_concerts");
 
@@ -23,6 +24,7 @@ enum class NotificationFilter(val value: String) {
             COMMENTS -> listOf(NotificationType.COMMENT, NotificationType.REPLY)
             FOLLOWS -> listOf(NotificationType.FOLLOW)
             TAGS_AND_MENTIONS -> listOf(NotificationType.MENTION, NotificationType.TAG)
+            LIVE -> listOf(NotificationType.SCHEDULED)
             GIFTS -> listOf(NotificationType.GIFT, NotificationType.GIFT_THANKS)
             RELEASES_AND_CONCERTS -> listOf(NotificationType.NEW_RELEASE, NotificationType.CONCERT_ANNOUNCEMENT)
         }
@@ -71,6 +73,7 @@ object NotificationFilterVisibility {
                 all.filter { followingIds.contains(it.fromUser.id) }
             }
         }
+        NotificationFilter.LIVE,
         NotificationFilter.COMMENTS,
         NotificationFilter.FOLLOWS,
         NotificationFilter.TAGS_AND_MENTIONS,
