@@ -599,7 +599,7 @@
     <string name="corus_schedule_missing_name">"Add a show name"</string>
     <string name="corus_schedule_missing_visual">"Add a show image or at least one song to the queue."</string>
     <string name="corus_schedule_more_options">"More options"</string>
-    <string name="corus_schedule_my_show">"My show"</string>
+    <string name="corus_schedule_my_show">"My shows"</string>
     <string name="corus_schedule_name">"Show name"</string>
     <string name="corus_schedule_not_now">"Not now"</string>
     <string name="corus_schedule_notify_live">"Notify followers when I go live"</string>

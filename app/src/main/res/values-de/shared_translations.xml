@@ -852,7 +852,7 @@
     <string name="corus_schedule_missing_name">"Füge einen Show-Namen hinzu"</string>
     <string name="corus_schedule_missing_visual">"Füge ein Show-Bild oder mindestens einen Song zur Warteschlange hinzu."</string>
     <string name="corus_schedule_more_options">"Weitere Optionen"</string>
-    <string name="corus_schedule_my_show">"Meine Show"</string>
+    <string name="corus_schedule_my_show">"Meine Shows"</string>
     <string name="corus_schedule_name">"Showname"</string>
     <string name="corus_schedule_not_now">"Nicht jetzt"</string>
     <string name="corus_schedule_notify_live">"Follower beim Live-Start benachrichtigen"</string>

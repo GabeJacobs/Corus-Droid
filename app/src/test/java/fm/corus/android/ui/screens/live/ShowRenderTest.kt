@@ -395,6 +395,46 @@ class ShowRenderTest {
         capture("active-pills", false)
     }
 
+    @Test fun scheduledFilterPills() {
+        val session = ShowSession().apply { account = "host" }
+        var dark by mutableStateOf(false)
+        rule.setContent {
+            CorusContentTheme(dark) {
+                LiveSheet("Scheduled shows", {}, large = true, showCloseButton = true, horizontalContentPadding = 16.dp) {
+                    ShowFilters(session, "host", false, 0)
+                }
+            }
+        }
+        rule.onNodeWithText("My shows").assertDoesNotExist()
+        rule.onNodeWithText("DJ invitations").assertDoesNotExist()
+        rule.runOnIdle { session.updateHost("host", mapOf("show" to show)) }
+        for (night in listOf(false, true)) {
+            rule.runOnIdle { dark = night }
+            rule.onNodeWithText("My shows").performClick().assertIsSelected()
+            rule.onNodeWithText("Night Bus Radio").assertIsDisplayed()
+            capture("personal-$night")
+            val image = android.graphics.BitmapFactory.decodeFile("build/show-renders/personal-$night.png")
+            Assert.assertTrue((0 until image.height).count { y -> (72..132).count { x ->
+                image.getPixel(x, y) == 0xff6495ed.toInt()
+            } > 25 } >= 25)
+        }
+        rule.runOnIdle { session.updateHost("host", mapOf("show" to null)) }
+        rule.onNodeWithText("My shows").assertDoesNotExist()
+        rule.onNodeWithText("All").assertIsSelected()
+    }
+
+    @Test fun combinedPersonalShows() {
+        val now = System.currentTimeMillis()
+        fun dj(id: String, state: String, delta: Long) = show + mapOf("id" to id, "hostId" to "other",
+            "invitation" to state, "startsAt" to now + delta)
+        val pending = dj("first", "pending", 0)
+        val accepted = dj("last", "accepted", 600_000)
+        val rows = listOf(accepted, pending, pending, dj("old", "pending", -1_800_001), dj("no", "declined", 0))
+        Assert.assertEquals(listOf("first", token, "last"), personalShows("host", show, rows, now).map { it["id"] })
+        Assert.assertEquals(2, personalShows("viewer", show, rows, now).size)
+        Assert.assertTrue(personalShows("viewer", show, emptyList(), now).isEmpty())
+    }
+
     @Test fun browseCards() {
         var dark by mutableStateOf(false)
         rule.setContent {

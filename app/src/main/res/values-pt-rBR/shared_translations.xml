@@ -787,7 +787,7 @@
     <string name="corus_schedule_missing_name">"Adicione um nome ao show"</string>
     <string name="corus_schedule_missing_visual">"Adicione uma imagem ao show ou pelo menos uma música à fila."</string>
     <string name="corus_schedule_more_options">"Mais opções"</string>
-    <string name="corus_schedule_my_show">"Meu programa"</string>
+    <string name="corus_schedule_my_show">"Meus programas"</string>
     <string name="corus_schedule_name">"Nome do show"</string>
     <string name="corus_schedule_not_now">"Agora não"</string>
     <string name="corus_schedule_notify_live">"Avisar seguidores quando eu entrar ao vivo"</string>

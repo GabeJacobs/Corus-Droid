@@ -852,7 +852,7 @@
     <string name="corus_schedule_missing_name">"Ajoutez un nom à l’émission"</string>
     <string name="corus_schedule_missing_visual">"Ajoutez une image à l’émission ou au moins un morceau à la file d’attente."</string>
     <string name="corus_schedule_more_options">"Plus d’options"</string>
-    <string name="corus_schedule_my_show">"Mon émission"</string>
+    <string name="corus_schedule_my_show">"Mes émissions"</string>
     <string name="corus_schedule_name">"Nom du show"</string>
     <string name="corus_schedule_not_now">"Plus tard"</string>
     <string name="corus_schedule_notify_live">"Informer mes abonnés quand je passe en direct"</string>

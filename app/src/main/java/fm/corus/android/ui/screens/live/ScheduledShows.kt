@@ -5,6 +5,9 @@ import android.provider.CalendarContract
 import android.util.Base64
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -18,8 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.AnnotatedString
 import fm.corus.android.ui.components.CorusHeaderIconButton
@@ -252,18 +253,90 @@ internal fun ShowRail(session: ShowSession, uid: String, active: Boolean, refres
         ScheduledSectionTitle { session.event("view_all",null,"browse",emptyMap()); all=true }
         key(uid) { ShowList(session,uid,"all",active,refresh,true) }
     }
-    if (all) Dialog({ all=false }) {
-        var scope by remember { mutableStateOf("all") }
-        Surface(shape=RoundedCornerShape(22.dp), color=C.Background) {
-            Column(Modifier.padding(14.dp)) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    mapOf("all" to S.concert_tab_all,"mine" to S.schedule_my_show,"rsvpd" to S.schedule_rsvpd,"dj" to S.schedule_djing).forEach { (k,v) ->
-                        FilterChip(scope==k,{session.event("filter_selected",null,k,emptyMap());scope=k},{Text(stringResource(v), style = CorusFont.captionMedium)})
+    if (all) LiveSheet(stringResource(S.schedule_scheduled), { all = false }, large = true,
+        showCloseButton = true, horizontalContentPadding = 16.dp) {
+        ShowFilters(session, uid, active, refresh)
+    }
+}
+
+internal fun personalShows(uid: String, host: LiveFields?, invited: List<LiveFields>, now: Long): List<LiveFields> =
+    (listOfNotNull(host?.takeIf { it.text("hostId") == uid }) +
+        invited.filter { it.text("invitation") in setOf("pending", "accepted") })
+        .filter { it.text("status") == "scheduled" && it.number("startsAt") + 1_800_000 >= now }
+        .distinctBy { it.text("id") }
+        .sortedWith(compareBy({ it.number("startsAt") }, { it.text("id") }))
+
+@Composable
+internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, refresh: Int,
+                         fetch: suspend (String) -> LiveFields = { cursor ->
+                             showCall(uid, "list", fields = mapOf("scope" to "dj") +
+                                 if (cursor.isEmpty()) emptyMap() else mapOf("cursor" to cursor))
+                         }) {
+    var selected by remember(uid) { mutableStateOf("all") }
+    var invitations by remember(uid) { mutableStateOf(emptyList<LiveFields>()) }
+    var now by remember(uid) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(uid, active, refresh, session.revision) {
+        while (active && session.enabled(uid)) {
+            try {
+                val results = mutableListOf<LiveFields>()
+                val visited = mutableSetOf<String>()
+                var cursor = ""
+                do {
+                    check(visited.add(cursor))
+                    val page = fetch(cursor)
+                    results.addAll(page.rows("shows"))
+                    cursor = page.text("nextCursor")
+                } while (cursor.isNotEmpty())
+                invitations = results
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (unavailable(e)) invitations = emptyList()
+            }
+            now = System.currentTimeMillis()
+            delay(20_000)
+        }
+    }
+    val personal = personalShows(uid, session.mine, invitations, now)
+    val scope = if (selected == "mine" && personal.isEmpty()) "all" else selected
+    LaunchedEffect(selected, personal.isEmpty()) { if (selected == "mine" && personal.isEmpty()) selected = "all" }
+    Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val filters = buildMap {
+            put("all", S.concert_tab_all)
+            if (personal.isNotEmpty()) put("mine", S.schedule_my_show)
+            put("rsvpd", S.schedule_rsvpd)
+        }
+        filters.forEach { (key, label) ->
+            val chosen = scope == key
+            Box(
+                Modifier.heightIn(min = 48.dp).selectable(chosen, role = Role.Tab) {
+                    if (!chosen) {
+                        session.event("filter_selected", null, key, emptyMap())
+                        selected = key
                     }
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.background(if (chosen) C.Accent else C.CardBackground, CircleShape)
+                        .heightIn(min = 34.dp).padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LiveText(stringResource(label), CorusFont.captionMedium, if (chosen) Color.White else C.Text, lines = 1)
                 }
-                key(uid,scope) { ShowList(session,uid,scope,active,refresh,false) }
             }
         }
+    }
+    key(uid,scope) {
+        if (scope == "mine") {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                personal.forEach { show ->
+                    BrowseShowCard(show, uid, false) {
+                        session.source = "list_mine"
+                        session.token = show.text("id")
+                    }
+                }
+            }
+        } else ShowList(session,uid,scope,active,refresh,false)
     }
 }
 
@@ -284,9 +357,9 @@ private fun ShowList(session:ShowSession,uid:String,scope:String,active:Boolean,
                 val updated=mutableListOf<LiveFields>()
                 val visited=mutableSetOf<String>()
                 for (index in 0..page) {
-                    val result = if(scope=="mine") showCall(uid,"getMyScheduledShow") else
+                    val result =
                         showCall(uid,"list",fields=mapOf("scope" to scope) + if(after.isEmpty()) emptyMap() else mapOf("cursor" to after))
-                    val items = if(scope=="mine") listOfNotNull(result["show"].liveFields()) else result.rows("shows")
+                    val items = result.rows("shows")
                     updated.addAll(items)
                     after=result.text("nextCursor")
                     if(after.isEmpty()) break
@@ -573,9 +646,9 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
         } else setlist(room)
         close()
     }
-    Dialog(::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = C.SheetBackground) {
-          Column(Modifier.safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    LiveSheet(null, ::close, large = true, fixedTopGap = 12.dp, horizontalContentPadding = 0.dp,
+        compactTitleSpacing = true) {
+          Column(Modifier.fillMaxSize().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             val detail = current
             if (detail != null) {
                 val host = detail.text("hostId") == uid
@@ -735,7 +808,6 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                 }
             }
           }
-        }
     }
 }
 
