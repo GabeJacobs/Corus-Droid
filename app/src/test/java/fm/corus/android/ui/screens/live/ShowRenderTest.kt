@@ -738,6 +738,28 @@ class ShowRenderTest {
         }
     }
 
+    @Test fun earlyGoLiveFromDetailsOnlyPreparesSetup() {
+        val session = ShowSession().apply { account = "host" }
+        val upcoming = show + mapOf("canStart" to true, "invitation" to null, "revision" to 2)
+        val actions = mutableListOf<String>()
+        var setup: LiveSetup? = null
+        rule.setContent {
+            CorusContentTheme(false) {
+                ShowDetail(session, "host", token, LocalLifecycleOwner.current.lifecycle,
+                    {}, { _, _ -> Assert.fail("Unexpected join") }, { setup = it }, { _, _ -> }) { action, _, _ ->
+                    actions.add(action)
+                    mapOf("show" to upcoming, "roomId" to "FixtureRoom00001")
+                }
+            }
+        }
+        rule.onNodeWithText("Go Live").performClick()
+        rule.runOnIdle {
+            Assert.assertEquals("FixtureRoom00001", setup?.id)
+            Assert.assertEquals(false, setup?.schedule?.get("editing"))
+            Assert.assertEquals(listOf("prepare"), actions.filterNot { it == "get" })
+        }
+    }
+
     @Test fun ownerFooterAndRejoin() {
         val session = ShowSession().apply { account = "host" }
         var status by mutableStateOf("scheduled")

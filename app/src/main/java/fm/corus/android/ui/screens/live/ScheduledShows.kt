@@ -75,7 +75,6 @@ internal class ShowSession(val event:(String,String?,String?,Map<String,Any>)->U
     // A free slot is known only after a successful, account-specific host lookup.
     var hostResolved by mutableStateOf(false)
     var mine by mutableStateOf<LiveFields?>(null)
-    var notifications by mutableStateOf(false)
     var revision by mutableIntStateOf(0)
     // The pager and lazy grid may dispose the Live tab between swipes.
     private var railOwner: String? = null
@@ -109,7 +108,6 @@ internal class ShowSession(val event:(String,String?,String?,Map<String,Any>)->U
         railSnapshot = null
         railOwner = null
         account = null
-        notifications = false
         mine = null
         hostResolved = false
     }
@@ -469,7 +467,6 @@ internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean?,profile:(Strin
                     val policy=showCall(uid,"availability")
                     if (policy.flag("enabled")) {
                         session.account = uid
-                        session.notifications = policy.flag("notificationsEnabled")
                         try {
                             session.updateHost(uid, showCall(uid, "getMyScheduledShow"))
                         } catch (failure: Exception) {
@@ -887,14 +884,9 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                                 notifyFollowers=fresh.flag("notifyLiveFollowers"),invitees=fresh.rows(if(start) "djs" else "invitations").map { LivePerson.parse(it["person"].liveFields() ?: it).copy(uid = it.text("uid")) },
                                 welcome=audio?.let { LiveRecording(Base64.decode(it.text("data"),0),(it["duration"] as Number).toDouble()) }))
                         } }
-                        var early by remember {mutableStateOf(false)}
-                        if(early) AlertDialog({early=false},title={Text(stringResource(S.schedule_early), style = CorusFont.custom(800,16))},
-                            confirmButton={TextButton({early=false;restore(true)}){Text(stringResource(S.corus_live_go_live), style = CorusFont.custom(800,15))}},
-                            dismissButton={TextButton({early=false}){Text(stringResource(S.common_cancel), style = CorusFont.custom(800,15))}})
                         if (status == "scheduled" && show.flag("canStart") && show.waiting(now)) {
                             LivePrimary(stringResource(S.corus_live_go_live), enabled = !busy) {
-                                if (session.notifications && show.number("startsAt") > System.currentTimeMillis()) early = true
-                                else restore(true)
+                                restore(true)
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
