@@ -91,7 +91,17 @@ internal class ShowSession(val event:(String,String?,String?,Map<String,Any>)->U
         railSnapshot = rows
     }
 
+    var cancelledId by mutableStateOf<String?>(null)
+        private set
+
+    fun cancellationSucceeded(id: String) {
+        cancelledId = id
+        if (mine?.text("id") == id) mine = null
+        token = null
+    }
+
     fun clearAccess() {
+        cancelledId = null
         railSnapshot = null
         railOwner = null
         account = null
@@ -199,8 +209,8 @@ private fun GoingBadge() {
 @Composable
 internal fun ScheduledSectionTitle(open:()->Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically) {
-        Icon(Icons.Default.DateRange,null,Modifier.size(21.dp),tint=C.Accent)
-        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Default.DateRange,null,Modifier.size(20.dp),tint=C.Accent)
+        Spacer(Modifier.width(4.dp))
         LiveText(stringResource(S.schedule_scheduled).uppercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
             CorusFont.sectionHeader,C.Secondary,Modifier.weight(1f))
         TextButton(open,contentPadding=PaddingValues(horizontal=4.dp)) {
@@ -264,10 +274,11 @@ internal fun ShowCardCaption(title:String,date:ZonedDateTime,lineup:List<LivePer
 @Composable
 internal fun ShowRail(session: ShowSession, uid: String, active: Boolean, refresh: Int) {
     var all by remember(uid) { mutableStateOf(false) }
-    LaunchedEffect(uid,active) { if(active)session.event("section_viewed",null,"browse",emptyMap()) }
-    Column {
-        ScheduledSectionTitle { session.event("view_all",null,"browse",emptyMap()); all=true }
-        key(uid) { ShowList(session,uid,"all",active,refresh,true) }
+    key(uid) {
+        ShowList(session, uid, "all", active, refresh, true, onViewAll = {
+            session.event("view_all", null, "browse", emptyMap())
+            all = true
+        })
     }
     if (all) LiveSheet(stringResource(S.schedule_scheduled), { all = false }, large = true,
         showCloseButton = true, horizontalContentPadding = 16.dp) {
@@ -359,6 +370,7 @@ internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, ref
 @Composable
 internal fun ShowList(
     session: ShowSession, uid: String, scope: String, active: Boolean, refresh: Int, rail: Boolean,
+    onViewAll: () -> Unit = {},
     load: suspend (LiveFields) -> LiveFields = { showCall(uid, "list", fields = it) },
 ) {
     var rows by remember(session, uid, scope, rail) {
@@ -405,21 +417,32 @@ internal fun ShowList(
             delay(20000)
         }
     }
+    val visibleRows = rows?.filterNot { it.text("id") == session.cancelledId }
+    // Keep polling while hidden so a newly scheduled show can bring the section back.
+    if (rail && visibleRows.isNullOrEmpty() && cursor.isEmpty() && !failed) return
     val body: @Composable () -> Unit = {
-        rows.orEmpty().forEach { show ->
+        visibleRows.orEmpty().forEach { show ->
             BrowseShowCard(show,uid,rail) {
                 session.source=if(rail)"browse" else "list_$scope"
                 session.token=show.text("id")
             }
         }
         if(failed || (!rail && cursor.isNotEmpty())) TextButton({page++},enabled=!busy) { Text(stringResource(if(failed) S.gift_try_again else S.schedule_view_all), style = CorusFont.custom(800,15)) }
-        else if (rows?.isEmpty() == true) Text(stringResource(S.schedule_empty), style = CorusFont.body)
+        else if (!rail && visibleRows?.isEmpty() == true) Text(stringResource(S.schedule_empty), style = CorusFont.body)
         else if (rows == null) {
             Box(Modifier.width(showCardWidth()).height(208.dp)
                 .background(C.CardBackground, RoundedCornerShape(18.dp)))
         }
     }
-    if(rail) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(12.dp)) { body() }
+    if (rail) {
+        LaunchedEffect(uid, active) {
+            if (active) session.event("section_viewed", null, "browse", emptyMap())
+        }
+        Column(Modifier.padding(bottom = 6.dp)) {
+            ScheduledSectionTitle(onViewAll)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) { body() }
+        }
+    }
     else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) { body() }
 }
 
@@ -837,7 +860,10 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                             TextButton({cancel=true},Modifier.weight(1f),enabled=!busy){Text(stringResource(S.schedule_cancel_show), color = MaterialTheme.colorScheme.error, style = CorusFont.custom(800,15))}
                         }
                         if(cancel) AlertDialog({cancel=false},title={Text(stringResource(S.schedule_cancel_show), style = CorusFont.custom(800,16))},text={Text(show.text("title"), style = CorusFont.body)},
-                            confirmButton={TextButton({cancel=false;act{request("cancel",id,emptyMap())}}){Text(stringResource(S.schedule_cancel_show), style = CorusFont.custom(800,15))}},
+                            confirmButton={TextButton({cancel=false;act {
+                                request("cancel", id, emptyMap())
+                                session.cancellationSucceeded(id)
+                            }}){Text(stringResource(S.schedule_cancel_show), style = CorusFont.custom(800,15))}},
                             dismissButton={TextButton({cancel=false}){Text(stringResource(S.schedule_keep_show), style = CorusFont.custom(800,15))}})
                     }
                 }

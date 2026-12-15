@@ -487,6 +487,42 @@ class ShowRenderTest {
         Assert.assertEquals(listOf(visits), calls)
     }
 
+    @Test fun exploreHeaderSpacingWithAndWithoutShows() {
+        val session = ShowSession().apply { account = "viewer"; rememberRail("viewer", listOf(show)) }
+        val room = LiveRoom("room", mapOf("title" to "Live fixture", "hostId" to "host", "hostUsername" to "host"))
+        val snapshot = LiveDiscoverySnapshotState().apply {
+            snapshot = LiveDiscoverySnapshot(listOf(LiveDiscoverySnapshotEntry(room, emptyList(), 1, 2)), 1L)
+        }
+        val model = LiveBrowsePageState().apply {
+            loaded = true
+            rooms = listOf(LivePastRoom(room, emptyList(), 5))
+        }
+        val vm = mock<LiveViewModel>()
+        whenever(vm.state).thenReturn(kotlinx.coroutines.flow.MutableStateFlow(LiveUiState(uid = "viewer")))
+        whenever(vm.shows).thenReturn(session)
+        whenever(vm.discoverySnapshotModel("viewer", "")).thenReturn(snapshot)
+        whenever(vm.browseModel("viewer", "past", "")).thenReturn(model)
+        val nav = LiveNavigation(LiveNavigationState(null, false, emptyList(), emptyMap(),
+            trendingRooms = emptyList(), showGoLive = false, canOpenSetup = true, mixedSaves = null,
+            mixedSavesLoading = false, mixedSavesHasMore = false, mixedSavesFailed = false), vm, {})
+        var dark by mutableStateOf(false)
+        rule.setContent {
+            CorusContentTheme(dark) {
+                CompositionLocalProvider(LocalLiveNavigation provides nav) {
+                    Surface { LiveBrowseScreen("", androidx.compose.foundation.lazy.grid.rememberLazyGridState(), false) }
+                }
+            }
+        }
+        rule.onNodeWithText("SCHEDULED SHOWS").assertIsDisplayed()
+        capture("explore-with-shows", false)
+        rule.runOnIdle { session.cancellationSucceeded(token) }
+        rule.onNodeWithText("SCHEDULED SHOWS").assertDoesNotExist()
+        rule.onNodeWithText("PAST SHOWS").assertIsDisplayed()
+        capture("explore-no-shows", false)
+        rule.runOnIdle { dark = true }
+        capture("explore-no-shows-dark", false)
+    }
+
     @Test fun scheduledRailSurvivesTabRecreationUntilFreshResult() {
         val session = ShowSession().apply { account = "viewer" }
         var visible by mutableStateOf(true)
@@ -514,7 +550,19 @@ class ShowRenderTest {
             refresh++
         }
         rule.runOnIdle { result.complete(mapOf("shows" to emptyList<LiveFields>())) }
-        rule.onNodeWithText("No scheduled shows yet").assertIsDisplayed()
+        rule.onNodeWithText("No scheduled shows yet").assertDoesNotExist()
+        rule.onNodeWithText("SCHEDULED SHOWS").assertDoesNotExist()
+        rule.onNodeWithText("View all").assertDoesNotExist()
+        rule.onNodeWithText("Night Bus Radio").assertDoesNotExist()
+        rule.runOnIdle {
+            result = kotlinx.coroutines.CompletableDeferred()
+            refresh++
+        }
+        rule.runOnIdle { result.complete(mapOf("shows" to listOf(show))) }
+        rule.onNodeWithText("View all").assertIsDisplayed()
+        rule.onNodeWithText("Night Bus Radio").assertIsDisplayed()
+        rule.runOnIdle { session.cancellationSucceeded(token) }
+        rule.onNodeWithText("View all").assertDoesNotExist()
         rule.onNodeWithText("Night Bus Radio").assertDoesNotExist()
         rule.runOnIdle {
             session.rememberRail("viewer", listOf(show))
@@ -607,6 +655,49 @@ class ShowRenderTest {
         Assert.assertEquals(before, count.getUnclippedBoundsInRoot().left)
         capture("attendees-loaded")
     }
+    @Test fun cancelFromDetailsDismissesOnlyAfterSuccess() {
+        val session = ShowSession().apply { account = "host"; mine = show }
+        session.token = token
+        var attempts = 0
+        val success = kotlinx.coroutines.CompletableDeferred<LiveFields>()
+        rule.setContent {
+            CorusContentTheme(false) {
+                if (session.token != null) ShowDetail(session, "host", token, LocalLifecycleOwner.current.lifecycle,
+                    {}, { _, _ -> }, {}, { _, _ -> }) { action, id, _ ->
+                    if (action == "cancel") {
+                        Assert.assertEquals(token, id)
+                        if (++attempts == 1) throw java.io.IOException()
+                        success.await()
+                    } else mapOf("show" to show)
+                }
+            }
+        }
+        val cancel = rule.onNodeWithText("Cancel show")
+        cancel.performClick()
+        rule.onNodeWithText("Keep show").performClick()
+        rule.runOnIdle { Assert.assertEquals(0, attempts) }
+        val confirm = rule.onNode(hasText("Cancel show") and hasClickAction() and hasAnyAncestor(hasAnyDescendant(hasText("Keep show"))))
+        cancel.performClick()
+        confirm.performClick()
+        rule.runOnIdle {
+            Assert.assertEquals(1, attempts)
+            Assert.assertEquals(token, session.token)
+            Assert.assertEquals(show, session.mine)
+        }
+        cancel.performClick()
+        confirm.performClick()
+        rule.runOnIdle {
+            Assert.assertEquals(token, session.token)
+            success.complete(emptyMap())
+        }
+        cancel.assertDoesNotExist()
+        rule.runOnIdle {
+            Assert.assertNull(session.token)
+            Assert.assertNull(session.mine)
+            Assert.assertEquals(1, session.revision)
+        }
+    }
+
     @Test fun ownerFooterAndRejoin() {
         val session = ShowSession().apply { account = "host" }
         var status by mutableStateOf("scheduled")

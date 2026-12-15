@@ -323,7 +323,10 @@ internal fun ScheduledShowEditor(
         }
         Panel.CANCEL -> AlertDialog({ panel = null }, title = { Text(stringResource(S.schedule_cancel_confirm), style = F.custom(800,16)) },
             confirmButton = { TextButton({ panel = null; perform {
-                submit("cancel", id, emptyMap()); vm.shows.revision++; vm.shows.token = null; back()
+                submit("cancel", id, emptyMap())
+                vm.shows.cancellationSucceeded(id)
+                vm.shows.revision++
+                back()
             } }) { Text(stringResource(S.schedule_cancel_show), style = F.custom(800,15)) } },
             dismissButton = { TextButton({ panel = null }) { Text(stringResource(S.schedule_keep_show), style = F.custom(800,15)) } })
         null -> Unit

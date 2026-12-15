@@ -237,11 +237,10 @@ internal fun LiveBrowseScreen(
             }
         },
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp,
-            top = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            top = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!hasConfirmedNoLiveRooms) item(key = "live-actions", span = { GridItemSpan(maxLineSpan) }) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 12.dp).heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (active.isNotEmpty() || completeSnapshot == null) {
                     LiveBrowseDot(isActive)
@@ -249,18 +248,22 @@ internal fun LiveBrowseScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 if (showAllLive && !expandedLive) TextButton({expandedLive=true}) {
-                    Text(stringResource(CorusStrings.schedule_view_all))
+                    LiveText(stringResource(CorusStrings.schedule_view_all), CorusFont.caption, CorusColors.Accent)
                 }
                 if (!scheduling) goLiveButton()
             }
         }
         if (active.isNotEmpty()) {
-            items(if (showAllLive && !expandedLive) active.take(3) else active, key = { "active-${it.room.id}" }, span = { GridItemSpan(maxLineSpan) }) { entry ->
+            val shown = if (showAllLive && !expandedLive) active.take(3) else active
+            items(shown, key = { "active-${it.room.id}" }, span = { GridItemSpan(maxLineSpan) }) { entry ->
                 val room = entry.room
-                LiveBrowseActiveCard(
-                    room, entry.peopleCount, scheduling = scheduling, previews = entry.previews, listeningFriend = entry.listeningFriend,
-                    previewPeople = if (entry.rosterPreviewAvailable) ({ if (rosterRoom == null) rosterRoom = entry }) else null,
-                ) { openRoom(room) }
+                // Header controls are 48dp tall. Six extra dp puts their center 30dp below the card.
+                Box(Modifier.padding(bottom = if (entry == shown.last()) 6.dp else 10.dp)) {
+                    LiveBrowseActiveCard(
+                        room, entry.peopleCount, scheduling = scheduling, previews = entry.previews, listeningFriend = entry.listeningFriend,
+                        previewPeople = if (entry.rosterPreviewAvailable) ({ if (rosterRoom == null) rosterRoom = entry }) else null,
+                    ) { openRoom(room) }
+                }
             }
         } else if (completeSnapshot == null && !activeSnapshot.failed) {
             item(key = "active-loading", span = { GridItemSpan(maxLineSpan) }) { LiveBrowseActiveSkeleton() }
@@ -278,8 +281,8 @@ internal fun LiveBrowseScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     TextButton(onClick = { menu = true }, contentPadding = PaddingValues(vertical = 8.dp)) {
-                        Icon(Icons.Default.History, null, tint = CorusColors.Accent)
-                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Default.History, null, Modifier.size(20.dp), tint = CorusColors.Accent)
+                        Spacer(Modifier.width(4.dp))
                         LiveText(stringResource(if (mine) ownedTitle else pastTitle).uppercase(), CorusFont.sectionHeader, CorusColors.Secondary)
                         Icon(Icons.Default.ExpandMore, null, tint = CorusColors.Secondary)
                     }
@@ -295,13 +298,13 @@ internal fun LiveBrowseScreen(
             }
         }
         items(model.rooms, key = { "past-${it.room.id}" }) { entry ->
-            LiveBrowsePastCard(entry, Modifier.graphicsLayer { alpha = pastRoomAlpha.value }) {
+            LiveBrowsePastCard(entry, Modifier.padding(bottom = 12.dp).graphicsLayer { alpha = pastRoomAlpha.value }) {
                 vm.openPastRoom(entry.room)
             }
         }
         if ((!model.loaded && !model.failed) || model.cursor != null && !model.failed) {
             items(if (columns == 2) 4 else 3, key = { "loading-$it" }) { index ->
-                LiveBrowseSkeleton()
+                Box(Modifier.padding(bottom = 12.dp)) { LiveBrowseSkeleton() }
                 if (index == 0) LaunchedEffect(model, isActive, model.cursor, model.loaded) {
                     if (isActive && model.loaded && model.cursor != null) {
                         snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == "loading-0" } }
