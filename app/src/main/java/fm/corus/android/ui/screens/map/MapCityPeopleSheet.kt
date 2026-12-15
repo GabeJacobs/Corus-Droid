@@ -1,9 +1,8 @@
 package fm.corus.android.ui.screens.map
 
 import fm.corus.android.ui.components.CorusSheetTheme
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.rememberSplineBasedDecay
+import fm.corus.android.ui.components.dismissKeyboardOnDownwardDrag
+import fm.corus.android.ui.components.rememberGuardedDetentState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -108,24 +107,14 @@ internal fun MapCityPeopleSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
-    val decay = rememberSplineBasedDecay<Float>()
-    val velocityThresholdPx = with(density) { 125.dp.toPx() }
     val dismissVelocityThresholdPx = with(density) { 300.dp.toPx() }
-    val state = remember {
-        AnchoredDraggableState(
-            initialValue = initialValue,
-            positionalThreshold = { distance -> distance * 0.5f },
-            velocityThreshold = { velocityThresholdPx },
-            snapAnimationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
-            decayAnimationSpec = decay,
-        )
-    }
+    val state = rememberGuardedDetentState(initialValue, MapCitySheetValue.Peek)
     val scope = rememberCoroutineScope()
     val nestedScroll = remember(state, dismissVelocityThresholdPx) {
         mapCitySheetNestedScrollConnection(state, dismissVelocityThresholdPx)
     }
 
-    val current = state.currentValue
+    val current = state.settledValue
     LaunchedEffect(current) {
         if (current == MapCitySheetValue.Hidden) onDismiss()
         else onDetentChanged(current)
@@ -149,6 +138,7 @@ internal fun MapCityPeopleSheet(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .dismissKeyboardOnDownwardDrag()
                 .nestedScroll(nestedScroll)
                 .anchoredDraggable(state, Orientation.Vertical)
                 .mapCitySheetPanelHeight(state)
@@ -258,14 +248,14 @@ private fun mapCitySheetNestedScrollConnection(
         if (!mapCitySheetTakesLeftoverFling(consumed.y) && available.y > 0f) {
             // Never leave the panel stranded between its expanded and peek
             // anchors when part of the drag reached the sheet before the fling.
-            state.animateTo(state.currentValue)
+            state.animateTo(state.settledValue)
             return available
         }
         if (available.y > dismissVelocityThresholdPx &&
-            state.currentValue != MapCitySheetValue.Hidden &&
-            state.anchors.hasAnchorFor(MapCitySheetValue.Hidden)
+            state.settledValue == MapCitySheetValue.Expanded &&
+            state.anchors.hasAnchorFor(MapCitySheetValue.Peek)
         ) {
-            state.animateTo(mapCitySheetNextDown(state.currentValue))
+            state.animateTo(mapCitySheetNextDown(state.settledValue))
         } else {
             state.settle(available.y)
         }

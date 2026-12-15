@@ -669,7 +669,6 @@ internal fun LiveSetupQueueEditor(
         large = true,
         done = commit,
         sheetToolbar = true,
-        guardDismissGestures = true,
         horizontalContentPadding = 0.dp,
     ) {
         val dragPreview = remember { mutableStateOf<LiveQueueDrag?>(null) }
@@ -880,7 +879,7 @@ internal fun LiveSongPicker(
     prepareBeforeChoosing: Boolean = true,
     choose: (LiveTrack) -> Unit,
 ) {
-    LiveSheet(title, close, large = true, done = close, dismissKeyboardFromHeader = true, horizontalContentPadding = 0.dp, guardDismissGestures = true) {
+    LiveSheet(title, close, large = true, done = close, dismissKeyboardFromHeader = true, horizontalContentPadding = 0.dp) {
         val dragPreview = remember { mutableStateOf<LiveQueueDrag?>(null) }
         val animateRemoval = rememberLiveQueueRemoval(editableQueue?.toList() ?: emptyList())
         LiveSongPickerContent(vm, choose, queued = queued, canAdd = canAdd, horizontalPadding = 20.dp,

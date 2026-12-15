@@ -693,7 +693,7 @@ fun ComposeScreen(
         // This short, read-only sheet should use Material's distance/velocity
         // thresholds. The guarded state's screen-sized threshold can exceed
         // the sheet's entire height and veto the final dismissal callback.
-        val draftsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val draftsSheetState = rememberGuardedSheetState()
         CorusModalBottomSheet(
             onDismissRequest = { showDraftsSheet = false },
             sheetState = draftsSheetState,

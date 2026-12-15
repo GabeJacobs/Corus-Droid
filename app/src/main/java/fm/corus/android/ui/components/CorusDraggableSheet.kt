@@ -112,19 +112,30 @@ class CorusSheetState internal constructor(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun rememberCorusSheetState(): CorusSheetState {
-    val density = LocalDensity.current
+    val draggable = rememberGuardedDetentState(CorusSheetValue.Hidden, CorusSheetValue.PartiallyExpanded)
+    return remember(draggable) { CorusSheetState(draggable) }
+}
+
+/** Below the middle stop, require distance even on a fast flick. Half of the
+ * remaining travel is about a quarter of the screen for both sheet sizes. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun <T : Any> rememberGuardedDetentState(initial: T, peek: T): AnchoredDraggableState<T> {
     val decay = rememberSplineBasedDecay<Float>()
-    val velocityThresholdPx = with(density) { 125.dp.toPx() }
-    val draggable = remember {
-        AnchoredDraggableState(
-            initialValue = CorusSheetValue.Hidden,
+    val velocityThresholdPx = with(LocalDensity.current) { 125.dp.toPx() }
+    return remember(velocityThresholdPx, peek) {
+        lateinit var state: AnchoredDraggableState<T>
+        state = AnchoredDraggableState(
+            initialValue = initial,
             positionalThreshold = { distance -> distance * 0.5f },
-            velocityThreshold = { velocityThresholdPx },
+            velocityThreshold = {
+                if (state.offset > state.anchors.positionOf(peek)) Float.MAX_VALUE else velocityThresholdPx
+            },
             snapAnimationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
             decayAnimationSpec = decay,
         )
+        state
     }
-    return remember { CorusSheetState(draggable) }
 }
 
 /**
@@ -180,8 +191,8 @@ fun CorusDraggableSheet(
     // of everything (it is hosted at the app root so it covers the tab bar).
 
     var hasShown by remember { mutableStateOf(false) }
-    LaunchedEffect(state.currentValue) {
-        if (state.currentValue != CorusSheetValue.Hidden) {
+    LaunchedEffect(state.settledValue) {
+        if (state.settledValue != CorusSheetValue.Hidden) {
             hasShown = true
         } else if (hasShown) {
             onDismiss()
@@ -251,9 +262,7 @@ fun CorusDraggableSheet(
                 }
             }
 
-            // A fast downward fling advances exactly one detent: expanded -> peek -> hidden.
-            // This matches the native two-visible-state sheet model and prevents a fling from
-            // either skipping the medium state or parking between anchors.
+            // Velocity can collapse the sheet to peek. Dismissal requires a deliberate pull.
             val dismissVelocityThresholdPx = with(density) { 300.dp.toPx() }
             val nestedScroll = remember(state, dismissVelocityThresholdPx) {
                 sheetNestedScrollConnection(state, dismissVelocityThresholdPx)
@@ -265,6 +274,7 @@ fun CorusDraggableSheet(
                 modifier = modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .dismissKeyboardOnDownwardDrag()
                     .nestedScroll(nestedScroll)
                     .anchoredDraggable(state, Orientation.Vertical)
                     // Panel height = visible region (containerHeight - offset), bottom-
@@ -365,16 +375,14 @@ private fun sheetNestedScrollConnection(
             // Some of the finger drag may already have reached the sheet before
             // the child fling reported its consumed velocity. Return to the
             // settled detent instead of leaving the panel between anchors.
-            state.animateTo(state.currentValue)
+            state.animateTo(state.settledValue)
             return available
         }
-        // Fast downward flick -> exactly one lower detent. A slower release
-        // settles to the nearest anchor based on drag distance.
         if (available.y > dismissVelocityThresholdPx &&
-            state.currentValue != CorusSheetValue.Hidden &&
-            state.anchors.hasAnchorFor(CorusSheetValue.Hidden)
+            state.settledValue == CorusSheetValue.Expanded &&
+            state.anchors.hasAnchorFor(CorusSheetValue.PartiallyExpanded)
         ) {
-            state.animateTo(corusSheetNextDown(state.currentValue))
+            state.animateTo(corusSheetNextDown(state.settledValue))
         } else {
             state.settle(available.y)
         }

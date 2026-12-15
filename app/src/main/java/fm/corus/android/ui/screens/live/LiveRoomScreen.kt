@@ -2309,7 +2309,6 @@ private fun RoomQueueEditor(room: LiveRoom, state: LiveUiState, vm: LiveViewMode
     LiveSheet(
         if (hosting) stringResource(CorusStrings.full_player_queue_title) else stringResource(R.string.live_my_queue),
         done, large = true, done = done, sheetToolbar = true, dismissKeyboardFromHeader = true,
-        guardDismissGestures = true,
     ) {
         LiveSongPickerContent(
             vm,

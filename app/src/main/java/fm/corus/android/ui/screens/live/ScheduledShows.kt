@@ -588,7 +588,7 @@ internal fun HostStartSheet(
         delay(show.number("startsAt") + 1_800_001L - System.currentTimeMillis())
         close()
     }
-    LiveSheet(null, close, dismissEnabled = !busy, guardDismissGestures = true,
+    LiveSheet(null, close, dismissEnabled = !busy,
         compactTitleSpacing = true, horizontalContentPadding = 0.dp) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -888,7 +888,6 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
         close()
     }
     LiveSheet(null, ::close, large = true, fixedTopGap = 12.dp, horizontalContentPadding = 0.dp,
-        guardDismissGestures = true,
         compactTitleSpacing = true) {
           Column(Modifier.fillMaxSize().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             val detail = current

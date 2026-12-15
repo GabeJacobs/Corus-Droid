@@ -484,6 +484,34 @@ class ShowRenderTest {
         rule.onNodeWithText("No scheduled shows yet").assertIsDisplayed()
     }
 
+    @Test @Config(sdk = [35], qualifiers = "en-rUS-w393dp-h800dp")
+    fun scheduledShowsKeepsFilterAfterShortFlickAndClosesOnLongDrag() {
+        val session = ShowSession().apply { account = "host"; mine = show }
+        var visible by mutableStateOf(true)
+        rule.setContent {
+            CorusContentTheme(false) {
+                if (visible) LiveSheet("Scheduled shows", { visible = false }, large = true,
+                    showCloseButton = true, horizontalContentPadding = 16.dp) {
+                    ShowFilters(session, "host", false, 0)
+                }
+            }
+        }
+        rule.onNodeWithText("My shows").performClick()
+        rule.mainClock.advanceTimeBy(1200)
+        val sheet = rule.onNodeWithText("Scheduled shows")
+        sheet.performTouchInput {
+            swipe(center, center.copy(y = center.y + 140f), durationMillis = 80)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("My shows").assertIsSelected()
+        rule.onNodeWithText("Night Bus Radio").assertIsDisplayed()
+        sheet.performTouchInput {
+            swipe(center, center.copy(y = center.y + 640f), durationMillis = 300)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Scheduled shows").assertDoesNotExist()
+    }
+
     @Test fun scheduledFilterPills() {
         val session = ShowSession().apply { account = "host" }
         var dark by mutableStateOf(false)

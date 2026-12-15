@@ -224,7 +224,6 @@ internal fun LiveSheet(
     dismissEnabled: Boolean = true,
     showCloseButton: Boolean = false,
     allowSwipeDismiss: Boolean = true,
-    guardDismissGestures: Boolean = false,
     compactTitleSpacing: Boolean = false,
     onHeaderPull: (() -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
@@ -240,17 +239,10 @@ internal fun LiveSheet(
     val confirmDismiss: (SheetValue) -> Boolean = {
         it != SheetValue.Hidden || (canDismiss && canSwipeDismiss)
     }
-    val sheetState = if (guardDismissGestures) {
-        rememberGuardedSheetState(
-            skipPartiallyExpanded = !startsHalfExpanded,
-            confirmValueChange = confirmDismiss,
-        )
-    } else {
-        rememberModalBottomSheetState(
-            skipPartiallyExpanded = !startsHalfExpanded,
-            confirmValueChange = confirmDismiss,
-        )
-    }
+    val sheetState = rememberGuardedSheetState(
+        skipPartiallyExpanded = !startsHalfExpanded,
+        confirmValueChange = confirmDismiss,
+    )
     CorusModalBottomSheet(
         onDismissRequest = { if (canDismiss) close() },
         modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))

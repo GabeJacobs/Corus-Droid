@@ -29,7 +29,7 @@ class LiveQueueSheetDismissTest {
         compose.setContent {
             var visible by remember { mutableStateOf(true) }
             val dismiss = { visible = false; close() }
-            if (visible) LiveSheet("Queue", dismiss, large = true, done = dismiss, guardDismissGestures = true) {
+            if (visible) LiveSheet("Queue", dismiss, large = true, done = dismiss) {
                 Box(Modifier.fillMaxWidth().height(600.dp).testTag("queue-content"))
             }
         }
@@ -42,7 +42,7 @@ class LiveQueueSheetDismissTest {
         var dismissed = 0
         showQueue { dismissed++ }
         compose.onNodeWithTag("queue-content").performTouchInput {
-            swipe(Offset(center.x, 20f), Offset(center.x, 55f), durationMillis = 80)
+            swipe(Offset(center.x, 20f), Offset(center.x, 160f), durationMillis = 80)
         }
         compose.waitForIdle()
         compose.onNodeWithText("Queue").assertIsDisplayed()

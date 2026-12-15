@@ -1,5 +1,7 @@
 package fm.corus.android.ui.screens.auth
 
+import fm.corus.android.ui.components.CorusModalBottomSheet
+import fm.corus.android.ui.components.rememberGuardedSheetState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -218,8 +220,8 @@ internal fun RevisedTasteSuggestionsContent(
         }
     }
     if (showAll) {
-        ModalBottomSheet(onDismissRequest = { showAll = false }, containerColor = CorusColors.Background,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        CorusModalBottomSheet(onDismissRequest = { showAll = false }, containerColor = CorusColors.Background,
+            sheetState = rememberGuardedSheetState()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = CorusSpacing.lg), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(CorusStrings.feed_mode_taste_matches), style = CorusFont.displayName, color = CorusColors.Text, modifier = Modifier.weight(1f))
                 TextButton(onClick = { showAll = false }) { Text(stringResource(CorusStrings.done_finish)) }

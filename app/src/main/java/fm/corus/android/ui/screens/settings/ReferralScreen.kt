@@ -2,6 +2,8 @@
 
 package fm.corus.android.ui.screens.settings
 
+import fm.corus.android.ui.components.CorusModalBottomSheet
+import fm.corus.android.ui.components.rememberGuardedSheetState
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -416,10 +418,10 @@ fun ReferralScreen(
             haptics.notification()
         }
     }
-    ModalBottomSheet(
+    CorusModalBottomSheet(
         onDismissRequest = onClose,
         containerColor = CorusColors.Background,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberGuardedSheetState(),
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
     ) {
         BackHandler(enabled = history) { history = false }
@@ -867,10 +869,10 @@ fun ReferralRedemptionSheet(onClose: () -> Unit) {
             ReferralService.dismissWelcome()
         }
     }
-    ModalBottomSheet(
+    CorusModalBottomSheet(
         onDismissRequest = onClose,
         containerColor = CorusColors.Background,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberGuardedSheetState(),
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.75f).navigationBarsPadding()) {
             Row(

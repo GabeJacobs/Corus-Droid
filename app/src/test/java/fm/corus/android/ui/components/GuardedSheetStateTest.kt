@@ -1,6 +1,8 @@
 package fm.corus.android.ui.components
 
 import android.app.Application
+import androidx.compose.foundation.layout.fillMaxSize
+import fm.corus.android.ui.screens.map.MapCityPeopleSheet
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,6 +28,33 @@ import androidx.compose.ui.test.junit4.createComposeRule
 @Config(application = Application::class, sdk = [35])
 class GuardedSheetStateTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun commentsRequireDistanceToDismiss() = checkDetentSheet(false)
+    @Test fun cityPeopleRequireDistanceToDismiss() = checkDetentSheet(true)
+
+    private fun checkDetentSheet(city: Boolean) {
+        var dismissed = 0
+        compose.setContent {
+            val content = Modifier.fillMaxSize().testTag("panel")
+            if (city) {
+                MapCityPeopleSheet(onDismiss = { dismissed++ }, onHeightChanged = {}) { Box(content) }
+            } else {
+                CorusDraggableSheet(onDismiss = { dismissed++ }, sheetState = rememberCorusSheetState()) { Box(content) }
+            }
+        }
+        compose.waitForIdle()
+        val panel = compose.onNodeWithTag("panel", useUnmergedTree = true)
+        panel.performTouchInput {
+            swipe(percentOffset(.5f, .05f), percentOffset(.5f, .35f), durationMillis = 80)
+        }
+        compose.waitForIdle()
+        assertEquals(0, dismissed)
+        panel.performTouchInput {
+            swipe(percentOffset(.5f, .05f), percentOffset(.5f, .95f), durationMillis = 300)
+        }
+        compose.waitForIdle()
+        assertEquals(1, dismissed)
+    }
 
     @Test fun shortDragIsRejectedAndDeliberateDragCanDismiss() {
         lateinit var state: SheetState
