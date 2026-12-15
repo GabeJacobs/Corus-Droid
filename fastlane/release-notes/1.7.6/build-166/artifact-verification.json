@@ -1,0 +1,14 @@
+{
+  "source_commit": "f823b9d07cfe7baa7e0a833e6eefdd77cfe0db8e",
+  "archive_path": "app/release/1.7.6-166/Corus-1.7.6-166.aab",
+  "sha256": "9bafa7978cf45438c0ebb3194c8c8e53f9441869c856f2be72de9e2ccd034708",
+  "size_bytes": 99937162,
+  "jarsigner": "verified",
+  "r8": [
+    "configuration.txt",
+    "mapping.txt",
+    "resources.txt",
+    "seeds.txt",
+    "usage.txt"
+  ]
+}

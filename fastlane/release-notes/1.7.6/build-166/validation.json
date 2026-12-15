@@ -1,0 +1,27 @@
+{
+  "release_build": "bundleRelease passed",
+  "release_lint": "lintVitalRelease passed",
+  "signature": "jarsigner verified; self-signed, untimestamped; signer matches 165",
+  "unit_tests_passed": {
+    "fm.corus.android.ui.screens.auth.RelationshipWarmupTest": 3,
+    "fm.corus.android.ui.screens.messaging.GroupMentionTest": 2,
+    "fm.corus.android.ui.screens.live.LiveBackgroundDiscoveryTest": 1,
+    "fm.corus.android.ui.screens.live.LiveQueueReorderTest": 7,
+    "fm.corus.android.ui.components.AvatarCropViewTest": 6,
+    "fm.corus.android.ui.components.FullScreenPhotoViewerTest": 16,
+    "fm.corus.android.ui.screens.messaging.MessageAuthorTest": 1,
+    "fm.corus.android.ui.components.PhotoViewerTransformTest": 11,
+    "fm.corus.android.domain.AppleMusicAuthorizationTest": 6
+  },
+  "full_suite_run": false,
+  "device_testing": "Earlier debug Android 16 emulator photo tests passed (3). Release bundle not installed on a device.",
+  "publishing_overview": {
+    "recorded_at": "2026-12-15T16:40:46.407063-05:00",
+    "section": "Changes in review",
+    "production_release": "1.7.6",
+    "rollout": "Start staged rollout at 25%",
+    "managed_publishing": "off",
+    "automated_quick_checks": "running",
+    "review_handoff": "Queued for review when quick checks complete successfully."
+  }
+}

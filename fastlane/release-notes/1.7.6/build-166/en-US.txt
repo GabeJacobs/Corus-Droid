@@ -1,0 +1,5 @@
+You can now mute notifications for individual conversations and group chats. It’s also easier to @mention people in a group chat.
+
+We fixed crashes that could happen when choosing large photos or reordering the queue in Corus Live.
+
+Send feedback to help@corus.fm. Enjoy!

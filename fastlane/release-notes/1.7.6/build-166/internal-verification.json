@@ -1,0 +1,32 @@
+{
+  "verified_at": "2026-12-15T21:40:04.976937+00:00",
+  "internal": {
+    "track": "internal",
+    "releases": [
+      {
+        "name": "1.7.6",
+        "versionCodes": [
+          "166"
+        ],
+        "releaseNotes": [
+          {
+            "language": "en-US",
+            "text": "You can now mute notifications for individual conversations and group chats. It’s also easier to @mention people in a group chat.\n\nWe fixed crashes that could happen when choosing large photos or reordering the queue in Corus Live.\n\nSend feedback to help@corus.fm. Enjoy!\n"
+          },
+          {
+            "language": "pt-BR",
+            "text": "Agora você pode silenciar as notificações de conversas individuais e em grupo. Também ficou mais fácil mencionar alguém com @ nos grupos.\n\nCorrigimos falhas que podiam fechar o app ao escolher fotos grandes ou reorganizar a fila no Corus Live.\n\nEnvie sugestões para help@corus.fm. Aproveite!\n"
+          }
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "bundle": {
+    "versionCode": 166,
+    "sha1": "e83c9a4a9b94b3c4e793ddd3197bbeb32df93235",
+    "sha256": "9bafa7978cf45438c0ebb3194c8c8e53f9441869c856f2be72de9e2ccd034708"
+  },
+  "source_commit": "f823b9d07cfe7baa7e0a833e6eefdd77cfe0db8e",
+  "archive_sha256_matches": true
+}

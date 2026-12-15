@@ -1,0 +1,5 @@
+Agora você pode silenciar as notificações de conversas individuais e em grupo. Também ficou mais fácil mencionar alguém com @ nos grupos.
+
+Corrigimos falhas que podiam fechar o app ao escolher fotos grandes ou reorganizar a fila no Corus Live.
+
+Envie sugestões para help@corus.fm. Aproveite!
