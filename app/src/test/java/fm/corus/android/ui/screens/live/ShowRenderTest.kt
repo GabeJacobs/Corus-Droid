@@ -194,15 +194,20 @@ class ShowRenderTest {
         whenever(vm.state).thenReturn(state)
         whenever(vm.shows).thenReturn(session)
         val start = System.currentTimeMillis() - 60000
-        val edit = show + mapOf("startsAt" to start, "canStart" to true, "editing" to true,
+        val edit = show + mapOf("invitations" to listOf(
+            mapOf("uid" to "guest", "status" to "pending"), mapOf("uid" to "dj", "status" to "accepted")),
+            "startsAt" to start, "canStart" to true, "editing" to true,
             "revision" to 7L, "welcomeRevision" to 4L, "notifyScheduledFollowers" to false)
         val track = LiveTrack.parse(mapOf("id" to "am:123", "source" to "applemusic", "title" to "Golden", "durationMs" to 180000))!!
+        fun guest(id: String, name: String) = LivePerson(id, id, null,
+            fm.corus.android.data.model.CymbalUser(id, id, name, isClubMember = true, profileFlair = "heart"))
         val initial = LiveSetup("fixture", schedule = edit, title = "Late set", queue = listOf(track),
-            invitees = listOf(LivePerson("guest", "guest", null)), welcome = LiveRecording(byteArrayOf(1), 1.0))
+            invitees = listOf(guest("guest", "Joe Park"), guest("dj", "Mika Moon")), welcome = LiveRecording(byteArrayOf(1), 1.0))
         val calls = mutableListOf<Triple<String, String?, LiveFields>>()
         var closed = false
+        var dark by mutableStateOf(false)
         rule.setContent {
-            CorusContentTheme(false) {
+            CorusContentTheme(dark) {
                 ScheduledShowEditor(initial, null, vm, true, request = { action, id, fields ->
                     calls.add(Triple(action, id, fields))
                     if (calls.size == 1) throw java.io.IOException()
@@ -210,6 +215,17 @@ class ShowRenderTest {
                 }) { closed = true }
             }
         }
+        rule.onNodeWithText("Accepted").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Invited").assertIsDisplayed()
+        rule.onNodeWithText("When I go live").performScrollTo()
+        rule.onNodeWithText("Mika Moon").assertIsDisplayed()
+        capture("editor-invited-djs", false)
+        rule.runOnIdle { dark = true }
+        capture("editor-invited-djs-dark", false)
+        rule.onNodeWithContentDescription("Remove DJ @dj").performClick()
+        rule.onNodeWithText("Accepted").assertDoesNotExist()
+        rule.onNodeWithText("Invited").assertExists()
+        rule.runOnIdle { Assert.assertTrue(calls.isEmpty()) }
         rule.onNodeWithText("When I go live").performScrollTo().performClick()
         val save = rule.onNodeWithText("Save changes")
         save.assertIsEnabled().performClick()

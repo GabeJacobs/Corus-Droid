@@ -239,23 +239,25 @@ internal fun ScheduledShowEditor(
                 ShowPreview(draft, profile, date, talk, image, cropped, covers)
             }
             Section {
+                Heading(S.schedule_djing)
+                Column(card.background(cardColor)) {
+                    Option(S.corus_live_invite_djs, Icons.Default.PersonAdd) { focus.clearFocus(); panel = Panel.PEOPLE }
+                    if (draft.invitees.isNotEmpty()) {
+                        Line()
+                        EditorDJs(draft.invitees, edit?.rows("invitations").orEmpty(), uid, vm, !busy) { id ->
+                            draft = draft.copy(invitees = draft.invitees.filterNot { it.uid == id })
+                        }
+                    }
+                }
+            }
+            Section {
                 Heading(S.schedule_show_options)
                 Column(card.background(cardColor)) {
-                    Option(S.corus_live_invite_djs, Icons.Default.PersonAdd,
-                        draft.invitees.joinToString { "@"+it.username.trimStart('@') }) { focus.clearFocus(); panel = Panel.PEOPLE }
-                    Line()
                     Option(S.corus_live_welcome_message, Icons.Default.GraphicEq, checked = draft.welcome != null) {
                         focus.clearFocus(); panel = Panel.AUDIO
                     }
                     Line()
                     Preference(S.schedule_talk_show, talk, hint = S.schedule_talk_show_hint) { talk = it }
-                }
-                edit?.rows("invitations")?.forEach { invite ->
-                    Row(Modifier.padding(horizontal = 4.dp)) {
-                        val person = invite["person"].liveFields()?.let(LivePerson::parse)
-                        LiveText(person?.let { "@"+it.username.trimStart('@') } ?: invite.text("uid"), F.caption, C.Secondary, Modifier.weight(1f))
-                        LiveText(if (invite.text("status") == "accepted") "✓" else stringResource(S.schedule_pending), F.caption, C.Secondary)
-                    }
                 }
             }
             Section {
@@ -343,6 +345,50 @@ internal fun ScheduledShowEditor(
 @Composable
 private fun Section(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+}
+
+@Composable
+private fun EditorDJs(
+    people: List<LivePerson>, invitations: List<LiveFields>, uid: String?, vm: LiveViewModel,
+    enabled: Boolean, remove: (String) -> Unit,
+) {
+    var profiles by remember(uid) { mutableStateOf(emptyMap<String, LivePerson>()) }
+    LaunchedEffect(uid, people) {
+        val missing = people.filter { it.profile == null && it.uid !in profiles }.map { it.uid }
+        if (missing.isNotEmpty()) {
+            try {
+                val loaded = vm.listenerProfiles(missing)
+                ensureActive()
+                profiles = profiles + loaded.filter { (id, person) -> id == person.uid && person.profile?.id == id }
+            } catch (e: Exception) { ensureActive() } // Keep the saved identity if offline.
+        }
+    }
+    people.forEach { chosen ->
+        val person = if (chosen.profile != null) chosen else profiles[chosen.uid] ?: chosen
+        val status = when (invitations.firstOrNull { it.text("uid") == chosen.uid }?.text("status")) {
+            "accepted" -> S.schedule_activity_accepted
+            "declined" -> S.schedule_activity_declined
+            "pending" -> S.schedule_pending
+            else -> S.gift_selected
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            LiveAvatar(person, 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LiveProfileName(person)
+                person.profile?.displayName?.takeIf(String::isNotBlank)?.let {
+                    LiveText(it, F.caption, C.Secondary, lines = 1)
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            LiveText(stringResource(status), F.caption, C.Secondary, Modifier.widthIn(max = 100.dp))
+            IconButton(onClick = { remove(chosen.uid) }, enabled = enabled) {
+                Icon(Icons.Default.RemoveCircleOutline, stringResource(S.corus_live_remove_dj) + " @" +
+                    person.username.trimStart('@'), Modifier.size(21.dp), tint = C.Secondary)
+            }
+        }
+    }
 }
 
 @Composable
@@ -495,7 +541,7 @@ private fun Preference(label: Int, value: Boolean, enabled: Boolean = true, hint
 private fun ColumnScope.ShowPreview(draft: LiveSetup, profile: CymbalUser?, date: ZonedDateTime, talk: Boolean,
     image: String?, crop: Bitmap?, covers: List<LiveTrack>, draw: (@Composable () -> Unit)? = null) {
     val host = LivePerson(profile?.id.orEmpty(), profile?.username ?: stringResource(S.schedule_you), profile?.avatarURL)
-    val lineup = listOf(host) + draft.schedule?.rows("djs").orEmpty().map(LivePerson::parse)
+    val lineup = listOf(host) + draft.schedule?.rows("djs").orEmpty().map(LivePerson::parse).filter { dj -> draft.invitees.any { it.uid == dj.uid } }
     val art = draw != null || crop != null || image != null || covers.isNotEmpty()
     val width = showCardWidth()
     Column(Modifier.align(Alignment.CenterHorizontally).width(width).heightIn(min = width * .8f)
