@@ -600,7 +600,8 @@ internal fun LiveRoomScreen(
                             role = if (state.hosting) "host" else if (state.dj != null) "dj" else "listener")
                     },
                     { show(RoomPanel.LISTENERS) }, { show(RoomPanel.LINEUP) },
-                    if (state.hosting || room.roomImageURL != null || room.roomDescription.isNotBlank()) ({ show(RoomPanel.INFO) }) else null)
+                    if (state.hosting || room.roomImageURL != null || room.roomDescription.isNotBlank()) ({ show(RoomPanel.INFO) }) else null,
+                    format = room.takeIf { vm.shows.enabled(state.uid) && (it.talkShow || (it.featured && !it.isPrivate)) })
             }
             val chatRows = remember(state.messages, state.chatOutbox, state.djRequests, state.hosting, state.pendingLikeNotice, room.revision, room.chatEnabled) {
                 state.chatRows
@@ -1925,11 +1926,11 @@ internal fun LiveVoiceMeter(level: Float) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoomStatus(count: Int, showDJButton: Boolean, pinCount: Int, pins: () -> Unit, listeners: () -> Unit, lineup: () -> Unit, info: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider(Modifier.weight(1f), color = CorusColors.Secondary.copy(alpha = .25f))
+internal fun RoomStatus(count: Int, showDJButton: Boolean, pinCount: Int, pins: () -> Unit,
+                        listeners: () -> Unit, lineup: () -> Unit, info: (() -> Unit)?, format: LiveRoom?) {
+    val controls: @Composable () -> Unit = {
         LivePill(count.toString(), listeners, showPeople = true)
         if (showDJButton) LivePill(stringResource(R.string.live_djs), lineup)
         if (info != null) LivePill(stringResource(R.string.live_room_info_button), info)
@@ -1946,7 +1947,26 @@ private fun RoomStatus(count: Int, showDJButton: Boolean, pinCount: Int, pins: (
                 }
             }
         }
-        HorizontalDivider(Modifier.weight(1f), color = CorusColors.Secondary.copy(alpha = .25f))
+    }
+    if (format != null) {
+        // Keep all buttons reachable when translated badges and controls need two lines.
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            Row(Modifier.align(Alignment.CenterVertically), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (format.talkShow) ShowBadge(true)
+                if (format.featured && !format.isPrivate) ShowBadge(false)
+            }
+            FlowRow(Modifier.width(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                controls()
+            }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HorizontalDivider(Modifier.weight(1f), color = CorusColors.Secondary.copy(alpha = .25f))
+            controls()
+            HorizontalDivider(Modifier.weight(1f), color = CorusColors.Secondary.copy(alpha = .25f))
+        }
     }
 }
 

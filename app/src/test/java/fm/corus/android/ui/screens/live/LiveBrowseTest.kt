@@ -73,6 +73,7 @@ class LiveBrowseTest {
         val state = MutableStateFlow(LiveUiState(uid = "viewer", access = access))
         val model = LiveBrowsePageState().apply { loaded = true }
         val vm = mock<LiveViewModel>()
+        whenever(vm.shows).thenReturn(ShowSession())
         whenever(vm.state).thenReturn(state)
         whenever(vm.browseModel("viewer", "past", "")).thenReturn(model)
         whenever(vm.browseModel("viewer", "active", "")).thenReturn(LiveBrowsePageState())
@@ -96,6 +97,7 @@ class LiveBrowseTest {
         val state = MutableStateFlow(LiveUiState(uid = "viewer", access = access, discoveryListenerCounts = mapOf("1" to 0, "2" to 4)))
         val model = LiveBrowsePageState().apply { loaded = true }
         val vm = mock<LiveViewModel>()
+        whenever(vm.shows).thenReturn(ShowSession())
         whenever(vm.state).thenReturn(state)
         whenever(vm.browseModel("viewer", "past", "")).thenReturn(model)
         whenever(vm.browseModel("viewer", "active", "")).thenReturn(LiveBrowsePageState())
@@ -121,6 +123,7 @@ class LiveBrowseTest {
         val vm = mock<LiveViewModel> {
             onBlocking { loadDiscoverySnapshot("") } doSuspendableAnswer { reply.await() }
         }
+        whenever(vm.shows).thenReturn(ShowSession())
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = "viewer", access = access)))
         whenever(vm.browseModel("viewer", "past", "")).thenReturn(LiveBrowsePageState().apply { loaded = true })
         whenever(vm.discoverySnapshotModel("viewer", "")).thenReturn(LiveDiscoverySnapshotState().apply {
@@ -164,6 +167,7 @@ class LiveBrowseTest {
         }
         whenever(vm.rosterCache).thenReturn(LiveRosterCache())
         whenever(vm.rosterConnected).thenReturn(MutableStateFlow(true))
+        whenever(vm.shows).thenReturn(ShowSession())
         whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = "viewer", access = access)))
         whenever(vm.browseModel("viewer", "past", "")).thenReturn(LiveBrowsePageState().apply { loaded = true })
         whenever(vm.discoverySnapshotModel("viewer", "")).thenReturn(LiveDiscoverySnapshotState().apply {

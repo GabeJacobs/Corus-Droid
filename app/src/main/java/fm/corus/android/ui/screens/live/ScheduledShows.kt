@@ -27,6 +27,7 @@ import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.DateRange
@@ -111,16 +112,54 @@ internal fun LiveFields.validDetail(token:String):Boolean =
 internal fun LiveFields.waiting(now: Long) = text("status") in listOf("scheduled","starting") &&
     now - number("startsAt") in -1800000L..1800000L
 internal fun LiveFields.canRSVP(now: Long) = text("status") == "scheduled" && now < number("startsAt") - 1800000
+// Preserve the 260 x 208 reference card and artwork crop on compact phones.
 @Composable
-internal fun ShowBadge(talk: Boolean) {
-    Text((if (talk) "" else "★ ") + stringResource(if (talk) S.schedule_talk_show else S.schedule_featured),
-        Modifier.background(if (talk) Color(0xff1677ec) else Color.Black.copy(alpha=.75f), RoundedCornerShape(50))
-            .padding(horizontal=7.dp, vertical=3.dp), color=Color.White, style=CorusFont.custom(700,11).copy(lineHeight=14.sp))
+internal fun showCardWidth() =
+    (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp * (260f / 402f))
+        .coerceIn(240.dp, 260.dp)
+
+// Shared by Compose badges and the 1x design coordinates of the story canvas.
+internal object ShowPillStyle {
+    const val weight = 700
+    const val size = 11
+    const val lineHeight = 15
+    const val horizontal = 10
+    const val vertical = 5
+    val talkColor = C.Accent
 }
 
 @Composable
-private fun Art(show: LiveFields, detail: Boolean = false) {
-    Box(Modifier.fillMaxWidth().height(if(detail)100.dp else 86.dp).clip(RoundedCornerShape(if(detail)14.dp else 0.dp)).background(C.Skeleton)) {
+private fun ShowPill(label: String, color: Color) {
+    with(ShowPillStyle) {
+        LiveText(label, CorusFont.custom(weight, size).copy(lineHeight = lineHeight.sp), Color.White,
+            Modifier.background(color, CircleShape).padding(horizontal = horizontal.dp, vertical = vertical.dp), lines = 1)
+    }
+}
+
+@Composable
+internal fun ShowBadge(talk: Boolean) {
+    if (talk) {
+        ShowPill(stringResource(S.schedule_talk_show), ShowPillStyle.talkColor)
+        return
+    }
+    val label = stringResource(S.schedule_featured)
+    val style = CorusFont.custom(700, 11).copy(lineHeight = 15.sp)
+    val measure = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.background(Color.Black.copy(alpha = .75f), CircleShape)) {
+        val compact = measure.measure(AnnotatedString(label), style, maxLines = 1).size.width +
+            with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() } > constraints.maxWidth
+        Row(if (compact) Modifier.size(22.dp) else Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+            Icon(Icons.Default.Star, if (compact) label else null, Modifier.size(10.dp), tint = Color.White)
+            if (!compact) LiveText(label, style, Color.White, lines = 1)
+        }
+    }
+}
+
+@Composable
+private fun Art(show: LiveFields, detail: Boolean = false, width: Dp = 260.dp) {
+    Box(Modifier.fillMaxWidth().height(if(detail)100.dp else width * (86f / 260f)).clip(RoundedCornerShape(if(detail)14.dp else 0.dp)).background(C.Skeleton)) {
         val covers = (show["queueArtworkURLs"] as? List<*>)?.filterIsInstance<String>().orEmpty()
         if (show.text("imageURL").isNotBlank()) AsyncImage(show["imageURL"], null, Modifier.fillMaxSize(), contentScale=ContentScale.Crop)
         else if(covers.isEmpty()) Icon(Icons.Default.MusicNote,null,Modifier.align(Alignment.Center).size(34.dp),tint=C.Accent)
@@ -137,8 +176,7 @@ private fun Art(show: LiveFields, detail: Boolean = false) {
 
 @Composable
 private fun GoingBadge() {
-    LiveText(stringResource(S.schedule_rsvpd),CorusFont.custom(700,11),Color.White,
-        Modifier.background(C.Secondary,CircleShape).padding(horizontal=7.dp,vertical=3.dp),lines=1)
+    ShowPill(stringResource(S.schedule_rsvpd), C.Secondary)
 }
 
 @Composable
@@ -160,9 +198,10 @@ internal fun BrowseShowCard(show:LiveFields,uid:String,rail:Boolean,open:()->Uni
     val hasArt=show.text("imageURL").isNotBlank() || !(show["queueArtworkURLs"] as? List<*>).isNullOrEmpty()
     val people=(listOfNotNull(show["host"].liveFields())+show.rows("djs")).map(LivePerson::parse)
     val date=Instant.ofEpochMilli(show.number("startsAt")).atZone(ZoneId.systemDefault())
-    Column((if(rail) Modifier.width(260.dp) else Modifier.fillMaxWidth()).clip(RoundedCornerShape(18.dp)).background(C.CardBackground).clickable(onClick=open)) {
-        if(hasArt)Art(show)
-        ShowCardCaption(show.text("title"),date,people,hasArt,show.text("hostId")==uid,C.CardBackground) {
+    val width = if (rail) showCardWidth() else 260.dp
+    Column((if(rail) Modifier.width(width) else Modifier.fillMaxWidth()).clip(RoundedCornerShape(18.dp)).background(C.CardBackground).clickable(onClick=open)) {
+        if(hasArt)Art(show, width = width)
+        ShowCardCaption(show.text("title"),date,people,hasArt,show.text("hostId")==uid,C.CardBackground,width) {
             if(show.flag("talkShow"))ShowBadge(true)
             if(show.flag("featured"))ShowBadge(false) else if(show.flag("rsvpd"))GoingBadge()
         }
@@ -171,11 +210,11 @@ internal fun BrowseShowCard(show:LiveFields,uid:String,rail:Boolean,open:()->Uni
 
 @Composable
 internal fun ShowCardCaption(title:String,date:ZonedDateTime,lineup:List<LivePerson>,art:Boolean,owner:Boolean,
-                             background:Color,badges:@Composable RowScope.()->Unit) {
+                             background:Color,width:Dp,badges:@Composable RowScope.()->Unit) {
     val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val clock=if(android.text.format.DateFormat.is24HourFormat(LocalContext.current))"Hm" else "hm"
     val format=android.text.format.DateFormat.getBestDateTimePattern(locale,"EMMMd"+clock)
-    Column(Modifier.fillMaxWidth().heightIn(min=if(art)122.dp else 208.dp).padding(horizontal=14.dp,vertical=if(art)7.dp else 16.dp),
+    Column(Modifier.fillMaxWidth().heightIn(min=width * (if (art) 122f else 208f) / 260f).padding(horizontal=14.dp,vertical=if(art)7.dp else 16.dp),
         verticalArrangement=Arrangement.Center) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             LiveText(title,CorusFont.custom(700,22).copy(lineHeight=26.sp),C.Text,Modifier.weight(1f),lines=2)

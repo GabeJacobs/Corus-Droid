@@ -258,7 +258,7 @@ internal fun LiveBrowseScreen(
             items(if (showAllLive && !expandedLive) active.take(3) else active, key = { "active-${it.room.id}" }, span = { GridItemSpan(maxLineSpan) }) { entry ->
                 val room = entry.room
                 LiveBrowseActiveCard(
-                    room, entry.peopleCount, previews = entry.previews, listeningFriend = entry.listeningFriend,
+                    room, entry.peopleCount, scheduling = scheduling, previews = entry.previews, listeningFriend = entry.listeningFriend,
                     previewPeople = if (entry.rosterPreviewAvailable) ({ if (rosterRoom == null) rosterRoom = entry }) else null,
                 ) { openRoom(room) }
             }
@@ -343,7 +343,7 @@ private fun PrivateRoomLock() {
 @Composable
 internal fun LiveBrowseActiveCard(
     room: LiveRoom, people: Int?, previews: List<LiveTrack>? = null, listeningFriend: LivePerson? = null,
-    previewPeople: (() -> Unit)? = null, open: () -> Unit,
+    previewPeople: (() -> Unit)? = null, scheduling: Boolean = false, open: () -> Unit,
 ) {
     val large = LocalConfiguration.current.fontScale > 1.3f
     val artworkTracks = previews ?: (listOfNotNull(room.current) + room.recent)
@@ -353,6 +353,10 @@ internal fun LiveBrowseActiveCard(
     val dark = LocalCorusDarkTheme.current
     val countForeground = if (dark) Color(0xFFB0B0B6) else Color(0xFF74747C)
     val details: @Composable ColumnScope.() -> Unit = {
+        if (scheduling && room.talkShow) {
+            ShowBadge(true)
+            Spacer(Modifier.height(4.dp))
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             if (room.isPrivate) {
                 Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) { PrivateRoomLock() }
@@ -394,7 +398,6 @@ internal fun LiveBrowseActiveCard(
         val talking = room.voiceMode == "talk"
         val lineup = if (talking) (listOf(room.host) + room.djs.map(LivePerson::parse)).distinctBy { it.uid }
             else liveBrowseLineup(room)
-        if (room.talkShow) ShowBadge(true)
         val featured = if (talking) lineup.singleOrNull() else liveBrowseDJ(room)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.height(38.dp), horizontalArrangement = Arrangement.spacedBy((-11).dp)) {

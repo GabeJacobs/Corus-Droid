@@ -497,9 +497,10 @@ private fun ColumnScope.ShowPreview(draft: LiveSetup, profile: CymbalUser?, date
     val host = LivePerson(profile?.id.orEmpty(), profile?.username ?: stringResource(S.schedule_you), profile?.avatarURL)
     val lineup = listOf(host) + draft.schedule?.rows("djs").orEmpty().map(LivePerson::parse)
     val art = draw != null || crop != null || image != null || covers.isNotEmpty()
-    Column(Modifier.align(Alignment.CenterHorizontally).width(260.dp).heightIn(min = 208.dp)
+    val width = showCardWidth()
+    Column(Modifier.align(Alignment.CenterHorizontally).width(width).heightIn(min = width * .8f)
         .clip(RoundedCornerShape(18.dp)).background(cardColor)) {
-        if (art) Box(Modifier.fillMaxWidth().height(86.dp).background(C.Skeleton)) {
+        if (art) Box(Modifier.fillMaxWidth().height(width * (86f / 260f)).background(C.Skeleton)) {
             when {
                 draw != null -> draw()
                 crop != null -> Image(crop.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -513,7 +514,7 @@ private fun ColumnScope.ShowPreview(draft: LiveSetup, profile: CymbalUser?, date
                 if (draft.schedule?.flag("featured") == true) ShowBadge(false)
             }
         }
-        ShowCardCaption(draft.title.ifBlank { stringResource(S.schedule_name) },date,lineup,art,false,cardColor) {
+        ShowCardCaption(draft.title.ifBlank { stringResource(S.schedule_name) },date,lineup,art,false,cardColor,width) {
             if (talk) ShowBadge(true)
             if (draft.schedule?.flag("featured") == true) ShowBadge(false)
         }

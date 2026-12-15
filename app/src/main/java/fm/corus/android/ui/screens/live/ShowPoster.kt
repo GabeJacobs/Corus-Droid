@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
@@ -92,11 +93,16 @@ internal fun renderShowPoster(context: Context, show: LiveFields, theme: LiveSto
     canvas.drawBitmap(logo,null,RectF(76f-width/2,76f-height/2,76f+width/2,76f+height/2),paint)
     if(art!=null)crop(art,32f,100f,296f,200f,16f)
     if(art!=null && show.flag("talkShow")){
-        paint.color=Color.rgb(22,119,236)
-        canvas.drawRoundRect(218f,110f,318f,135f,13f,13f,paint)
-        paint.textAlign=Paint.Align.CENTER
-        label(context.getString(S.schedule_talk_show),268f,127f,12f,90f)
-        paint.textAlign=Paint.Align.LEFT
+        val text = context.getString(S.schedule_talk_show)
+        val style = ShowPillStyle
+        val pill = nunitoPaint(context, style.size.toFloat(), style.weight, Color.WHITE, Paint.Align.CENTER)
+        val padding = 2f * style.horizontal
+        val radius = style.lineHeight / 2f + style.vertical
+        val width = minOf(pill.measureText(text) + padding, 276f)
+        paint.color = style.talkColor.toArgb()
+        canvas.drawRoundRect(318f - width, 110f, 318f, 110f + radius * 2, radius, radius, paint)
+        pill.textScaleX = minOf(1f, (width - padding) / pill.measureText(text).coerceAtLeast(1f))
+        canvas.drawText(text, 318f - width / 2, 110f + radius - (pill.ascent() + pill.descent()) / 2, pill)
     }
     if(art==null) canvas.translate(0f,-212f)
     paint.letterSpacing=1.5f/11f

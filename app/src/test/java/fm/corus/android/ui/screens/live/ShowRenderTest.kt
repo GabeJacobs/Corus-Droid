@@ -357,6 +357,44 @@ class ShowRenderTest {
         rule.onNodeWithText("and 2 others",substring=true).performClick()
         rule.runOnIdle {Assert.assertEquals(1,opened)}
     }
+    @Test @Config(qualifiers="w384dp-h832dp-mdpi")
+    fun samsungCard() {
+        rule.setContent {
+            CorusContentTheme(false) {
+                BrowseShowCard(show + mapOf("imageURL" to "fixture", "featured" to false), "host", true) {}
+            }
+        }
+        rule.onNode(hasClickAction() and hasText("Night Bus Radio")).assertWidthIsEqualTo(248.dp)
+        capture("samsung-card", false)
+    }
+
+    @Test fun talkPillMatchesReference() {
+        rule.setContent { CorusContentTheme(false) { Box(Modifier.wrapContentSize()) { ShowBadge(true) } } }
+        capture("talk-pill", false)
+        val pill = android.graphics.BitmapFactory.decodeFile("build/show-renders/talk-pill.png")
+        Assert.assertEquals(25, (0 until 50).count { y -> (10..45).any { x -> pill.getPixel(x, y) == 0xff6495ed.toInt() } })
+        Assert.assertEquals(0xff6495ed.toInt(), pill.getPixel(6, 12))
+    }
+
+    @Test @Config(qualifiers="w360dp-h800dp-mdpi")
+    fun activeShowPills() {
+        val room = LiveRoom("fixture", show)
+        var enabled by mutableStateOf(false)
+        rule.setContent {
+            CorusContentTheme(false) {
+                Surface { Column(Modifier.padding(16.dp)) {
+                    LiveBrowseActiveCard(room, 3, scheduling = enabled) {}
+                    RoomStatus(3, true, 2, {}, {}, {}, {}, room.takeIf { enabled })
+                } }
+            }
+        }
+        rule.onNodeWithText("Talk show").assertDoesNotExist()
+        rule.runOnIdle { enabled = true }
+        rule.onAllNodesWithText("Talk show").assertCountEquals(2)
+        rule.onNodeWithText("2").assertIsDisplayed()
+        capture("active-pills", false)
+    }
+
     @Test fun browseCards() {
         var dark by mutableStateOf(false)
         rule.setContent {
@@ -400,6 +438,11 @@ class ShowRenderTest {
             val poster=story.preview
             samples.add(poster.getPixel(40,100))
             Assert.assertEquals(0,story.sticker.getPixel(0,0))
+            // The packing step repositions the sticker to fit Instagram's safe area.
+            val accentSamples = (200 until 900 step 5).sumOf { y ->
+                (540 until 960 step 5).count { x -> poster.getPixel(x,y) == 0xff6495ed.toInt() }
+            }
+            Assert.assertTrue("Missing Corus accent pill", accentSamples > 100)
             Assert.assertEquals(1080,poster.width)
             Assert.assertEquals(1920,poster.height)
             Assert.assertNotEquals(story.backdrop.getPixel(540,600),poster.getPixel(540,600))

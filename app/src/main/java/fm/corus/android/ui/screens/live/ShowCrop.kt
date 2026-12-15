@@ -74,7 +74,7 @@ internal fun ColumnScope.ShowCrop(
     }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        draw(Modifier.width(260.dp).aspectRatio(1f).pointerInput(src) {
+        draw(Modifier.width(showCardWidth()).aspectRatio(1f).pointerInput(src) {
             detectTransformGestures { _, pan, change, _ ->
                 zoom = (zoom * change).coerceIn(1f, 4f)
                 val height = size.width * 86f / 260
@@ -86,7 +86,7 @@ internal fun ColumnScope.ShowCrop(
             }
         }, true)
         LiveText(stringResource(S.schedule_crop_hint), CorusFont.caption, CorusColors.Secondary)
-        LiveText(stringResource(S.schedule_show_preview), CorusFont.songTitle.copy(fontSize = 15.sp), modifier = Modifier.width(260.dp))
+        LiveText(stringResource(S.schedule_show_preview), CorusFont.songTitle.copy(fontSize = 15.sp), modifier = Modifier.width(showCardWidth()))
         preview { draw(Modifier.fillMaxSize(), false) }
     }
     LivePrimary(stringResource(S.common_done)) { apply(showCrop(src, zoom, x, y)) }
