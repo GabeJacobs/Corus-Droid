@@ -905,7 +905,7 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                                 DropdownMenuItem({ Text(stringResource(fm.corus.android.R.string.report_title), style = CorusFont.body) }, { menu = false; reporting = true })
                             }
                         } else if (detail.text("status") == "scheduled" && detail.waiting(now)) {
-                            IconButton({ sharing = true }) { Icon(Icons.Default.Share, stringResource(S.schedule_share), tint = C.Accent) }
+                            IconButton({ sharing = true }) { Icon(Icons.Default.Share, stringResource(S.schedule_share), tint = C.Secondary) }
                         }
                     }
                     LiveText(stringResource(S.schedule_details), CorusFont.screenTitle.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
@@ -1021,17 +1021,51 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                             TextButton({restore(false)},Modifier.weight(1f),enabled=!busy){Text(stringResource(S.schedule_edit_show), color = C.Accent, style = CorusFont.custom(800,15))}
                             TextButton({cancel=true},Modifier.weight(1f),enabled=!busy){Text(stringResource(S.schedule_cancel_show), color = MaterialTheme.colorScheme.error, style = CorusFont.custom(800,15))}
                         }
-                        if(cancel) AlertDialog({cancel=false},title={Text(stringResource(S.schedule_cancel_show), style = CorusFont.custom(800,16))},text={Text(show.text("title"), style = CorusFont.body)},
-                            confirmButton={TextButton({cancel=false;act {
-                                request("cancel", id, emptyMap())
-                                session.cancellationSucceeded(id)
-                            }}){Text(stringResource(S.schedule_cancel_show), style = CorusFont.custom(800,15))}},
-                            dismissButton={TextButton({cancel=false}){Text(stringResource(S.schedule_keep_show), style = CorusFont.custom(800,15))}})
+                        if (cancel) CancelShowDialog(
+                            title = stringResource(S.schedule_cancel_show),
+                            message = show.text("title"),
+                            onDismiss = { cancel = false },
+                            onConfirm = {
+                                cancel = false
+                                act {
+                                    request("cancel", id, emptyMap())
+                                    session.cancellationSucceeded(id)
+                                }
+                            },
+                        )
                     }
                 }
             }
           }
     }
+}
+
+@Composable
+internal fun CancelShowDialog(
+    title: String,
+    message: String? = null,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = C.SheetBackground,
+        tonalElevation = 0.dp,
+        titleContentColor = C.Text,
+        textContentColor = C.Secondary,
+        title = { Text(title, style = CorusFont.custom(800, 16)) },
+        text = message?.let { { Text(it, style = CorusFont.body) } },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(S.schedule_cancel_show), color = C.Error, style = CorusFont.custom(800, 15))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(S.schedule_keep_show), color = C.Accent, style = CorusFont.custom(800, 15))
+            }
+        },
+    )
 }
 
 @Composable

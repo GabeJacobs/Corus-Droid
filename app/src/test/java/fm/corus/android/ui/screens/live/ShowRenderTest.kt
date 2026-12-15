@@ -10,6 +10,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import fm.corus.android.ui.theme.CorusColors
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -762,6 +764,27 @@ class ShowRenderTest {
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithText("Show details").assertDoesNotExist()
         rule.runOnIdle { Assert.assertNull(session.token) }
+    }
+
+    @Test fun cancelShowDialogUsesCorusColors() {
+        var dark by mutableStateOf(false)
+        rule.setContent {
+            CorusContentTheme(dark) {
+                CancelShowDialog("Cancel show", "Night Bus Radio", {}, {})
+            }
+        }
+        for (night in listOf(false, true)) {
+            rule.runOnIdle { dark = night }
+            val name = if (night) "cancel-show-dark" else "cancel-show"
+            capture(name)
+            val image = android.graphics.BitmapFactory.decodeFile("build/show-renders/$name.png")
+            val pixels = IntArray(image.width * image.height)
+            image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+            Assert.assertEquals(if (night) 0xFF1C1C1E.toInt() else android.graphics.Color.WHITE,
+                image.getPixel(image.width / 2, 12))
+            Assert.assertTrue(CorusColors.Accent.toArgb() in pixels)
+            Assert.assertTrue(CorusColors.Error.toArgb() in pixels)
+        }
     }
 
     @Test fun cancelFromDetailsDismissesOnlyAfterSuccess() {

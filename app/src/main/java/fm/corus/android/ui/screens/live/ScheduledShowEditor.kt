@@ -356,14 +356,19 @@ internal fun ScheduledShowEditor(
                 original = bitmap; cropped = it; image = null; pending = null; panel = null
             }
         }
-        Panel.CANCEL -> AlertDialog({ panel = null }, title = { Text(stringResource(S.schedule_cancel_confirm), style = F.custom(800,16)) },
-            confirmButton = { TextButton({ panel = null; perform {
-                submit("cancel", id, emptyMap())
-                vm.shows.cancellationSucceeded(id)
-                vm.shows.revision++
-                back()
-            } }) { Text(stringResource(S.schedule_cancel_show), style = F.custom(800,15)) } },
-            dismissButton = { TextButton({ panel = null }) { Text(stringResource(S.schedule_keep_show), style = F.custom(800,15)) } })
+        Panel.CANCEL -> CancelShowDialog(
+            title = stringResource(S.schedule_cancel_confirm),
+            onDismiss = { panel = null },
+            onConfirm = {
+                panel = null
+                perform {
+                    submit("cancel", id, emptyMap())
+                    vm.shows.cancellationSucceeded(id)
+                    vm.shows.revision++
+                    back()
+                }
+            },
+        )
         null -> Unit
     }
     error?.let { reason ->
