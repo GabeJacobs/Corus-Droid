@@ -372,7 +372,7 @@ private fun EditorDJs(
             "accepted" -> S.schedule_activity_accepted
             "declined" -> S.schedule_activity_declined
             "pending" -> S.schedule_pending
-            else -> S.gift_selected
+            else -> null
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -384,8 +384,10 @@ private fun EditorDJs(
                     LiveText(it, F.caption, C.Secondary, lines = 1)
                 }
             }
-            Spacer(Modifier.width(6.dp))
-            LiveText(stringResource(status), F.caption, C.Secondary, Modifier.widthIn(max = 100.dp))
+            if (status != null) {
+                Spacer(Modifier.width(6.dp))
+                LiveText(stringResource(status), F.caption, C.Secondary, Modifier.widthIn(max = 100.dp))
+            }
             IconButton(onClick = { remove(chosen.uid) }, enabled = enabled) {
                 Icon(Icons.Default.RemoveCircleOutline, stringResource(S.corus_live_remove_dj) + " @" +
                     person.username.trimStart('@'), Modifier.size(21.dp), tint = C.Secondary)

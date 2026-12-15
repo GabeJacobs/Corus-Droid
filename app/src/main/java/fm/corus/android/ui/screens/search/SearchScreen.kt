@@ -735,7 +735,7 @@ fun SearchScreen(
                             LazyColumn(
                                 state = songsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = CorusSpacing.lg, bottom = CorusSpacing.xxxl),
+                                contentPadding = musicTabPadding,
                             ) {
                                 compactTrendingSongsSection(
                                     songs = trendingSongs,
@@ -1967,6 +1967,9 @@ private fun LazyListScope.inviteFriendsSection() {
 }
 
 // ── Unified search (unified_search_enabled) ──
+
+// Match Live Now's 26dp centerline. SectionHeader adds 8dp above its 24dp icon.
+internal val musicTabPadding = PaddingValues(top = 6.dp, bottom = CorusSpacing.xxxl)
 
 /** Compact trending-songs strip on the blended zero state: header + top 4
  *  rows; See all pushes the full trending list (TrendingListScreen). Hidden

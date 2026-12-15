@@ -1,6 +1,8 @@
 package fm.corus.android.ui.screens.live
 
 import android.app.Application
+import fm.corus.android.ui.screens.search.SectionHeader
+import fm.corus.android.ui.screens.search.musicTabPadding
 import fm.corus.android.ui.components.InstagramCopiedBanner
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
@@ -202,7 +204,7 @@ class ShowRenderTest {
         fun guest(id: String, name: String) = LivePerson(id, id, null,
             fm.corus.android.data.model.CymbalUser(id, id, name, isClubMember = true, profileFlair = "heart"))
         val initial = LiveSetup("fixture", schedule = edit, title = "Late set", queue = listOf(track),
-            invitees = listOf(guest("guest", "Joe Park"), guest("dj", "Mika Moon")), welcome = LiveRecording(byteArrayOf(1), 1.0))
+            invitees = listOf(guest("guest", "Joe Park"), guest("dj", "Mika Moon"), guest("new", "Alex Reed")), welcome = LiveRecording(byteArrayOf(1), 1.0))
         val calls = mutableListOf<Triple<String, String?, LiveFields>>()
         var closed = false
         var dark by mutableStateOf(false)
@@ -219,6 +221,9 @@ class ShowRenderTest {
         rule.onNodeWithText("Invited").assertIsDisplayed()
         rule.onNodeWithText("When I go live").performScrollTo()
         rule.onNodeWithText("Mika Moon").assertIsDisplayed()
+        rule.onNodeWithText("Alex Reed").assertIsDisplayed()
+        rule.onNodeWithText("Selected").assertDoesNotExist()
+        rule.onAllNodesWithText("Invited").assertCountEquals(1)
         capture("editor-invited-djs", false)
         rule.runOnIdle { dark = true }
         capture("editor-invited-djs-dark", false)
@@ -241,7 +246,7 @@ class ShowRenderTest {
             Assert.assertEquals(token, id)
             Assert.assertEquals(start, fields["startsAt"])
             Assert.assertEquals(7L, fields["revision"])
-            Assert.assertEquals(listOf("guest"), fields["inviteeIds"])
+            Assert.assertEquals(listOf("guest", "new"), fields["inviteeIds"])
             Assert.assertEquals(false, fields["notifyScheduledFollowers"])
             Assert.assertEquals(false, fields["notifyLiveFollowers"])
             Assert.assertFalse(fields.containsKey("welcomeDraft"))
@@ -506,10 +511,15 @@ class ShowRenderTest {
             trendingRooms = emptyList(), showGoLive = false, canOpenSetup = true, mixedSaves = null,
             mixedSavesLoading = false, mixedSavesHasMore = false, mixedSavesFailed = false), vm, {})
         var dark by mutableStateOf(false)
+        var music by mutableStateOf(false)
         rule.setContent {
             CorusContentTheme(dark) {
                 CompositionLocalProvider(LocalLiveNavigation provides nav) {
-                    Surface { LiveBrowseScreen("", androidx.compose.foundation.lazy.grid.rememberLazyGridState(), false) }
+                    if (music) Surface {
+                        androidx.compose.foundation.lazy.LazyColumn(contentPadding = musicTabPadding) {
+                            item { SectionHeader("music", "TRENDING SONGS", showSeeAll = true) }
+                        }
+                    } else Surface { LiveBrowseScreen("", androidx.compose.foundation.lazy.grid.rememberLazyGridState(), false) }
                 }
             }
         }
@@ -521,6 +531,11 @@ class ShowRenderTest {
         capture("explore-no-shows", false)
         rule.runOnIdle { dark = true }
         capture("explore-no-shows-dark", false)
+        val liveTop = rule.onNodeWithText("LIVE NOW").getUnclippedBoundsInRoot().top
+        rule.runOnIdle { music = true; dark = false }
+        val musicTop = rule.onNodeWithText("TRENDING SONGS").getUnclippedBoundsInRoot().top
+        Assert.assertEquals(liveTop.value, musicTop.value, 0.5f)
+        capture("explore-music-header", false)
     }
 
     @Test fun scheduledRailSurvivesTabRecreationUntilFreshResult() {
