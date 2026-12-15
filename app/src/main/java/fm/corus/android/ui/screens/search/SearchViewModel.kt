@@ -69,9 +69,9 @@ import javax.inject.Inject
  */
 enum class UnifiedSearchFilter(val value: String) {
     ALL("all"),
-    LIVE("live"),
     MUSIC("songs"),
     USERS("users"),
+    LIVE("live"),
     FILM("films"),
     HASHTAGS("hashtags"),
 }

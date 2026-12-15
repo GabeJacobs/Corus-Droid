@@ -100,6 +100,7 @@ internal data class LiveUiState(
     val access: LiveAccess? = null,
     val accessResolved: Boolean = false,
     val cachedMenuAccess: Boolean = false,
+    val discoveryResolved: Boolean = false,
     val discovery: List<LiveRoom> = emptyList(),
     val discoveryListenerCounts: Map<String, Int> = emptyMap(),
     val discoveryPeopleCounts: Map<String, Int> = emptyMap(),
@@ -118,6 +119,7 @@ internal data class LiveUiState(
     val songSuggestionsFailed: Boolean = false,
     val room: LiveRoom? = null,
     val ended: LiveRoom? = null,
+    val endedReviewUserId: String? = null,
     val minimized: Boolean = false,
     val pendingChatEnabled: Boolean? = null,
     val chatOutbox: LiveChatOutbox = LiveChatOutbox(),
@@ -301,6 +303,7 @@ internal data class LiveUiState(
     }
 
     val dj get() = room?.djs?.firstOrNull { it.text("uid") == uid }
+    val showDJButton get() = room?.collaborative == true && (hosting || dj != null)
 }
 
 internal suspend fun confirmLiveSpotifyStartup(
@@ -443,7 +446,7 @@ internal class LiveViewModel @Inject constructor(
     private var playbackExitHostTransferred = false
     private var playbackRelease: Job? = null
     private val pendingListenerLeaves = mutableMapOf<String, Job>()
-    private val pendingRoomEnds = mutableMapOf<String, Job>()
+    private val pendingRoomEnds = mutableMapOf<String, Deferred<Boolean>>()
     private val hiddenRooms = mutableSetOf<String>()
     private var discoverySource: List<LiveRoom> = emptyList()
     private var heartJob: Job? = null
@@ -735,7 +738,7 @@ internal class LiveViewModel @Inject constructor(
             room.id !in hiddenRooms && !repository.hostIsBlocked(room.host.uid) && liveDiscoveryVisible(room, now) && room.host.uid != uid
         val rooms = roomSource.filter(::eligible)
         if (rooms.isEmpty()) {
-            update { copy(discovery = rooms, discoveryListenerCounts = emptyMap(), discoveryPeopleCounts = emptyMap()) }
+            update { copy(discoveryResolved = true, discovery = rooms, discoveryListenerCounts = emptyMap(), discoveryPeopleCounts = emptyMap()) }
             return@withLock
         }
         val counts = try {
@@ -762,6 +765,7 @@ internal class LiveViewModel @Inject constructor(
             val order = counts?.second ?: discoveryRoomOrder
             val positions = order.withIndex().associate { it.value to it.index }
             copy(
+                discoveryResolved = true,
                 discovery = roomsWithDiscoveryCounts(rooms.filter(::eligible), readyCounts)
                     .sortedBy { positions[it.id] ?: Int.MAX_VALUE },
                 discoveryRoomOrder = order,
@@ -925,7 +929,8 @@ internal class LiveViewModel @Inject constructor(
         }
     }
     fun clearError() = update { copy(error = null, spotifyInstallNeeded = false, linkUpcoming = false) }
-    fun clearEnded() = update { copy(ended = null) }
+    fun clearEnded() = update { copy(ended = null, endedReviewUserId = null) }
+    fun pendingRoomEnd(roomId: String): Deferred<Boolean>? = pendingRoomEnds[roomId]
     fun clearClub() = update { copy(needsClub = false) }
 
     fun requestHostingUpgrade() = update { copy(needsClub = true) }
@@ -1276,7 +1281,7 @@ internal class LiveViewModel @Inject constructor(
                     }
                     "ended" -> {
                         val ended = repository.room(id)
-                        update { copy(ended = ended, error = if (ended == null) context.getString(R.string.live_this_room_has_ended) else null) }
+                        update { copy(ended = ended, endedReviewUserId = null, error = if (ended == null) context.getString(R.string.live_this_room_has_ended) else null) }
                         joinFinished("ended")
                         return@runOperation
                     }
@@ -1646,31 +1651,33 @@ internal class LiveViewModel @Inject constructor(
         val owner = state.value.uid
         // Release audio and show the setlist before waiting on the network.
         closeRoom(room)
-        val ending = viewModelScope.launch(start = CoroutineStart.LAZY) {
+        val ending = viewModelScope.async(start = CoroutineStart.LAZY) {
             try {
                 command("end", roomId, updateClock = false)
                 event("host_ended", source = "host", roomId = roomId)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
-                if (state.value.uid != owner) return@launch
+                if (state.value.uid != owner) return@async false
                 if (failure is FirebaseFunctionsException && failure.code == FirebaseFunctionsException.Code.NOT_FOUND) {
                     update { if (recoverableHostRoom?.id == roomId) copy(recoverableHostRoom = null) else this }
-                    return@launch
+                    return@async true
                 }
                 val canReopen = state.value.room == null && pendingJoin == null &&
                     state.value.joiningRoom == null && state.value.setup == null &&
                     (state.value.recoverableHostRoom == null || state.value.recoverableHostRoom?.id == roomId)
                 update {
                     copy(ended = ended?.takeUnless { it.id == roomId },
+                        endedReviewUserId = endedReviewUserId.takeUnless { ended?.id == roomId },
                         recoverableHostRoom = if (canReopen) room else recoverableHostRoom,
                         error = context.getString(fm.corus.android.localization.CorusStrings.live_host_exit_end_failed))
                 }
                 if (canReopen) join(roomId)
-                return@launch
+                return@async false
             } finally { pendingRoomEnds.remove(roomId) }
             if (state.value.uid == owner) update {
                 if (recoverableHostRoom?.id == roomId) copy(recoverableHostRoom = null) else this
             }
+            state.value.uid == owner
         }
         pendingRoomEnds[roomId] = ending
         ending.start()
@@ -1941,6 +1948,38 @@ internal class LiveViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 if (state.value.room?.id == room.id) showError(error)
+            }
+        }
+    }
+
+    fun pinnedMessages(roomId: String, ids: List<String>) = repository.pinnedMessages(roomId, ids)
+
+    private val pendingPins = mutableSetOf<Pair<String, String>>()
+
+    fun changePin(messageId: String, pin: Boolean, source: String) {
+        val current = state.value
+        val room = current.room ?: return
+        if (!current.hosting || pin == (messageId in room.pinnedMessageIds)) return
+        val key = room.id to messageId
+        if (!pendingPins.add(key)) return
+        fun failed(limit: Boolean) {
+            event(if (pin) "pin_failed" else "unpin_failed", if (limit) "limit" else "error", source, room.id, "host")
+            if (state.value.room?.id == room.id) update {
+                copy(error = context.getString(if (limit) R.string.live_pin_limit else R.string.live_pin_error))
+            }
+        }
+        viewModelScope.launch {
+            try {
+                if (pin && room.pinnedMessageIds.size >= 3) return@launch failed(true)
+                command(if (pin) "pinMessage" else "unpinMessage", room.id, mapOf("messageId" to messageId))
+                event(if (pin) "comment_pinned" else "comment_unpinned", source = source, roomId = room.id, role = "host")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed(pin && (state.value.room?.pinnedMessageIds?.size == 3 ||
+                    (e is FirebaseFunctionsException && e.code == FirebaseFunctionsException.Code.FAILED_PRECONDITION)))
+            } finally {
+                pendingPins.remove(key)
             }
         }
     }
@@ -2219,11 +2258,9 @@ internal class LiveViewModel @Inject constructor(
         }
     }
 
-    suspend fun uploadRoomImage(bytes: ByteArray): String = repository.uploadRoomImage(requireNotNull(state.value.uid), bytes)
-
-    suspend fun updateRoomInfo(roomId: String, title: String, description: String, imageURL: String?) {
+    suspend fun updateRoomInfo(roomId: String, title: String, description: String) {
         require(state.value.room?.id == roomId && state.value.hosting)
-        command("updateRoomDetails", roomId, mapOf("title" to title, "roomDescription" to description, "roomImageURL" to imageURL))
+        command("updateRoomInfo", roomId, mapOf("title" to title, "roomDescription" to description))
         withTimeoutOrNull(3_000) {
             state.first { it.room?.id != roomId ||
                 (it.room.customTitle == title && it.room.roomDescription == description) }
@@ -2565,6 +2602,7 @@ internal class LiveViewModel @Inject constructor(
     private val setlistRooms = linkedMapOf<Pair<String?, String>, LiveRoom>()
     val fullClubAccess get() = subscriptions.hasFullAccessFlow
     val configRevision get() = repository.configRevision
+    val listenerStatusEnabled get() = repository.listenerStatusEnabled
     val trackProgressEnabled get() = repository.trackProgressEnabled
 
     fun canViewPastRoom(room: LiveRoom): Boolean {
@@ -2930,7 +2968,10 @@ internal class LiveViewModel @Inject constructor(
         "https://corus.fm/live/$id"
     }
 
+    private var roomParticipationStartedAt: Long? = null
+
     private fun mount(room: LiveRoom) {
+        roomParticipationStartedAt = now
         // A listener can be promoted to DJ at any point while the room is open.
         state.value.uid?.let { lastJoinedRoomPrefs.edit().putString(it, room.id).apply() }
         event("room_opened", source = "room_entry", roomId = room.id)
@@ -2950,7 +2991,7 @@ internal class LiveViewModel @Inject constructor(
         val welcome = entryWelcomeUrl(room)
         update {
             copy(
-                room = room, ended = null, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(),
+                room = room, ended = null, endedReviewUserId = null, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(),
                 recoverableHostRoom = null, recoverableGuestDJRoom = null,
                 muted = false, chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, staffMessages = emptyList(),
                 listenerCount = 0, peopleCount = null, membership = emptyMap(), audioError = null, spotifyUnavailableRevision = null,
@@ -3971,6 +4012,11 @@ internal class LiveViewModel @Inject constructor(
 
     private fun closeRoom(ended: LiveRoom?) {
         val current = state.value
+        val endedAt = ended?.endedAt?.takeIf { it > 0 } ?: now
+        val reviewUserId = current.uid?.takeIf {
+            ended != null && ended.id == current.room?.id &&
+                roomParticipationStartedAt?.let { startedAt -> endedAt - startedAt >= 8 * 60_000L } == true
+        }
         current.room?.let { room -> current.uid?.let { forgetJoinedRoom(it, room.id) } }
         listeningSession?.let { session ->
             analytics.logEvent("live_listening_finished", mapOf(
@@ -3982,7 +4028,7 @@ internal class LiveViewModel @Inject constructor(
         listeningSession = null
         resetRoom()
         update {
-            copy(room = null, ended = ended, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(), chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, staffMessages = emptyList(),
+            copy(room = null, ended = ended, endedReviewUserId = reviewUserId, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(), chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, staffMessages = emptyList(),
                 audioReady = false, audioError = null, spotifyUnavailableRevision = null,
                 welcomePlaying = false, welcomeProgress = null,
                 micEnabled = false, voiceLevels = emptyMap(),
@@ -3996,6 +4042,7 @@ internal class LiveViewModel @Inject constructor(
     }
 
     private fun resetRoom() {
+        roomParticipationStartedAt = null
         hostTalkMicIntent = null
         hostTalkJob?.cancel()
         talkScheduleJob?.cancel()
@@ -4093,11 +4140,17 @@ internal class LiveViewModel @Inject constructor(
         resetRoom()
     }
 
-    fun event(name: String, outcome: String? = null, source: String = "spotify", roomId: String? = null) {
+    fun event(
+        name: String, outcome: String? = null, source: String = "spotify", roomId: String? = null,
+        role: String? = null, theme: String? = null, layout: String? = null,
+    ) {
         analytics.logEvent("live_$name", buildMap {
             put("source", source)
             outcome?.let { put("outcome", it) }
             roomId?.let { put("room_id", it) }
+            role?.let { put("role", it) }
+            theme?.let { put("theme", it) }
+            layout?.let { put("layout", it) }
         })
     }
 

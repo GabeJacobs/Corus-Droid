@@ -25,7 +25,7 @@ class LiveRoomInfoDismissalTest {
                     initialTitle = "Room", initialDescription = "High chic",
                     fallbackTitle = "clifton", editable = false,
                     onDismiss = { visible = false },
-                    uploadImage = { error("Read-only sheet must not upload") }, onSave = { _, _, _ -> },
+                    onSave = { _, _ -> },
                 )
             }
         }

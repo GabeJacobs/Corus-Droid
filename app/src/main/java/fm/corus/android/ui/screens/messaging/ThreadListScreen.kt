@@ -9,6 +9,10 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -21,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -104,6 +109,7 @@ fun ThreadListScreen(
     scrollToTopTrigger: Int = 0,
     viewModel: ThreadListViewModel = hiltViewModel(),
 ) {
+    val pendingMutes by viewModel.pendingMutes.collectAsState()
     val pinError by viewModel.pinError.collectAsState()
     if (pinError != null) {
         AlertDialog(
@@ -153,7 +159,10 @@ fun ThreadListScreen(
     val searchChats = remember(threads, inboxSearchText, inboxSearchResults) {
         when {
             inboxSearchText.isBlank() -> threads
-            inboxSearchResults != null -> inboxSearchResults!!.threads.map { result -> result.copy(isPinned = threads.firstOrNull { it.id == result.id }?.isPinned ?: result.isPinned) }.filter { inboxThreadMatchesName(it, inboxSearchText) }
+            inboxSearchResults != null -> inboxSearchResults!!.threads.map { result ->
+                val current = threads.firstOrNull { it.id == result.id }
+                result.copy(isPinned = current?.isPinned ?: result.isPinned, muteUntilMs = current?.muteUntilMs ?: result.muteUntilMs)
+            }.filter { inboxThreadMatchesName(it, inboxSearchText) }
             else -> filterInboxChats(threads, inboxSearchText)
         }
     }
@@ -301,7 +310,15 @@ fun ThreadListScreen(
                                     blocksReady = groupBlocksReady,
                                     thread = thread,
                                     onClick = { onThreadTap(thread.id, thread.otherUserId) },
-                                onPin = { viewModel.togglePin(thread) },
+                                    onPin = { viewModel.togglePin(thread) },
+                                    onMuteSheetOpened = viewModel::muteSheetOpened,
+                                    pendingMute = pendingMutes[viewModel.currentUserId.orEmpty() to thread.id],
+                                    onMute = {
+                                        fm.corus.android.ui.components.ToastManager.show(context.getString(muteFeedback(it)))
+                                        viewModel.setMute(thread, it) {
+                                            fm.corus.android.ui.components.ToastManager.show(context.getString(R.string.share_generic_error))
+                                        }
+                                    },
                                     membersById = groupMembersById,
                                     currentUserId = viewModel.currentUserId,
                                 )
@@ -334,6 +351,14 @@ fun ThreadListScreen(
                                 thread = thread,
                                 onClick = { onThreadTap(if (provisional) "" else thread.id, thread.otherUserId) },
                                     onPin = { viewModel.togglePin(thread) },
+                                    onMuteSheetOpened = viewModel::muteSheetOpened,
+                                    pendingMute = pendingMutes[viewModel.currentUserId.orEmpty() to thread.id],
+                                    onMute = {
+                                        fm.corus.android.ui.components.ToastManager.show(context.getString(muteFeedback(it)))
+                                        viewModel.setMute(thread, it) {
+                                            fm.corus.android.ui.components.ToastManager.show(context.getString(R.string.share_generic_error))
+                                        }
+                                    },
                                 shareStatus = share?.message?.sendStatus,
                                 onRetry = if (share != null) ({ viewModel.retryShare(share.message.id) }) else null,
                                 membersById = groupMembersById,
@@ -896,30 +921,58 @@ private fun highlightedQuery(text: String, query: String): androidx.compose.ui.t
 }
 
 @Composable
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 private fun ThreadRow(
     thread: CymbalThread,
     blockedAuthors: Set<String> = emptySet(),
     blocksReady: Boolean = true,
     onClick: () -> Unit,
     onPin: () -> Unit,
+    onMuteSheetOpened: (Boolean) -> Unit,
+    pendingMute: Boolean?,
+    onMute: (String) -> Unit,
     membersById: Map<String, CymbalUser> = emptyMap(),
     currentUserId: String? = null,
     shareStatus: fm.corus.android.data.model.MessageSendStatus? = null,
     onRetry: (() -> Unit)? = null,
 ) {
-    var showActions by remember { mutableStateOf(false) }
+    var showActions by remember(thread.id) { mutableStateOf(false) }
+    var showDurations by remember(thread.id) { mutableStateOf(false) }
+    val confirmedMuted by produceState(isChatMuted(thread.muteUntilMs), thread.muteUntilMs) {
+        val remaining = thread.muteUntilMs - System.currentTimeMillis()
+        value = isChatMuted(thread.muteUntilMs)
+        if (remaining > 0) {
+            kotlinx.coroutines.delay(remaining)
+            value = false
+        }
+    }
+    val muted = pendingMute ?: confirmedMuted
     if (showActions) {
         AlertDialog(
             onDismissRequest = { showActions = false },
             title = { Text(stringResource(fm.corus.android.localization.CorusStrings.messaging_conversation_actions)) },
-            confirmButton = {
-                TextButton(onClick = { showActions = false; onPin() }) {
-                    Text(stringResource(if (thread.isPinned) fm.corus.android.localization.CorusStrings.messaging_conversation_unpin else fm.corus.android.localization.CorusStrings.messaging_conversation_pin))
+            text = {
+                Column {
+                    TextButton(onClick = { showActions = false; onPin() }) {
+                        Text(stringResource(if (thread.isPinned) fm.corus.android.localization.CorusStrings.messaging_conversation_unpin else fm.corus.android.localization.CorusStrings.messaging_conversation_pin))
+                    }
+                    if (thread.cityChatId.isNullOrBlank()) {
+                        TextButton(onClick = {
+                            showActions = false
+                            if (muted) onMute("off") else showDurations = true
+                        }) {
+                            Icon(if (muted) Icons.Filled.Notifications else Icons.Filled.NotificationsOff, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(if (muted) R.string.chat_mute_undo else R.string.chat_mute_action))
+                        }
+                    }
                 }
             },
-            dismissButton = { TextButton(onClick = { showActions = false }) { Text(stringResource(android.R.string.cancel)) } },
+            confirmButton = { TextButton(onClick = { showActions = false }) { Text(stringResource(android.R.string.cancel)) } },
         )
+    }
+    if (showDurations) {
+        ConversationMuteSheet(thread.isGroup, { showDurations = false }, onMute, onMuteSheetOpened)
     }
     val context = LocalContext.current
     val isGroup = thread.isGroup
@@ -1013,21 +1066,75 @@ private fun ThreadRow(
             }
         }
 
-        Text(
-            text = DateUtils.relativeTime(LocalContext.current, thread.lastMessageAt),
-            style = CorusFont.timestamp.copy(fontSize = 11.sp),
-            color = CorusColors.Secondary,
-            modifier = Modifier.padding(start = CorusSpacing.md),
-        )
-
-        if (thread.isPinned) {
-            Icon(Icons.Filled.PushPin, contentDescription = stringResource(fm.corus.android.localization.CorusStrings.messaging_conversation_pinned),
-                tint = CorusColors.Secondary, modifier = Modifier.padding(start = 8.dp).size(16.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = DateUtils.relativeTime(LocalContext.current, thread.lastMessageAt),
+                style = CorusFont.timestamp.copy(fontSize = 11.sp),
+                color = CorusColors.Secondary,
+                modifier = Modifier.padding(start = CorusSpacing.md),
+            )
+            if (muted || thread.isPinned || thread.unreadCount > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (muted) {
+                        Icon(Icons.Filled.NotificationsOff, contentDescription = stringResource(fm.corus.android.localization.CorusStrings.profile_muted),
+                            tint = if (CorusColors.Background == Color.Black) Color(0xFF78787D) else Color(0xFFABABB0), modifier = Modifier.padding(start = 8.dp).size(16.dp))
+                    }
+                    if (thread.isPinned) {
+                        Icon(Icons.Filled.PushPin, contentDescription = stringResource(fm.corus.android.localization.CorusStrings.messaging_conversation_pinned),
+                            tint = CorusColors.Secondary, modifier = Modifier.padding(start = 8.dp).size(16.dp))
+                    }
+                    if (thread.unreadCount > 0) {
+                        Spacer(modifier = Modifier.width(CorusSpacing.sm))
+                        Badge(containerColor = CorusColors.Accent) {
+                            Text(thread.unreadCount.toString())
+                        }
+                    }
+                }
+            }
         }
-        if (thread.unreadCount > 0) {
-            Spacer(modifier = Modifier.width(CorusSpacing.sm))
-            Badge(containerColor = CorusColors.Accent) {
-                Text(thread.unreadCount.toString())
+    }
+}
+
+internal fun muteFeedback(duration: String) = when (duration) {
+    "8h" -> R.string.chat_muted_hours
+    "1w" -> R.string.chat_muted_week
+    "always" -> R.string.chat_muted_always
+    else -> R.string.chat_unmuted
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ConversationMuteSheet(
+    group: Boolean,
+    close: () -> Unit,
+    onMute: (String) -> Unit,
+    onOpened: (Boolean) -> Unit,
+) {
+    LaunchedEffect(Unit) { onOpened(group) }
+    CorusModalBottomSheet(
+        onDismissRequest = { close() },
+        sheetState = rememberGuardedSheetState(),
+        dragHandle = null,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.chat_mute_title), Modifier.padding(horizontal = 48.dp),
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, color = CorusColors.Text)
+                IconButton(onClick = { close() }, modifier = Modifier.align(Alignment.CenterEnd)
+                    .background(CorusColors.CardBackground, CircleShape)) {
+                    Icon(Icons.Filled.Close, stringResource(android.R.string.cancel), tint = CorusColors.Text)
+                }
+            }
+            Text(stringResource(if (group) R.string.chat_mute_group else R.string.chat_mute_direct),
+                modifier = Modifier.fillMaxWidth().background(CorusColors.CardBackground, RoundedCornerShape(22.dp)).padding(16.dp),
+                textAlign = TextAlign.Center, color = CorusColors.Text, style = MaterialTheme.typography.bodyMedium)
+            Column(Modifier.clip(RoundedCornerShape(22.dp)).background(CorusColors.CardBackground)) {
+                listOf("8h" to R.string.chat_mute_hours, "1w" to R.string.chat_mute_week, "always" to R.string.chat_mute_always)
+                    .forEachIndexed { index, (duration, label) ->
+                        if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = CorusColors.Divider)
+                        Text(stringResource(label), color = CorusColors.Text, style = CorusFont.body,
+                            modifier = Modifier.fillMaxWidth().clickable { close(); onMute(duration) }.padding(16.dp))
+                    }
             }
         }
     }

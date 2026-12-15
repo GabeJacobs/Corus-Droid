@@ -5,6 +5,7 @@ enum class MessageType(val value: String) {
     IMAGE("image"),
     GIF("gif"),
     VIDEO("video"),
+    VOICE("voice"),
     SHARED_POST("sharedPost"),
     SHARED_TRACK("sharedTrack"),
     SHARED_FILM("sharedFilm"),

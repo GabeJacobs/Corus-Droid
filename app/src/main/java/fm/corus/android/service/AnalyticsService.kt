@@ -630,6 +630,17 @@ class AnalyticsService @Inject constructor(
         logEvent("taste_matches_paywall_shown", mapOf("has_club_trial" to hasClubTrial))
     fun logTasteMatchesPaywallTapped(hasClubTrial: Boolean) =
         logEvent("taste_matches_paywall_tapped", mapOf("has_club_trial" to hasClubTrial))
+    fun logConversationMute(group: Boolean, entryPoint: String, duration: String? = null) {
+        val event = when (duration) {
+            null -> "conversation_mute_sheet_opened"
+            "off" -> "conversation_unmuted"
+            else -> "conversation_muted"
+        }
+        val params = mutableMapOf("thread_kind" to if (group) "group" else "dm", "entry_point" to entryPoint)
+        if (duration != null) params["duration"] = duration
+        logEvent(event, params)
+    }
+
     fun logMessageThreadOpened(threadId: String) = logEvent("message_thread_opened", mapOf("thread_id" to threadId))
     fun logMessageSent(threadId: String, type: String) = logEvent("message_sent", mapOf("thread_id" to threadId, "message_type" to type))
     fun logTypingSession(threadKind: String, writeCount: Int) = logEvent("typing_session", mapOf("thread_kind" to threadKind, "write_count" to writeCount))

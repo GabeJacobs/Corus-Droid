@@ -1,0 +1,11 @@
+<resources>
+    <string name="live_status_set">Imposta stato</string>
+    <string name="live_status_change">Cambia stato</string>
+    <string name="live_status_clear">Rimuovi stato</string>
+    <string name="live_status_away">Assente</string>
+    <string name="live_status_busy">Occupato</string>
+    <string name="live_status_working">Al lavoro</string>
+    <string name="live_status_studying">Studio</string>
+    <string name="live_status_listening">In ascolto</string>
+    <string name="live_status_confirmation">Stato impostato su %1$s</string>
+</resources>

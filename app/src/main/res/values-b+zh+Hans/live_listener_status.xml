@@ -1,0 +1,11 @@
+<resources>
+    <string name="live_status_set">设置状态</string>
+    <string name="live_status_change">更改状态</string>
+    <string name="live_status_clear">清除状态</string>
+    <string name="live_status_away">离开</string>
+    <string name="live_status_busy">忙碌</string>
+    <string name="live_status_working">工作中</string>
+    <string name="live_status_studying">学习中</string>
+    <string name="live_status_listening">收听中</string>
+    <string name="live_status_confirmation">状态已设为%1$s</string>
+</resources>

@@ -86,6 +86,14 @@ object CorusStrings {
     @StringRes val change_username_status_checking: Int = R.string.change_username_status_checking
     @StringRes val change_username_status_invalid_default: Int = R.string.change_username_status_invalid_default
     @StringRes val change_username_username_updated_toast: Int = R.string.change_username_username_updated_toast
+    @StringRes val chat_mute_action: Int = R.string.chat_mute_action
+    @StringRes val chat_mute_always: Int = R.string.chat_mute_always
+    @StringRes val chat_mute_direct: Int = R.string.chat_mute_direct
+    @StringRes val chat_mute_group: Int = R.string.chat_mute_group
+    @StringRes val chat_mute_hours: Int = R.string.chat_mute_hours
+    @StringRes val chat_mute_title: Int = R.string.chat_mute_title
+    @StringRes val chat_mute_undo: Int = R.string.chat_mute_undo
+    @StringRes val chat_mute_week: Int = R.string.chat_mute_week
     @StringRes val club_cta_join: Int = R.string.parity_0167dbfec9ad
     @StringRes val club_cta_member: Int = R.string.club_cta_member
     @StringRes val club_cta_try_free_format: Int = R.string.club_cta_try_free_format
@@ -902,7 +910,6 @@ object CorusStrings {
     @StringRes val gift_name_boombox: Int = R.string.gift_name_boombox
     @StringRes val gift_name_flowers: Int = R.string.gift_name_flowers
     @StringRes val gift_name_generic: Int = R.string.gift_name_generic
-    @StringRes val gift_name_madvillain_mask: Int = R.string.gift_name_madvillain_mask
     @StringRes val gift_name_mind_blown: Int = R.string.gift_name_mind_blown
     @StringRes val gift_name_super_like: Int = R.string.gift_name_super_like
     @StringRes val gift_no_gifts: Int = R.string.gift_no_gifts
@@ -913,10 +920,8 @@ object CorusStrings {
     @StringRes val gift_note_optional_tag: Int = R.string.gift_note_optional_tag
     @StringRes val gift_pager_count: Int = R.string.gift_pager_count
     @StringRes val gift_phrase_boombox: Int = R.string.gift_phrase_boombox
-    @StringRes val gift_phrase_disco_ball: Int = R.string.gift_phrase_disco_ball
     @StringRes val gift_phrase_flowers: Int = R.string.gift_phrase_flowers
     @StringRes val gift_phrase_generic: Int = R.string.gift_phrase_generic
-    @StringRes val gift_phrase_madvillain_mask: Int = R.string.gift_phrase_madvillain_mask
     @StringRes val gift_phrase_mind_blown: Int = R.string.gift_phrase_mind_blown
     @StringRes val gift_phrase_super_like: Int = R.string.gift_phrase_super_like
     @StringRes val gift_picker_empty_intro: Int = R.string.gift_picker_empty_intro
@@ -1092,6 +1097,12 @@ object CorusStrings {
     @StringRes val live_not_available_on_spotify: Int = R.string.corus_live_not_available_on_spotify
     @StringRes val live_original_host: Int = R.string.corus_live_original_host
     @StringRes val live_people_in_room: Int = R.string.corus_live_people_in_room
+    @StringRes val live_pin_comment: Int = R.string.live_pin_comment
+    @StringRes val live_pin_error: Int = R.string.live_pin_error
+    @StringRes val live_pin_label: Int = R.string.live_pin_label
+    @StringRes val live_pin_limit: Int = R.string.live_pin_limit
+    @StringRes val live_pinned_comments: Int = R.string.live_pinned_comments
+    @StringRes val live_pins_load_failed: Int = R.string.live_pins_load_failed
     @StringRes val live_private_notify_followers_description: Int = R.string.live_private_notify_followers_description
     @StringRes val live_private_room: Int = R.string.live_private_room
     @StringRes val live_private_room_description: Int = R.string.live_private_room_description
@@ -1141,6 +1152,17 @@ object CorusStrings {
     @StringRes val live_song_saved_by_many: Int = R.string.corus_live_song_saved_by_many
     @StringRes val live_song_saved_by_two: Int = R.string.corus_live_song_saved_by_two
     @StringRes val live_spotify_users_will_not_hear_song: Int = R.string.corus_live_spotify_users_will_not_hear_song
+    @StringRes val live_story_after_hours: Int = R.string.corus_live_story_after_hours
+    @StringRes val live_story_avatar_badge: Int = R.string.corus_live_story_avatar_badge
+    @StringRes val live_story_currently_playing: Int = R.string.corus_live_story_currently_playing
+    @StringRes val live_story_dj_credit: Int = R.string.corus_live_story_dj_credit
+    @StringRes val live_story_djing_live: Int = R.string.corus_live_story_djing_live
+    @StringRes val live_story_group: Int = R.string.corus_live_story_group
+    @StringRes val live_story_navy: Int = R.string.corus_live_story_navy
+    @StringRes val live_story_on_corus: Int = R.string.corus_live_story_on_corus
+    @StringRes val live_story_room_badge: Int = R.string.corus_live_story_room_badge
+    @StringRes val live_story_solo: Int = R.string.corus_live_story_solo
+    @StringRes val live_story_with: Int = R.string.corus_live_story_with
     @StringRes val live_talk_after_this_song: Int = R.string.live_talk_after_this_song
     @StringRes val live_talk_daily_limit: Int = R.string.corus_live_talk_daily_limit
     @StringRes val live_talk_now: Int = R.string.live_talk_now
@@ -1148,6 +1170,8 @@ object CorusStrings {
     @StringRes val live_talk_room_limit: Int = R.string.corus_live_talk_room_limit
     @StringRes val live_talk_starts_after_song: Int = R.string.live_talk_starts_after_song
     @StringRes val live_talk_time_left: Int = R.string.corus_live_talk_time_left
+    @StringRes val live_unpin: Int = R.string.live_unpin
+    @StringRes val live_unpin_comment: Int = R.string.live_unpin_comment
     @StringRes val map_all_communities: Int = R.string.parity_5e15b15b4fa5
     @StringRes val map_cd_catalog: Int = R.string.map_cd_catalog
     @StringRes val map_cd_clear_search: Int = R.string.map_cd_clear_search
@@ -2201,7 +2225,7 @@ object CorusStrings {
     @StringRes val song_save_from_trending: Int = R.string.corus_song_save_from_trending
     @StringRes val song_save_header: Int = R.string.corus_song_save_header
     @StringRes val style_disco_dance_party: Int = R.string.style_disco_dance_party
-    @StringRes val style_disco_disco_ball: Int = R.string.gift_name_disco_ball
+    @StringRes val style_disco_disco_ball: Int = R.string.style_disco_disco_ball
     @StringRes val style_disco_slow_dance: Int = R.string.style_disco_slow_dance
     @StringRes val style_disco_spotiflight_0460c7ff: Int = R.string.style_disco_spotiflight
     @StringRes val style_frame_marquee: Int = R.string.parity_cd710fcc23c7
@@ -2293,6 +2317,4 @@ object CorusStrings {
     @StringRes val youtube_reconnect_hint: Int = R.string.youtube_reconnect_hint
     @StringRes val youtube_sync_description: Int = R.string.youtube_sync_description
     @StringRes val youtube_sync_title: Int = R.string.youtube_sync_title
-    @StringRes val live_story_avatar_badge: Int = R.string.corus_live_story_avatar_badge
-    @StringRes val live_story_currently_playing: Int = R.string.corus_live_story_currently_playing
 }

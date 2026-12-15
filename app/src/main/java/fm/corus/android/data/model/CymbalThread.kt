@@ -17,6 +17,7 @@ data class CymbalThread(
     val cityChatId: String? = null,
     val cityName: String? = null,
     val isPinned: Boolean = false,
+    val muteUntilMs: Long = 0L,
     /** Listener-only metadata: this row must not lower the recent window's pruning boundary. */
     val isOutsideRecentWindow: Boolean = false,
     /** Offline summaries can update rows, but cannot prove another row was removed. */
@@ -77,6 +78,7 @@ data class CymbalThread(
                 cityChatId = data["cityChatId"] as? String,
                 cityName = data["cityName"] as? String,
                 isPinned = data["isPinned"] == true,
+                muteUntilMs = (data["muteUntilMs"] as? Number)?.toLong() ?: 0L,
                 // Callables use name/photoURL; mirror docs use groupName/groupPhotoURL.
                 groupName = (data["name"] ?: data["groupName"]) as? String,
                 groupPhotoURL = (data["photoURL"] ?: data["groupPhotoURL"]) as? String,

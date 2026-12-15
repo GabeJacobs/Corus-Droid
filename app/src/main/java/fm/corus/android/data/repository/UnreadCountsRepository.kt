@@ -5,6 +5,7 @@ import com.google.firebase.firestore.ListenerRegistration
 import fm.corus.android.data.remote.FirestoreDataSource
 import fm.corus.android.service.ActiveThreadTracker
 import fm.corus.android.ui.screens.messaging.unreadContribution
+import fm.corus.android.ui.screens.messaging.isChatMuted
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,8 @@ class UnreadCountsRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val firestoreDataSource: FirestoreDataSource,
 ) {
+    private val expiryHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var expiry: Runnable? = null
     private val _notificationCount = MutableStateFlow(0)
     val notificationCount: StateFlow<Int> = _notificationCount.asStateFlow()
 
@@ -58,21 +61,35 @@ class UnreadCountsRepository @Inject constructor(
                 // never contributes to the badge (the thread auto-marks-read, but
                 // excluding it here removes the brief tick between the message
                 // arriving and the read write landing).
-                _unreadMessageCount.value = snapshot.documents.sumOf { doc ->
-                    unreadContribution(
-                        threadId = doc.id,
-                        unreadCount = (doc.get("unreadCount") as? Number)?.toInt() ?: 0,
-                        isGroup = doc.getString("type") == "group",
-                        otherUserId = doc.getString("otherUserId").orEmpty(),
-                        blocked = doc.getBoolean("blocked") == true,
-                        activeThreadId = ActiveThreadTracker.activeThreadId,
-                        isHiddenPeer = firestoreDataSource::isUserBannedLocally,
-                    )
+                expiry?.let(expiryHandler::removeCallbacks)
+                fun refresh() {
+                    val now = System.currentTimeMillis()
+                    var next = Long.MAX_VALUE
+                    _unreadMessageCount.value = snapshot.documents.sumOf { doc ->
+                        val until = doc.getLong("muteUntilMs") ?: 0L
+                        if (until > now) next = minOf(next, until)
+                        if (isChatMuted(until, now)) return@sumOf 0
+                        unreadContribution(
+                            threadId = doc.id,
+                            unreadCount = (doc.get("unreadCount") as? Number)?.toInt() ?: 0,
+                            isGroup = doc.getString("type") == "group",
+                            otherUserId = doc.getString("otherUserId").orEmpty(),
+                            blocked = doc.getBoolean("blocked") == true,
+                            activeThreadId = ActiveThreadTracker.activeThreadId,
+                            isHiddenPeer = firestoreDataSource::isUserBannedLocally,
+                        )
+                    }
+                    expiry = if (next == Long.MAX_VALUE) null else Runnable { refresh() }.also {
+                        expiryHandler.postDelayed(it, next - now)
+                    }
                 }
+                refresh()
             }
     }
 
     fun stop() {
+        expiry?.let(expiryHandler::removeCallbacks)
+        expiry = null
         notificationListener?.remove()
         messagesListener?.remove()
         notificationListener = null

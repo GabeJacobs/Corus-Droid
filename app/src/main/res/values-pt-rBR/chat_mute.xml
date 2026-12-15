@@ -1,0 +1,15 @@
+<resources>
+    <string name="chat_mute_action">"Silenciar"</string>
+    <string name="chat_mute_undo">"Reativar notificações"</string>
+    <string name="chat_mute_title">"Silenciar notificações"</string>
+    <string name="chat_mute_group">"Os outros membros não saberão que você silenciou a conversa. Você ainda receberá notificações de menções e respostas às suas mensagens."</string>
+    <string name="chat_mute_direct">"A outra pessoa não saberá que você silenciou a conversa."</string>
+    <string name="chat_mute_hours">"8 horas"</string>
+    <string name="chat_mute_week">"1 semana"</string>
+    <string name="chat_mute_always">"Sempre"</string>
+    <string name="chat_muted_hours">"Silenciado por 8 horas"</string>
+    <string name="chat_muted_week">"Silenciado por 1 semana"</string>
+    <string name="chat_muted_always">"Silenciado por tempo indeterminado"</string>
+    <string name="chat_unmuted">"Notificações reativadas"</string>
+    <string name="chat_delete">"Excluir conversa"</string>
+</resources>

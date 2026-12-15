@@ -89,6 +89,16 @@ class MessageThreadViewModel @Inject constructor(
     val gifSupport: Boolean
         get() = remoteConfigService.gifSupport
 
+    val dmVoiceNotesEnabled get() = remoteConfigService.dmVoiceNotesEnabled
+
+    suspend fun sendVoice(threadId: String, audio: String, clientId: String) {
+        check(dmVoiceNotesEnabled)
+        val reply = _replyToMessage.value
+        messageRepository.sendVoice(ensureThreadForSend(threadId), audio, clientId,
+            authRepository.currentUserId ?: error("Not signed in"), reply, reply?.let { replyPreviewText(it, context) })
+        _replyToMessage.compareAndSet(reply, null)
+    }
+
     val dmVideoEnabled: Boolean
         get() = remoteConfigService.dmVideoEnabled
 
@@ -892,6 +902,44 @@ class MessageThreadViewModel @Inject constructor(
                 messageRepository.removeGroupMember(id, userId)
                 analyticsService.logGroupMemberRemoved(id)
             } catch (_: Exception) {}
+        }
+    }
+
+    val conversationRow = _threadRow.asStateFlow()
+    val pendingMutes get() = messageRepository.muteQueue.pending
+
+    fun muteSheetOpened(group: Boolean) = analyticsService.logConversationMute(group, "conversation")
+
+    fun changeMute(id: String, group: Boolean, duration: String, failed: () -> Unit) {
+        val uid = currentUserId ?: return
+        messageRepository.muteQueue.submit(uid, id, duration != "off", {
+            if (uid == currentUserId) failed()
+        }) {
+            if (uid != currentUserId) return@submit
+            val until = messageRepository.setThreadMuted(id, duration)
+            if (uid != currentUserId) return@submit
+            analyticsService.logConversationMute(group, "conversation", duration)
+            val row = _threadRow.value
+            val thread = row?.thread
+            if (uid == currentUserId && row != null && thread != null && thread.id == id) {
+                _threadRow.value = row.copy(thread = thread.copy(muteUntilMs = until))
+            }
+        }
+    }
+
+    fun removeConversation(id: String, group: Boolean, done: () -> Unit, failed: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                if (group) {
+                    messageRepository.leaveGroup(id)
+                    analyticsService.logGroupLeft(id)
+                } else messageRepository.deleteConversation(id)
+                done()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                failed()
+            }
         }
     }
 

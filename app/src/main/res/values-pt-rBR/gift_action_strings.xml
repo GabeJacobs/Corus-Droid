@@ -25,15 +25,11 @@
     <string name="gift_name_flowers">"Flores"</string>
     <string name="gift_name_mind_blown">"Mente explodida"</string>
     <string name="gift_name_boombox">"Caixa de som"</string>
-    <string name="gift_name_disco_ball">"Bola disco"</string>
-    <string name="gift_name_madvillain_mask">"Máscara do Madvillain"</string>
     <string name="gift_phrase_generic">"um presente"</string>
     <string name="gift_phrase_super_like">"uma supercurtida"</string>
     <string name="gift_phrase_flowers">"flores"</string>
     <string name="gift_phrase_mind_blown">"mente explodida"</string>
     <string name="gift_phrase_boombox">"uma caixa de som"</string>
-    <string name="gift_phrase_disco_ball">"uma bola de discoteca"</string>
-    <string name="gift_phrase_madvillain_mask">"uma máscara do Madvillain"</string>
     <string name="gift_meaning_super_like">"Eu amei"</string>
     <string name="gift_meaning_flowers">"Obrigado"</string>
     <string name="gift_meaning_mind_blown">"Você explodiu minha mente"</string>

@@ -55,8 +55,10 @@ class LiveOptimisticEndTest {
         val state = LiveViewModel::class.java.getDeclaredField("_state").apply { isAccessible = true }
             .get(vm) as MutableStateFlow<LiveUiState>
         val original = LiveRoom("room", mapOf("hostId" to "outgoing", "status" to "waiting"))
-        fun seed(room: LiveRoom) {
+        fun seed(room: LiveRoom, participationMs: Long = 0) {
             state.value = state.value.copy(uid = "outgoing", room = room)
+            LiveViewModel::class.java.getDeclaredField("roomParticipationStartedAt")
+                .apply { isAccessible = true }.set(vm, vm.serverTime() - participationMs)
         }
         fun deny() = pending.completeExceptionally(mock<FirebaseFunctionsException> {
             on { code } doReturn FirebaseFunctionsException.Code.PERMISSION_DENIED
@@ -92,10 +94,15 @@ class LiveOptimisticEndTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val f = Fixture()
         try {
-            runCurrent(); f.seed(f.original)
+            runCurrent(); f.seed(f.original, participationMs = 8 * 60_000L)
             f.vm.endHostRoomForExit("room")
+            val confirmation = checkNotNull(f.vm.pendingRoomEnd("room"))
             runCurrent()
+            assertEquals("outgoing", f.vm.state.value.endedReviewUserId)
+            assertFalse(confirmation.isCompleted)
             f.deny(); runCurrent()
+            assertFalse(confirmation.await())
+            assertNull(f.vm.state.value.endedReviewUserId)
             assertEquals(f.original, f.vm.state.value.recoverableHostRoom)
             assertNull(f.vm.state.value.ended)
             assertNotNull(f.vm.state.value.error)
@@ -106,14 +113,17 @@ class LiveOptimisticEndTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val f = Fixture()
         try {
-            runCurrent(); f.seed(f.original)
+            runCurrent(); f.seed(f.original, participationMs = 7 * 60_000L)
             f.vm.endHostRoomForExit("room")
+            val confirmation = checkNotNull(f.vm.pendingRoomEnd("room"))
             f.vm.endHostRoomForExit("room")
             runCurrent()
+            assertNull(f.vm.state.value.endedReviewUserId)
             verify(f.repository, times(1)).call(eq("end"), eq("room"), any())
             val newer = LiveRoom("new-room", mapOf("hostId" to "outgoing"))
             f.seed(newer)
             f.pending.complete(emptyMap()); runCurrent()
+            assertTrue(confirmation.await())
             assertEquals(newer, f.vm.state.value.room)
             assertNull(f.vm.state.value.error)
         } finally { f.close() }

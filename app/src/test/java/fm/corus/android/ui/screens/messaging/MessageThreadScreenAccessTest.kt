@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import fm.corus.android.R
@@ -12,6 +13,7 @@ import fm.corus.android.data.model.CymbalMessage
 import fm.corus.android.data.model.CymbalThread
 import fm.corus.android.data.model.MessageType
 import fm.corus.android.data.repository.AuthRepository
+import fm.corus.android.data.repository.ConversationMuteQueue
 import fm.corus.android.data.repository.MessageRepository
 import fm.corus.android.data.repository.UserRepository
 import fm.corus.android.domain.HapticManager
@@ -52,8 +54,9 @@ class MessageThreadScreenAccessTest {
         type = MessageType.TEXT,
     )
 
-    private fun render(row: CymbalThread?) {
+    private fun render(row: CymbalThread?, voice: Boolean = false) {
         val messageRepository = mock<MessageRepository> {
+            on { muteQueue } doReturn ConversationMuteQueue(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main))
             on { outgoingShares } doReturn kotlinx.coroutines.flow.MutableStateFlow(emptyList())
             on { listenToMessages(any()) } doReturn flowOf(listOf(incoming))
             on { listenToGroupThreadInfo(any()) } doReturn emptyFlow()
@@ -72,7 +75,7 @@ class MessageThreadScreenAccessTest {
             },
             exploreRepository = mock(),
             postRepository = mock(),
-            remoteConfigService = mock<RemoteConfigService>(),
+            remoteConfigService = mock<RemoteConfigService> { on { dmVoiceNotesEnabled } doReturn voice },
             gifRepository = mock(),
             nowPlayingManager = mock(),
             analyticsService = mock(),
@@ -106,11 +109,19 @@ class MessageThreadScreenAccessTest {
 
         composeRule.onNodeWithText(context.getString(R.string.messaging_thread_unavailable)).assertDoesNotExist()
         composeRule.onNodeWithText(incoming.text!!).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Record voice message").assertDoesNotExist()
+    }
+
+    @Test
+    fun `voice switch shows a microphone in an empty composer`() {
+        render(CymbalThread(id = "thread1", otherUserId = "other"), voice = true)
+        composeRule.onNodeWithContentDescription("Record voice message").assertIsDisplayed()
     }
 
     @Test
     fun `an empty 1-1 thread shows the profile opener above the composer`() {
         val messageRepository = mock<MessageRepository> {
+            on { muteQueue } doReturn ConversationMuteQueue(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main))
             on { outgoingShares } doReturn kotlinx.coroutines.flow.MutableStateFlow(emptyList())
             on { listenToMessages(any()) } doReturn flowOf(emptyList())
             on { listenToGroupThreadInfo(any()) } doReturn emptyFlow()

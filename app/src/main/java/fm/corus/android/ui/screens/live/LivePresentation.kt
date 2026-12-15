@@ -5,6 +5,7 @@ import com.google.firebase.functions.FirebaseFunctionsException
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import fm.corus.android.localization.CorusStrings
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -85,6 +87,7 @@ import fm.corus.android.data.model.MusicService
 import fm.corus.android.domain.AppleMusicPlayback
 import fm.corus.android.domain.SpotifyPlaybackService
 import fm.corus.android.service.DeepLinkDestination
+import fm.corus.android.service.ReviewPromptManager
 import fm.corus.android.ui.components.ComposePlusButton
 import fm.corus.android.ui.components.MiniPlayerProgressHeight
 import fm.corus.android.ui.components.rememberReducedMotion
@@ -101,7 +104,9 @@ import fm.corus.android.ui.theme.CorusFont
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 internal data class LiveNavigation(
@@ -126,6 +131,7 @@ internal data class LiveNavigationState(
     val mixedSavesFailed: Boolean,
     val ownPrivateRoomPreview: LiveRoom? = null,
     val currentRoom: LiveRoom? = null,
+    val discoveryResolved: Boolean = true,
 )
 
 internal val LocalLiveNavigation = compositionLocalOf<LiveNavigation?> { null }
@@ -675,6 +681,8 @@ private fun LiveRoomSheet(
 ) {
     val dragState = expansion.draggableState
     val scope = rememberCoroutineScope()
+    // Minimized rooms can still publish audio.
+    LiveMicrophoneScreenAwake(room, state)
     val composerState = remember(room.id, state.uid) { LiveChatComposerState() }
     BackHandler(enabled = !showingSongDetails && dragState.targetValue == PlayerSheetValue.Expanded) {
         scope.launch { expansion.collapse() }
@@ -748,6 +756,7 @@ private fun LiveRoomSheet(
 internal fun BoxScope.LivePresentation(
     state: LiveUiState,
     vm: LiveViewModel,
+    reviewPrompt: ReviewPromptManager,
     profileDetails: @Composable (String, () -> Unit) -> Unit,
     setlistNavController: NavHostController? = null,
     songDetails: @Composable (SongDetailRoute, () -> Unit) -> Unit,
@@ -759,6 +768,9 @@ internal fun BoxScope.LivePresentation(
     val setlistOpen = setlistNavController?.currentBackStack?.collectAsState()?.value.orEmpty()
         .any { it.destination.hasRoute<LiveSetlistRoute>() }
     val context = LocalContext.current
+    val reviewScope = rememberCoroutineScope()
+    val windowInfo = LocalWindowInfo.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val visibleRoom = state.presentedRoom
     val expandedRoom = visibleRoom?.takeUnless { state.minimized }
     val darkRoomTheme = LocalCorusDarkTheme.current || state.usesDarkRoomAppearance
@@ -812,7 +824,28 @@ internal fun BoxScope.LivePresentation(
     }
     state.ended?.takeIf { selectedSong == null }?.let { ended ->
         key(ended.id) {
-            LiveEndedSheets(ended, vm, setlistNavController, vm::clearEnded)
+            LiveEndedSheets(ended, vm, setlistNavController, close = {
+                val current = vm.state.value
+                val userId = current.endedReviewUserId
+                val confirmation = vm.pendingRoomEnd(ended.id)
+                vm.clearEnded()
+                val activity = context as? Activity
+                if (userId != null && activity != null && current.openSavedSetlist == null) {
+                    reviewScope.launch {
+                        if (confirmation?.await() == false) return@launch
+                        withFrameNanos { }
+                        withTimeoutOrNull(1_500) {
+                            snapshotFlow { windowInfo.isWindowFocused }.first { it }
+                        } ?: return@launch
+                        reviewPrompt.requestAfterLiveRoom(activity, userId) {
+                            val latest = vm.state.value
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                latest.uid == userId && latest.ended == null && latest.room == null &&
+                                latest.setup == null && latest.progress == null && latest.error == null
+                        }
+                    }
+                }
+            })
         }
     }
     state.openSavedSetlist?.let { savedRoom ->

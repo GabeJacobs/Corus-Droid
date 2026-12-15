@@ -13,6 +13,7 @@ data class CymbalMessage(
     val thumbnailURL: String? = null,
     /** Local poster while a video is still uploading — not persisted. */
     val localPoster: android.graphics.Bitmap? = null,
+    val voicePeaks: String? = null,
     val mediaDurationMs: Int? = null,
     val mediaWidth: Int? = null,
     val mediaHeight: Int? = null,
@@ -209,6 +210,7 @@ data class CymbalMessage(
                 type = MessageType.from(data["type"] as? String),
                 mediaURL = data["mediaURL"] as? String,
                 thumbnailURL = data["thumbnailURL"] as? String,
+                voicePeaks = data["voicePeaks"] as? String,
                 mediaDurationMs = (data["mediaDurationMs"] as? Number)?.toInt(),
                 mediaWidth = (data["mediaWidth"] as? Number)?.toInt(),
                 mediaHeight = (data["mediaHeight"] as? Number)?.toInt(),
@@ -286,6 +288,7 @@ data class CymbalMessage(
                 type = MessageType.from(data["type"] as? String),
                 mediaURL = data["mediaURL"] as? String,
                 thumbnailURL = data["thumbnailURL"] as? String,
+                voicePeaks = data["voicePeaks"] as? String,
                 mediaDurationMs = (data["mediaDurationMs"] as? Number)?.toInt(),
                 mediaWidth = (data["mediaWidth"] as? Number)?.toInt(),
                 mediaHeight = (data["mediaHeight"] as? Number)?.toInt(),

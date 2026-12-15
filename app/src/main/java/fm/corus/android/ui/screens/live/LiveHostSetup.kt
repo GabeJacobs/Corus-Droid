@@ -383,8 +383,9 @@ internal fun LiveHostSetup(
     when (panel.takeIf { visible }) {
         SetupPanel.INFO -> LiveRoomInfoSheet(
             setup.title, setup.roomDescription, "", true, closePanel,
-            initialImageURL = setup.roomImageURL, uploadImage = vm::uploadRoomImage,
-        ) { title, description, imageURL -> vm.editSetup { copy(title = title, roomDescription = description, roomImageURL = imageURL) } }
+        ) { title, description ->
+            vm.editSetup { copy(title = title, roomDescription = description) }
+        }
         SetupPanel.QUEUE -> LiveSetupQueueEditor(
             initial = setup.queue,
             onDone = { tracks -> vm.editSetup { copy(queue = tracks) }; closePanel() },

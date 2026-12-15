@@ -330,6 +330,14 @@ private fun LiveBrowseDot(active: Boolean) {
 }
 
 @Composable
+private fun PrivateRoomLock() {
+    Icon(
+        Icons.Default.Lock, stringResource(R.string.live_private_room),
+        modifier = Modifier.padding(end = 4.dp).size(12.dp), tint = CorusColors.Secondary,
+    )
+}
+
+@Composable
 internal fun LiveBrowseActiveCard(
     room: LiveRoom, people: Int?, previews: List<LiveTrack>? = null, listeningFriend: LivePerson? = null,
     previewPeople: (() -> Unit)? = null, open: () -> Unit,
@@ -343,6 +351,9 @@ internal fun LiveBrowseActiveCard(
     val countForeground = if (dark) Color(0xFFB0B0B6) else Color(0xFF74747C)
     val details: @Composable ColumnScope.() -> Unit = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            if (room.isPrivate) {
+                Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) { PrivateRoomLock() }
+            }
             Text(room.title, Modifier.weight(1f), color = CorusColors.Text,
                 style = CorusFont.songTitle.copy(fontSize = 15.sp, lineHeight = 20.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
@@ -497,7 +508,10 @@ internal fun LiveBrowsePastCard(entry: LivePastRoom, modifier: Modifier = Modifi
             } else Icon(Icons.Default.MusicNote, null, Modifier.size(28.dp).align(Alignment.Center), tint = CorusColors.Accent)
         }
         Spacer(Modifier.height(5.dp))
-        Text(entry.room.title, style = CorusFont.songTitle.copy(fontSize = 15.sp), color = CorusColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (entry.room.isPrivate) PrivateRoomLock()
+            Text(entry.room.title, style = CorusFont.songTitle.copy(fontSize = 15.sp), color = CorusColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         LiveText(stringResource(CorusStrings.live_room_created_by, "@${(entry.room.creator ?: entry.room.host).username.trimStart('@')}"), CorusFont.caption, CorusColors.Secondary, lines = 1)
         Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Person, null, Modifier.size(12.dp), tint = CorusColors.Secondary)

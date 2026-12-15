@@ -20,8 +20,6 @@ data class GiftDefinition(
         "flowers" -> "Flowers"
         "mind_blown" -> "Mind Blown"
         "boombox" -> "Boombox"
-        "disco_ball" -> "Disco Ball"
-        "madvillain_mask" -> "Madvillain Mask"
         else -> "Gift"
     }
     val sentPhrase: String get() = when (id) {
@@ -29,8 +27,6 @@ data class GiftDefinition(
         "flowers" -> "Flowers"
         "mind_blown" -> "Mind Blown"
         "boombox" -> "a Boombox"
-        "disco_ball" -> "a Disco Ball"
-        "madvillain_mask" -> "a Madvillain Mask"
         else -> "a Gift"
     }
 
@@ -49,8 +45,6 @@ data class GiftDefinition(
 
         fun from(type: String?): GiftDefinition = when (type) {
             "corus_heart", "flowers", "mind_blown", "boombox" -> selectable.first { it.id == type }
-            "disco_ball" -> GiftDefinition("disco_ball", fm.corus.android.localization.CorusStrings.style_disco_disco_ball, fm.corus.android.localization.CorusStrings.gift_phrase_disco_ball, "🪩")
-            "madvillain_mask" -> GiftDefinition("madvillain_mask", fm.corus.android.localization.CorusStrings.gift_name_madvillain_mask, fm.corus.android.localization.CorusStrings.gift_phrase_madvillain_mask, "🎭")
             else -> GiftDefinition(type.orEmpty(), fm.corus.android.localization.CorusStrings.gift_name_generic, fm.corus.android.localization.CorusStrings.gift_phrase_generic, "🎁")
         }
 

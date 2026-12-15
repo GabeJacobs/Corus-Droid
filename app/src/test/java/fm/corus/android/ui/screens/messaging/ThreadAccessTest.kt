@@ -13,6 +13,14 @@ import org.junit.Test
  * refusal, answered on the device so no way in can get around it.
  */
 class ThreadAccessTest {
+    @Test fun muteExpiresAtServerDeadline() {
+        assertEquals(false, isChatMuted(0, 100))
+        assertEquals(true, isChatMuted(-1, 100))
+        assertEquals(true, isChatMuted(101, 100))
+        assertEquals(false, isChatMuted(100, 100))
+        assertEquals(1234567890123L, CymbalThread.fromMap("dm", mapOf("muteUntilMs" to 1234567890123L)).muteUntilMs)
+    }
+
 
     private val nobodyBanned: (String) -> Boolean = { false }
 

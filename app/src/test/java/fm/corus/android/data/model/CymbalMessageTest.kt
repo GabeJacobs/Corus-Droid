@@ -11,6 +11,21 @@ import java.util.Date
 class CymbalMessageTest {
 
     @Test
+    fun `voice messages retain waveform and length in live and history rows`() {
+        val peaks = "123456789a".repeat(4)
+        val data = mapOf("type" to "voice", "mediaDurationMs" to 600_000L,
+            "threadId" to "chat", "voicePeaks" to peaks, "text" to "Voice message")
+        for (message in listOf(CymbalMessage.fromMap("note", data),
+            CymbalMessage.fromFirestoreDoc("note", "chat", data))) {
+            assertEquals(MessageType.VOICE, message.type)
+            assertEquals(600_000, message.mediaDurationMs)
+            assertEquals(peaks, message.voicePeaks)
+            assertNull(message.mediaURL)
+        }
+    }
+
+
+    @Test
     fun `attachedSong builds from track fields when trackId is present`() {
         val message = trackMessage(
             trackId = "abc123",

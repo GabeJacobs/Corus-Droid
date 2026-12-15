@@ -1,0 +1,15 @@
+<resources>
+    <string name="chat_mute_action">"Mettre en sourdine"</string>
+    <string name="chat_mute_undo">"Réactiver les notifications"</string>
+    <string name="chat_mute_title">"Mettre en sourdine"</string>
+    <string name="chat_mute_group">"Les autres membres ne sauront pas que vous avez mis cette discussion en sourdine. Vous recevrez toujours les mentions et les réponses à vos messages sous forme de notifications."</string>
+    <string name="chat_mute_direct">"L’autre personne ne saura pas que vous avez mis cette discussion en sourdine."</string>
+    <string name="chat_mute_hours">"8 heures"</string>
+    <string name="chat_mute_week">"1 semaine"</string>
+    <string name="chat_mute_always">"Toujours"</string>
+    <string name="chat_muted_hours">"Notifications coupées pour 8 heures"</string>
+    <string name="chat_muted_week">"Notifications coupées pour 1 semaine"</string>
+    <string name="chat_muted_always">"Notifications coupées indéfiniment"</string>
+    <string name="chat_unmuted">"Notifications réactivées"</string>
+    <string name="chat_delete">"Supprimer la conversation"</string>
+</resources>

@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import fm.corus.android.ui.theme.CorusMotion
 import kotlinx.coroutines.delay
@@ -84,8 +85,9 @@ fun ClubMembersCardRail(
     val orderedUsers = if (preserveOrder) {
         users.take(VISIBLE_CAP)
     } else {
-        val unfollowed = users.filter { it.id !in followedIds }
-        val followed = users.filter { it.id in followedIds }
+        // Keep cards in place across follow changes. Buttons use live followedIds.
+        val initialFollowedIds = remember(users.isEmpty()) { followedIds.toSet() }
+        val (followed, unfollowed) = users.partition { it.id in initialFollowedIds }
         (unfollowed + followed).take(VISIBLE_CAP)
     }
 
