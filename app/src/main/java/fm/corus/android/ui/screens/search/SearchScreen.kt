@@ -194,6 +194,7 @@ fun SearchScreen(
     onNavigateToAlbum: (fm.corus.android.ui.navigation.AlbumPageRoute) -> Unit = {},
     onNavigateToDirector: (fm.corus.android.ui.navigation.DirectorPageRoute) -> Unit = {},
     onNavigateToTrending: (String) -> Unit = {},
+    onNavigateToLiveNow: () -> Unit = {},
     onNavigateToMap: () -> Unit = {},
 ) {
     val remoteConfigReady by viewModel.remoteConfigReady.collectAsState()
@@ -698,7 +699,7 @@ fun SearchScreen(
                     ) { page ->
                     when (SearchTab.entries.getOrElse(page) { SearchTab.USERS }) {
                     SearchTab.LIVE -> {
-                        fm.corus.android.ui.screens.live.LiveBrowseScreen(searchQuery, liveListState, isActive = showBrowseTabs && page == browsePagerState.settledPage, refreshID = liveRefreshID, onProfile = navigateToUser)
+                        fm.corus.android.ui.screens.live.LiveBrowseScreen(searchQuery, liveListState, isActive = showBrowseTabs && page == browsePagerState.settledPage, refreshID = liveRefreshID, onProfile = navigateToUser, onViewAll = onNavigateToLiveNow)
                     }
                     SearchTab.USERS -> {
                         SuggestedUsersContent(

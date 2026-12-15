@@ -100,7 +100,11 @@ internal class ShowSession(val event:(String,String?,String?,Map<String,Any>)->U
         token = null
     }
 
-    fun clearAccess() {
+    private var schedulingDisabledFor by mutableStateOf<String?>(null)
+    fun showsBrowseGoLive(uid: String?) = uid != null && schedulingDisabledFor == uid && !enabled(uid)
+
+    fun clearAccess(disabledFor: String? = null) {
+        schedulingDisabledFor = disabledFor
         cancelledId = null
         railSnapshot = null
         railOwner = null
@@ -447,14 +451,18 @@ internal fun ShowList(
 }
 
 @Composable
-internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean,profile:(String)->Unit,setlist:(String)->Unit) {
+internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean?,profile:(String)->Unit,setlist:(String)->Unit) {
     val session=vm.shows
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var prompt by remember { mutableStateOf(false) }
     var dismissed by remember { mutableStateOf("") }
     DisposableEffect(uid) { onDispose { session.clearAccess(); session.token=null } }
     LaunchedEffect(uid,client,session.revision,lifecycle) {
-        if(!client) { session.clearAccess(); return@LaunchedEffect }
+        if (client != true) {
+            session.clearAccess(disabledFor = uid.takeIf { client == false })
+            return@LaunchedEffect
+        }
+        if (session.showsBrowseGoLive(uid)) session.clearAccess()
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 try {
@@ -469,10 +477,14 @@ internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean,profile:(String
                             if (unavailable(failure)) session.clearAccess()
                             // A transient lookup failure keeps this account's last verified slot.
                         }
-                    } else session.clearAccess()
+                    } else session.clearAccess(disabledFor = uid.takeIf { policy["enabled"] == false })
                     val mine=session.mine
                     prompt=mine?.flag("canStart")==true && mine.text("hostId")==uid && mine.text("id")!=dismissed && session.token==null
-                } catch(e:Exception) { currentCoroutineContext().ensureActive(); session.clearAccess() }
+                } catch(e:Exception) {
+                    currentCoroutineContext().ensureActive()
+                    // Keep the last verified availability through a transient refresh failure.
+                    if (unavailable(e)) session.clearAccess()
+                }
                 delay(30000)
             }
         }

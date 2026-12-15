@@ -438,7 +438,7 @@ fun MainTabScreen(
     // Handle notification tap navigation
     liveState.uid?.let { account ->
         androidx.compose.runtime.key(account) {
-            fm.corus.android.ui.screens.live.ShowHost(liveViewModel, account, remoteConfig.schedulingAccount == account && liveState.access != null,
+            fm.corus.android.ui.screens.live.ShowHost(liveViewModel, account, remoteConfig.schedulingEnabledFor(account)?.takeIf { !it || liveState.access != null },
                 profile = { navControllers.getValue(selectedTab).navigate(OtherProfileRoute(it)) }) {
                 navControllers.getValue(selectedTab).navigate(LiveSetlistRoute(it, openedFromShare = true))
             }

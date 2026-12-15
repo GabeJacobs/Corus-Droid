@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import fm.corus.android.ui.components.CorusHeaderIconButton
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -96,9 +98,26 @@ internal class LiveBrowsePageState {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LiveNowScreen(onBack: () -> Unit, onProfile: (CymbalUser) -> Unit) {
+    Column(Modifier.fillMaxSize().background(CorusColors.Background)) {
+        TopAppBar(
+            title = { LiveText(stringResource(CorusStrings.live_browse_now), CorusFont.screenTitle) },
+            navigationIcon = {
+                CorusHeaderIconButton(onBack, Icons.AutoMirrored.Filled.ArrowBack, stringResource(CorusStrings.common_back))
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = CorusColors.Background),
+            windowInsets = WindowInsets(0, 0, 0, 0),
+        )
+        LiveBrowseScreen("", rememberLazyGridState(), isActive = true, liveOnly = true, onProfile = onProfile)
+    }
+}
+
 @Composable
 internal fun LiveBrowseScreen(
     query: String, listState: LazyGridState, isActive: Boolean, refreshID: Int = 0, searchResults: Boolean = false,
+    liveOnly: Boolean = false, onViewAll: () -> Unit = {},
     onProfile: (CymbalUser) -> Unit = {},
 ) {
     val live = LocalLiveNavigation.current ?: return
@@ -122,7 +141,7 @@ internal fun LiveBrowseScreen(
     val coroutine = rememberCoroutineScope()
     val columns = if (LocalConfiguration.current.fontScale > 1.3f || normalized.isNotBlank()) 1 else 2
     LaunchedEffect(model, isActive, signedIn) {
-        if (isActive && signedIn && !model.loaded) {
+        if (!liveOnly && isActive && signedIn && !model.loaded) {
             if (normalized.isNotBlank()) { delay(350); vm.event("browse_searched", source = "live_browse") }
             model.load(vm, scope, normalized)
         }
@@ -172,9 +191,9 @@ internal fun LiveBrowseScreen(
     }
     val completeSnapshot = activeSnapshot.snapshot
     val active = completeSnapshot?.rooms.orEmpty()
-    var expandedLive by rememberSaveable(ui.uid) { mutableStateOf(false) }
+    val showGoLive = !liveOnly && vm.shows.showsBrowseGoLive(ui.uid)
     val scheduling = vm.shows.enabled(ui.uid)
-    val showAllLive = scheduling && normalized.isEmpty() && active.size > 3
+    val showViewAll = scheduling && !liveOnly && normalized.isEmpty() && active.size > 3
     val pastTitle = if (scheduling) CorusStrings.schedule_past else CorusStrings.live_browse_past
     val ownedTitle = if (scheduling) CorusStrings.schedule_your_shows else CorusStrings.live_browse_yours
     if (searchResults) {
@@ -239,7 +258,7 @@ internal fun LiveBrowseScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp,
             top = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!hasConfirmedNoLiveRooms) item(key = "live-actions", span = { GridItemSpan(maxLineSpan) }) {
+        if (!liveOnly && !hasConfirmedNoLiveRooms) item(key = "live-actions", span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 12.dp).heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (active.isNotEmpty() || completeSnapshot == null) {
@@ -247,14 +266,16 @@ internal fun LiveBrowseScreen(
                     LiveText(stringResource(CorusStrings.live_browse_now).uppercase(), CorusFont.sectionHeader, CorusColors.Secondary)
                 }
                 Spacer(Modifier.weight(1f))
-                if (showAllLive && !expandedLive) TextButton({expandedLive=true}) {
-                    LiveText(stringResource(CorusStrings.schedule_view_all), CorusFont.caption, CorusColors.Accent)
-                }
-                if (!scheduling) goLiveButton()
+                if (showViewAll) {
+                    TextButton(onViewAll, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        LiveText(stringResource(CorusStrings.schedule_view_all), CorusFont.caption, CorusColors.Accent)
+                        Icon(Icons.Default.ChevronRight, null, Modifier.size(15.dp), tint = CorusColors.Accent)
+                    }
+                } else if (showGoLive) goLiveButton()
             }
         }
         if (active.isNotEmpty()) {
-            val shown = if (showAllLive && !expandedLive) active.take(3) else active
+            val shown = if (showViewAll) active.take(3) else active
             items(shown, key = { "active-${it.room.id}" }, span = { GridItemSpan(maxLineSpan) }) { entry ->
                 val room = entry.room
                 // Header controls are 48dp tall. Six extra dp puts their center 30dp below the card.
@@ -274,6 +295,7 @@ internal fun LiveBrowseScreen(
                 }
             }
         }
+        if (liveOnly) return@LazyVerticalGrid
         if (!mine && normalized.isEmpty() && scheduling) item(key = "scheduled-rail", span = { GridItemSpan(maxLineSpan) }) {
             ShowRail(vm.shows, ui.uid!!, isActive && resumed, refreshID)
         }
@@ -294,7 +316,7 @@ internal fun LiveBrowseScreen(
                         }
                     }
                 }
-                if (hasConfirmedNoLiveRooms && !scheduling) goLiveButton()
+                if (hasConfirmedNoLiveRooms && showGoLive) goLiveButton()
             }
         }
         items(model.rooms, key = { "past-${it.room.id}" }) { entry ->

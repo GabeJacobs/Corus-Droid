@@ -68,6 +68,55 @@ class LiveBrowseTest {
         assertEquals("archive", state.rooms.single().room.id)
     }
 
+    @Test fun liveHeaderWaitsForAccessAndOnlyOffersViewAllBeyondThreeRooms() {
+        val session = ShowSession()
+        val snapshot = LiveDiscoverySnapshotState()
+        fun rooms(count: Int) {
+            snapshot.snapshot = LiveDiscoverySnapshot((1..count).map {
+                LiveDiscoverySnapshotEntry(room(it.toString()), emptyList(), 1, 2)
+            }, 1L)
+        }
+        rooms(1)
+        val vm = mock<LiveViewModel> {
+            onBlocking { loadDiscoverySnapshot("") } doSuspendableAnswer { awaitCancellation() }
+        }
+        whenever(vm.shows).thenReturn(session)
+        whenever(vm.state).thenReturn(MutableStateFlow(LiveUiState(uid = "viewer")))
+        whenever(vm.browseModel("viewer", "past", "")).thenReturn(LiveBrowsePageState().apply { loaded = true })
+        whenever(vm.discoverySnapshotModel("viewer", "")).thenReturn(snapshot)
+        val nav = LiveNavigation(LiveNavigationState(null, false, emptyList(), emptyMap(),
+            trendingRooms = emptyList(), showGoLive = true, canOpenSetup = true, mixedSaves = null,
+            mixedSavesLoading = false, mixedSavesHasMore = false, mixedSavesFailed = false), vm, {})
+        val all = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent { CompositionLocalProvider(LocalLiveNavigation provides nav) {
+            if (all.value) LiveNowScreen(onBack = { all.value = false }, onProfile = {})
+            else LiveBrowseScreen("", rememberLazyGridState(), false, onViewAll = { all.value = true })
+        } }
+        val goLive = compose.onNodeWithText("Go Live")
+        val viewAll = compose.onNodeWithText("View all")
+        goLive.assertDoesNotExist()
+        compose.runOnIdle { session.clearAccess(disabledFor = "other") }
+        goLive.assertDoesNotExist()
+        compose.runOnIdle { session.clearAccess(disabledFor = "viewer") }
+        goLive.assertIsDisplayed()
+        compose.runOnIdle { session.account = "viewer" }
+        goLive.assertDoesNotExist()
+        viewAll.assertDoesNotExist()
+        compose.runOnIdle { rooms(3) }
+        viewAll.assertDoesNotExist()
+        compose.runOnIdle { rooms(4) }
+        compose.onNodeWithText("Room 4").assertDoesNotExist()
+        viewAll.assertIsDisplayed().performClick()
+        compose.onNodeWithText("Room 4").assertIsDisplayed()
+        compose.onNodeWithText("PAST SHOWS").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        viewAll.assertIsDisplayed()
+        compose.runOnIdle { rooms(0) }
+        viewAll.assertDoesNotExist()
+        goLive.assertDoesNotExist()
+        compose.onNodeWithText("PAST SHOWS").assertIsDisplayed()
+    }
+
     @Test fun tenLiveRoomsAreReachableAndOpenTheTappedRoom() {
         val access = LiveAccess(true, true, false, true, true, true, true)
         val state = MutableStateFlow(LiveUiState(uid = "viewer", access = access))

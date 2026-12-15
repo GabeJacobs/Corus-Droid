@@ -964,6 +964,8 @@ class RemoteConfigService @Inject constructor(
         if (feedConfig.uid != uid || feedConfig.generation != generation || auth.currentUser?.uid != uid) {
             return@synchronized false
         }
+        schedulingAccount = uid?.takeIf { hasAppliedUserSignal && lastAppliedUserSignal == it &&
+            remoteConfig.getBoolean("live_scheduling_enabled") }
         newTabResolvedUid = uid
         cacheFeedFlags()
         if (uid != null) feedConfig = feedConfig.copy(values = cacheFeedConfig(uid))
@@ -982,6 +984,11 @@ class RemoteConfigService @Inject constructor(
     // distinguished by [hasAppliedUserSignal] so the first apply always counts.
     @Volatile private var lastAppliedUserSignal: String? = null
     @Volatile private var hasAppliedUserSignal = false
+    // A cold config or a different account's cached flags are not a negative answer.
+    fun schedulingEnabledFor(uid: String): Boolean? = synchronized(tabLock) {
+        if (newTabResolvedUid == uid) schedulingAccount == uid else null
+    }
+
     @Volatile var schedulingAccount: String? = null
         private set
     private val fetchMutex = Mutex()
@@ -1051,8 +1058,6 @@ class RemoteConfigService @Inject constructor(
                     remoteConfig.fetchAndActivate().await()
                 }
                 if (!applyFetchedFeedConfig(requestedUid, generation)) return@withLock
-                schedulingAccount = requestedUid?.takeIf { hasAppliedUserSignal && lastAppliedUserSignal == it &&
-                    auth.currentUser?.uid == it && remoteConfig.getBoolean("live_scheduling_enabled") }
                 _revision.value += 1; ReferralService.setEnabled(referralsEnabled, auth.currentUser?.uid); ReferralAttribution.updateEnabled(referralAttributionEnabled)
                 logValues(activated)
             } catch (e: Exception) {
