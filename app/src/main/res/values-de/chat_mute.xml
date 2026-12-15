@@ -1,0 +1,15 @@
+<resources>
+    <string name="chat_mute_action">"Stummschalten"</string>
+    <string name="chat_mute_undo">"Stummschaltung aufheben"</string>
+    <string name="chat_mute_title">"Benachrichtigungen stummschalten"</string>
+    <string name="chat_mute_group">"Andere Mitglieder sehen nicht, dass du den Chat stummgeschaltet hast. Bei Erwähnungen und Antworten auf deine Nachrichten wirst du weiterhin benachrichtigt."</string>
+    <string name="chat_mute_direct">"Die andere Person sieht nicht, dass du den Chat stummgeschaltet hast."</string>
+    <string name="chat_mute_hours">"8 Stunden"</string>
+    <string name="chat_mute_week">"1 Woche"</string>
+    <string name="chat_mute_always">"Immer"</string>
+    <string name="chat_muted_hours">"Für 8 Stunden stummgeschaltet"</string>
+    <string name="chat_muted_week">"Für 1 Woche stummgeschaltet"</string>
+    <string name="chat_muted_always">"Dauerhaft stummgeschaltet"</string>
+    <string name="chat_unmuted">"Benachrichtigungen aktiviert"</string>
+    <string name="chat_delete">"Unterhaltung löschen"</string>
+</resources>

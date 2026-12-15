@@ -508,7 +508,7 @@
     <string name="style_vinyl_depression_cherry">"Depression Cherry"</string>
 
     <!-- Search -->
-    <string name="search_screen_title">"搜索"</string>
+    <string name="search_screen_title">"探索"</string>
     <string name="search_cd_search">"搜索"</string>
     <string name="search_cd_clear">"清除"</string>
     <string name="search_cd_remove">"移除"</string>
@@ -676,7 +676,7 @@
 
     <!-- Tab bar -->
     <string name="tab_feed">"动态"</string>
-    <string name="tab_search">"搜索"</string>
+    <string name="tab_search">"探索"</string>
     <string name="tab_post">"发布"</string>
     <string name="tab_activity">"互动"</string>
     <string name="tab_profile">"我的"</string>
@@ -1522,4 +1522,5 @@
     <string name="live_kick_user_from_room">"移出直播间"</string>
     <string name="club_feature_gifts_daily">"每天3份礼物"</string>
     <string name="gift_club_offer_body_daily">"加入 Corus Club，每天获得3份礼物。"</string>
+    <string name="back_to_explore">"返回探索"</string>
 </resources>

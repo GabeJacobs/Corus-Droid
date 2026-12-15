@@ -69,4 +69,13 @@ class DisplayNameValidatorTest {
     @Test fun `emoji only is visible`() {
         assertTrue(DisplayNameValidator.hasVisibleCharacter("🎵"))
     }
+
+    @Test fun requiresVisibleBase() {
+        listOf("\u3164", "\u115F\u1160", "\uFFA0", "\u2800", "\uFE0F\u0301", "\uDB40\uDD00").forEach {
+            assertFalse(DisplayNameValidator.hasVisibleCharacter(it))
+        }
+        listOf("👩🏽‍🎤", "한글", "علي", "A\u0301").forEach {
+            assertTrue(DisplayNameValidator.hasVisibleCharacter(it))
+        }
+    }
 }

@@ -437,7 +437,8 @@ fun FeedScreen(
     val hasTrendingRoom = liveNavigation?.state?.let { live ->
         roomsWithDiscoveryCounts(live.trendingRooms, live.discoveryPeopleCounts).isNotEmpty()
     } == true
-    val showDailyHashtag = dailyHashtagBanner.candidate != null && !hasTrendingRoom
+    val showDailyHashtag = dailyHashtagBanner.candidate != null &&
+        liveNavigation?.state?.discoveryResolved != false && !hasTrendingRoom
     val liveRoomCoversFeed = liveNavigation?.state?.roomCoversFeed == true
     var wasCoveredByLiveRoom by remember { mutableStateOf(false) }
     LaunchedEffect(liveRoomCoversFeed) {

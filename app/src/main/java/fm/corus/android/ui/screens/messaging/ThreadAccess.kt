@@ -38,6 +38,9 @@ internal fun mayShowThread(
 internal fun hasDisplayableInboxPeer(thread: CymbalThread): Boolean =
     thread.isGroup || !thread.otherUser?.username.isNullOrBlank()
 
+internal fun isChatMuted(until: Long, now: Long = System.currentTimeMillis()) =
+    until == -1L || until > now
+
 /**
  * Badge contribution of one inbox mirror row. Hidden 1:1 peers (banned,
  * blocked, or a missing account the inbox already dropped) must not count —

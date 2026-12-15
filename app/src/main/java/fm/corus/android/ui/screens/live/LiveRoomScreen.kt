@@ -4,6 +4,7 @@ import fm.corus.android.data.model.KlipyGif
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.key
 import androidx.compose.ui.geometry.Offset
@@ -13,6 +14,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import fm.corus.android.localization.CorusStrings
 import fm.corus.android.ui.components.safeImeNestedScroll
+import fm.corus.android.ui.components.LiveStory
+import fm.corus.android.ui.components.LiveStoryDJ
+import fm.corus.android.ui.components.LiveStoryTrack
 import android.Manifest
 import android.content.Context
 import android.graphics.Bitmap
@@ -74,6 +78,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
@@ -174,7 +179,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
-private enum class RoomPanel { HISTORY, LISTENERS, OPTIONS, INVITE, LINEUP, PICK_DJS, INFO, QUEUE, REQUEST_SONG, GIF, REPORT, END }
+private enum class RoomPanel { PINS, HISTORY, LISTENERS, OPTIONS, LINEUP, PICK_DJS, INFO, QUEUE, REQUEST_SONG, GIF, STATUS, REPORT, END }
 
 private data class QueuePlaySelection(val track: LiveTrack, val index: Int, val version: Long, val revision: Long)
 private data class ChatPhotoPreview(val image: Bitmap, val inChat: Boolean)
@@ -205,6 +210,8 @@ internal fun LiveRoomScreen(
 ) {
     val ownBlockedAuthors by vm.blockedAuthors.collectAsState()
     var panel by remember(room.id) { mutableStateOf<RoomPanel?>(null) }
+    var roomShare by remember(room.id) { mutableStateOf<Pair<LiveStory, String>?>(null) }
+    var preparingShare by remember(room.id) { mutableStateOf(false) }
     // Resolve the host as the room appears, so opening Info reuses the ready profile.
     val infoHostProfile by produceState(room.host.profile, room.host.uid, state.hosting) {
         if (!state.hosting) {
@@ -247,6 +254,14 @@ internal fun LiveRoomScreen(
         if (!canRequestSong && panel == RoomPanel.REQUEST_SONG) close()
     }
     val canControl = state.hosting || state.dj != null
+    val configRevision by vm.configRevision.collectAsState()
+    val statusEnabled = remember(vm, configRevision) { vm.listenerStatusEnabled }
+    val canSetStatus = statusEnabled && !canControl
+    val status = if (canSetStatus) listenerStatus(state.membership) else null
+    val statusTitle = stringResource(if (status == null) R.string.live_status_set else R.string.live_status_change)
+    LaunchedEffect(canSetStatus) {
+        if (!canSetStatus && panel == RoomPanel.STATUS) close()
+    }
     LaunchedEffect(vm, state.uid, canControl) {
         if (canControl) vm.preloadSongSuggestions()
     }
@@ -392,12 +407,56 @@ internal fun LiveRoomScreen(
     val micClick: () -> Unit = {
         if (state.micEnabled) vm.toggleMicrophone() else withMicrophonePermission(vm::toggleMicrophone)
     }
+    val quickUnmute: () -> Unit = {
+        withMicrophonePermission {
+            val current = vm.state.value
+            if (current.room?.id == room.id && current.room?.voiceMode == "talk" &&
+                current.room?.voiceSession == room.voiceSession && liveCanQuickUnmute(current)) {
+                vm.toggleMicrophone()
+            }
+        }
+    }
     fun show(target: RoomPanel) {
         focus.clearFocus()
         panel = target
     }
     fun share() {
-        scope.launch { shareLiveLink(context, vm.share(room.id, setup = false)) }
+        if (preparingShare || roomShare != null) return
+        focus.clearFocus()
+        preparingShare = true
+        scope.launch {
+            try {
+                val url = vm.share(room.id, setup = false).ifBlank { "https://corus.fm/live/${room.id}" }
+                val host = LiveStoryDJ(room.host.uid, room.hostHandle ?: room.host.username,
+                    infoHostProfile?.avatarURL ?: room.host.avatar)
+                val guests = room.djs.sortedBy { it.number("order") }.map(LivePerson::parse)
+                    .filter { it.uid.isNotBlank() && it.uid != host.id }
+                    .distinctBy { it.uid }
+                    .take(3)
+                    .map { LiveStoryDJ(it.uid, "@${it.username.removePrefix("@")}", it.avatar) }
+                val presenter = if (state.uid == host.id) host else guests.firstOrNull { it.id == state.uid }
+                val track = room.current?.takeIf { room.playingDJUid != null }?.song
+                val story = LiveStory(
+                    title = room.customTitle.trim().takeIf(String::isNotEmpty),
+                    host = host,
+                    presenter = presenter,
+                    presenterIsPlaying = presenter != null && room.playingDJUid == state.uid,
+                    track = track?.let { LiveStoryTrack(it.name, it.artistName, it.liveDisplayArtwork) },
+                    djs = listOf(host) + guests,
+                )
+                vm.event("room_share_opened", source = "share_sheet", roomId = room.id,
+                    role = if (presenter != null) "host_or_dj" else "listener", layout = story.defaultLayout.key)
+                roomShare = story to url
+            } finally {
+                preparingShare = false
+            }
+        }
+    }
+    roomShare?.let { (story, url) ->
+        LiveRoomShareSheet(story, url, onEvent = { action, source, outcome, layout, theme ->
+            vm.event(action, outcome, source, room.id,
+                role = if (story.presenter != null) "host_or_dj" else "listener", theme = theme?.key, layout = layout.key)
+        }, close = { roomShare = null })
     }
     val visitProfile: (String) -> Unit = { uid ->
         if (uid.isNotBlank()) {
@@ -432,26 +491,44 @@ internal fun LiveRoomScreen(
                             if (room.title != username) LiveText(username, CorusFont.caption, CorusColors.Secondary, lines = 1)
                         }
                     }
-                    RoomIconButton(Icons.Default.Share, stringResource(CorusStrings.corus_live_share_room), { if (canControl && room.collaborative) show(RoomPanel.INVITE) else share() })
+                    RoomIconButton(Icons.Default.Share, stringResource(CorusStrings.corus_live_share_room), ::share)
                     if (state.hosting) {
                         RoomIconButton(Icons.Outlined.Settings, stringResource(CorusStrings.corus_live_room_options), { show(RoomPanel.OPTIONS) })
                         RoomExitButton(stringResource(if (room.djs.isNotEmpty()) CorusStrings.corus_live_step_down else CorusStrings.corus_live_end_live)) { show(RoomPanel.END) }
                     } else {
-                        RoomIconButton(Icons.Outlined.Flag, stringResource(CorusStrings.corus_live_report_room), { show(RoomPanel.REPORT) })
-                        if (room.welcomeUrl != null) {
-                            var moreExpanded by remember(room.id) { mutableStateOf(false) }
+                        if (!canSetStatus) {
+                            RoomIconButton(Icons.Outlined.Flag, stringResource(CorusStrings.corus_live_report_room), { show(RoomPanel.REPORT) })
+                        }
+                        if (canSetStatus || room.welcomeUrl != null) {
+                            var moreExpanded by remember(room.id, canSetStatus) { mutableStateOf(false) }
                             Box {
                                 RoomIconButton(Icons.Default.MoreHoriz, stringResource(R.string.full_player_cd_more), { moreExpanded = true })
+                                if (status != null) {
+                                    Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(7.dp).background(CorusColors.Accent, CircleShape))
+                                }
                                 DropdownMenu(moreExpanded, { moreExpanded = false }, containerColor = CorusColors.CardBackground) {
-                                    DropdownMenuItem(
-                                        text = { LiveText(stringResource(CorusStrings.corus_live_replay_welcome_message)) },
-                                        leadingIcon = { Icon(Icons.Default.Replay, contentDescription = null) },
-                                        enabled = !state.muted && !state.welcomePlaying,
-                                        onClick = {
-                                            moreExpanded = false
-                                            vm.replayWelcome()
-                                        },
-                                    )
+                                    if (canSetStatus) {
+                                        DropdownMenuItem(
+                                            text = { LiveText(statusTitle) },
+                                            leadingIcon = { Icon(Icons.Outlined.Person, null, tint = CorusColors.Accent) },
+                                            onClick = { moreExpanded = false; show(RoomPanel.STATUS) },
+                                        )
+                                    }
+                                    if (room.welcomeUrl != null) {
+                                        DropdownMenuItem(
+                                            text = { LiveText(stringResource(CorusStrings.corus_live_replay_welcome_message)) },
+                                            leadingIcon = { Icon(Icons.Default.Replay, contentDescription = null) },
+                                            enabled = !state.muted && !state.welcomePlaying,
+                                            onClick = { moreExpanded = false; vm.replayWelcome() },
+                                        )
+                                    }
+                                    if (canSetStatus) {
+                                        DropdownMenuItem(
+                                            text = { LiveText(stringResource(CorusStrings.corus_live_report_room), color = LiveRed) },
+                                            leadingIcon = { Icon(Icons.Outlined.Flag, null, tint = LiveRed) },
+                                            onClick = { moreExpanded = false; show(RoomPanel.REPORT) },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -480,7 +557,7 @@ internal fun LiveRoomScreen(
                             RoomWelcomeMessageCard(room, state.welcomeProgress)
                         } else {
                             RoomPlayerCard(
-                                room, state, vm, audibleDJs,
+                                room, state, vm, audibleDJs, quickUnmute,
                                 { track ->
                                     openSongDetails(track.song.withLiveDisplayArtwork().toSongDetailRoute())
                                 },
@@ -494,7 +571,9 @@ internal fun LiveRoomScreen(
                     val speaker = audibleDJs.firstOrNull()
                     val meter = if (state.micEnabled) state.voiceLevels[state.uid] ?: 0f
                         else speaker?.let { state.voiceLevels[it.uid] }
-                    if (meter != null) {
+                    if (liveCanQuickUnmute(state)) {
+                        QuickUnmute(room, state, audibleDJs, quickUnmute, compact = true)
+                    } else if (meter != null) {
                         Row(
                             Modifier.fillMaxWidth().padding(bottom = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -514,7 +593,12 @@ internal fun LiveRoomScreen(
                         }
                     }
                 }
-                RoomStatus(state.peopleCount ?: (state.listenerCount + room.djs.size + 1), room.collaborative,
+                RoomStatus(state.peopleCount ?: (state.listenerCount + room.djs.size + 1),
+                    state.showDJButton, room.pinnedMessageIds.size, {
+                        show(RoomPanel.PINS)
+                        vm.event("pins_opened", source = "room_header", roomId = room.id,
+                            role = if (state.hosting) "host" else if (state.dj != null) "dj" else "listener")
+                    },
                     { show(RoomPanel.LISTENERS) }, { show(RoomPanel.LINEUP) },
                     if (state.hosting || room.roomImageURL != null || room.roomDescription.isNotBlank()) ({ show(RoomPanel.INFO) }) else null)
             }
@@ -747,7 +831,11 @@ internal fun LiveRoomScreen(
                 }
             }
         }
-        RoomPanel.LISTENERS -> LiveListenersSheet(vm, room, state.listenerCount, state.uid, close, visitProfile)
+        RoomPanel.PINS -> PinnedCommentsSheet(room, state, vm, close, visitProfile) {
+            close()
+            photoPreview = ChatPhotoPreview(it, inChat = true)
+        }
+        RoomPanel.LISTENERS -> LiveListenersSheet(vm, room, state.listenerCount, state.uid, close, visitProfile, statusEnabled, status)
         RoomPanel.OPTIONS -> LiveSheet(stringResource(CorusStrings.corus_live_room_options), close) {
             Column(
                 Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -835,8 +923,8 @@ internal fun LiveRoomScreen(
         RoomPanel.INFO -> LiveRoomInfoSheet(
             room.customTitle, room.roomDescription, room.title, state.hosting,
             onDismiss = close,
-            initialImageURL = room.roomImageURL, uploadImage = vm::uploadRoomImage,
-            onSave = { title, description, imageURL -> vm.updateRoomInfo(room.id, title, description, imageURL) },
+            imageURL = room.roomImageURL,
+            onSave = { title, description -> vm.updateRoomInfo(room.id, title, description) },
             hostContent = if (state.hosting) null else ({
                 if (originalHost != null) LiveRoomInfoHost(
                     originalHost, infoCreatorProfile,
@@ -853,10 +941,6 @@ internal fun LiveRoomScreen(
                 }
             }),
         )
-        RoomPanel.INVITE -> LiveSheet(stringResource(CorusStrings.native_1fd9ae1607aa), close) {
-            if (openDJSpots > 0) LiveRow(stringResource(R.string.live_invite_dj), Icons.Default.PersonAdd) { panel = RoomPanel.PICK_DJS }
-            LiveRow(stringResource(CorusStrings.corus_live_share_room), Icons.Default.Share) { close(); share() }
-        }
         RoomPanel.PICK_DJS -> LivePersonPicker(
             emptyList(), vm, close, limit = openDJSpots,
             excluded = (room.djs + state.pendingDJs.filter { it.number("expiresAt") > vm.serverTime() })
@@ -905,6 +989,38 @@ internal fun LiveRoomScreen(
             photo = null
             gif = url
             close()
+        }
+        RoomPanel.STATUS -> if (canSetStatus) {
+            LiveSheet(statusTitle, close, showCloseButton = true) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    listenerStatusLabels.forEach { (value, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                close()
+                                if (value != status && vm.listenerStatusEnabled) {
+                                    vm.action("setListenerStatus", mapOf("listenerStatus" to value)) {
+                                        if (vm.listenerStatusEnabled) android.widget.Toast.makeText(
+                                            context, context.getString(R.string.live_status_confirmation, context.getString(label)),
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                }
+                            }.heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LiveText(stringResource(label), modifier = Modifier.weight(1f))
+                            if (value == status) Icon(Icons.Default.Check, null, tint = CorusColors.Accent)
+                        }
+                    }
+                    if (status != null) {
+                        LiveText(stringResource(R.string.live_status_clear), color = CorusColors.Accent,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                close()
+                                if (vm.listenerStatusEnabled) vm.action("setListenerStatus", mapOf("listenerStatus" to null))
+                            }.padding(vertical = 16.dp))
+                    }
+                }
+            }
         }
         RoomPanel.REPORT -> LiveReportSheet(close) { reason, details ->
             vm.action("reportRoom", mapOf("reason" to reason, "details" to details)) { close() }
@@ -1009,6 +1125,15 @@ internal fun LiveRoomScreen(
                 Column(
                     Modifier.padding(horizontal = if (message.supportsReactions) 16.dp else 0.dp),
                 ) {
+                    if (state.hosting && message.kind.isEmpty() && !message.isPrivateDJRequest &&
+                        !state.chatOutbox.isUnconfirmed(message.id)) {
+                        val pinned = message.id in room.pinnedMessageIds
+                        LiveChatAction(stringResource(if (pinned) CorusStrings.live_unpin_comment else CorusStrings.live_pin_comment),
+                            Icons.Default.PushPin) {
+                            dismissOptions()
+                            vm.changePin(message.id, !pinned, "chat_menu")
+                        }
+                    }
                     if (isMine && message.kind.isEmpty() && message.text.isNotBlank() &&
                         room.chatEnabled && !savingMessageEdit) {
                         LiveChatAction(stringResource(CorusStrings.live_edit_message), Icons.Outlined.Edit) {
@@ -1432,9 +1557,28 @@ private fun RoomWelcomeMessageCard(room: LiveRoom, progress: Float?) {
     }
 }
 
+@Composable
+internal fun LiveMicrophoneScreenAwake(room: LiveRoom, state: LiveUiState) {
+    val view = LocalView.current
+    if (liveKeepScreenAwake(room.voiceMode, state)) {
+        LifecycleResumeEffect(view, room.id) {
+            val previous = view.keepScreenOn
+            view.keepScreenOn = true
+            onPauseOrDispose { view.keepScreenOn = previous }
+        }
+    }
+}
+
 private fun liveMicrophoneIsOn(state: LiveUiState): Boolean =
     (state.hosting || state.dj != null) && state.micEnabled && state.voiceConnected &&
         !state.muted && !state.voiceFailed && state.uid in state.unmutedMicrophoneIDs
+
+private fun liveKeepScreenAwake(mode: String?, state: LiveUiState): Boolean =
+    mode == "talk" && !state.voiceReconnecting && liveMicrophoneIsOn(state)
+
+private fun liveCanQuickUnmute(state: LiveUiState): Boolean =
+    (state.hosting || state.dj != null) && !state.micEnabled && state.voiceConnected &&
+        !state.muted && !state.voiceFailed && !state.voiceReconnecting && !state.hostTalkStarting && !state.resumingHostMusic
 
 private fun liveAudibleDJs(room: LiveRoom, state: LiveUiState): List<LivePerson> {
     if (state.muted || room.voiceMode != "talk") return emptyList()
@@ -1487,8 +1631,25 @@ internal fun liveTalkStatus(room: LiveRoom, state: LiveUiState, audibleDJs: List
 }
 
 @Composable
+private fun QuickUnmute(
+    room: LiveRoom, state: LiveUiState, audibleDJs: List<LivePerson>, unmute: () -> Unit, compact: Boolean,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp)
+            .clickable(role = Role.Button, onClick = unmute),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Default.MicOff, null, tint = CorusColors.Accent)
+        LiveText(liveTalkStatus(room, state, audibleDJs),
+            if (compact) CorusFont.captionMedium else CorusFont.songTitle, modifier = Modifier.weight(1f))
+        LiveText(stringResource(CorusStrings.common_unmute), CorusFont.bodyMedium, CorusColors.Accent)
+    }
+}
+
+@Composable
 private fun RoomPlayerCard(
-    room: LiveRoom, state: LiveUiState, vm: LiveViewModel, audibleDJs: List<LivePerson>,
+    room: LiveRoom, state: LiveUiState, vm: LiveViewModel, audibleDJs: List<LivePerson>, quickUnmute: () -> Unit,
     song: (LiveTrack) -> Unit, history: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1525,6 +1686,12 @@ private fun RoomPlayerCard(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when {
                 waitingForHost -> RoomWaitingTrack(room, vm, waitingForHost = true, countdown = false)
+                showingTalk && liveCanQuickUnmute(state) -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { QuickUnmute(room, state, audibleDJs, quickUnmute, compact = false) }
+                        if (state.hosting) room.talkDeadline?.let { TalkCountdown(it, vm) }
+                    }
+                }
                 showingTalk -> {
                     Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1760,13 +1927,26 @@ internal fun LiveVoiceMeter(level: Float) {
 }
 
 @Composable
-private fun RoomStatus(count: Int, collaboration: Boolean, listeners: () -> Unit, lineup: () -> Unit, info: (() -> Unit)?) {
+private fun RoomStatus(count: Int, showDJButton: Boolean, pinCount: Int, pins: () -> Unit, listeners: () -> Unit, lineup: () -> Unit, info: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalDivider(Modifier.weight(1f), color = CorusColors.Secondary.copy(alpha = .25f))
         LivePill(count.toString(), listeners, showPeople = true)
-        if (collaboration) LivePill(stringResource(R.string.live_djs), lineup)
+        if (showDJButton) LivePill(stringResource(R.string.live_djs), lineup)
         if (info != null) LivePill(stringResource(R.string.live_room_info_button), info)
+        if (pinCount > 0) {
+            val blue = livePinColor()
+            Box(Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clickable(role = Role.Button, onClick = pins),
+                contentAlignment = Alignment.Center) {
+                Row(Modifier.background(blue.copy(alpha = .10f), CircleShape)
+                    .border(1.dp, blue.copy(alpha = .30f), CircleShape).padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.PushPin, stringResource(CorusStrings.live_pinned_comments),
+                        Modifier.size(14.dp).graphicsLayer { rotationZ = 30f }, tint = blue)
+                    LiveText(pinCount.toString(), CorusFont.captionMedium, blue)
+                }
+            }
+        }
         HorizontalDivider(Modifier.weight(1f), color = CorusColors.Secondary.copy(alpha = .25f))
     }
 }
@@ -2395,7 +2575,13 @@ internal fun RoomChat(
                     ) {
                         Box(Modifier.clickable { openProfile(message.author.uid) }) { LiveAvatar(message.author, 28.dp) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            LiveText(message.author.username, CorusFont.username, modifier = Modifier.clickable { openProfile(message.author.uid) })
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (state.room?.pinnedMessageIds?.contains(message.id) == true) {
+                                    Icon(Icons.Default.PushPin, stringResource(CorusStrings.live_pin_label),
+                                        Modifier.size(12.dp), tint = livePinColor())
+                                }
+                                LiveText(message.author.username, CorusFont.username, modifier = Modifier.clickable { openProfile(message.author.uid) })
+                            }
                             run {
                                 val text = remember(message.text, mentionColor) {
                                     buildMentionAnnotatedString(
@@ -2457,25 +2643,7 @@ internal fun RoomChat(
                                     if (message.kind == "songRequest" || message.kind == "djRequest") {
                                         ChatRequestCard(message, state, vm, openDJSpots)
                                     } else {
-                                        if (message.text.isNotBlank()) {
-                                            val emojiOnly = remember(message.text, message.gifUrl) {
-                                                !message.photo && message.gifUrl == null && liveEmojiPattern.replace(message.text, "").isBlank()
-                                            }
-                                            if (emojiOnly) {
-                                                Text(message.text.trim(), fontSize = 32.sp, lineHeight = 38.sp)
-                                            } else {
-                                                Text(
-                                                    text, style = CorusFont.body, color = CorusColors.Text,
-                                                    onTextLayout = { textLayout.value = it },
-                                                )
-                                            }
-                                        }
-                                        if (message.isEdited) {
-                                            LiveText(stringResource(CorusStrings.comment_edited_badge), CorusFont.caption, CorusColors.Secondary)
-                                        }
-                                        message.gifUrl?.let {
-                                            LiveChatGif(it, message.gifAspectRatio, stringResource(CorusStrings.comments_cd_gif))
-                                        }
+                                        LiveCommentBody(message, text) { textLayout.value = it }
                                     }
                                 }
                                 val outgoing = state.chatOutbox.entries[message.id]
@@ -2556,6 +2724,98 @@ internal fun RoomChat(
                 Text(stringResource(CorusStrings.live_chat_new_messages), style = CorusFont.caption)
                 Spacer(Modifier.width(6.dp))
                 Icon(Icons.Default.ArrowDownward, null, modifier = Modifier.size(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun livePinColor() = if (LocalCorusDarkTheme.current) Color(0xFF98BAFF) else Color(0xFF315EA8)
+
+@Composable
+private fun LiveCommentBody(message: LiveMessage, text: AnnotatedString, onLayout: (TextLayoutResult) -> Unit = {}) {
+    if (message.text.isNotBlank()) {
+        val emojiOnly = remember(message.text, message.gifUrl) {
+            !message.photo && message.gifUrl == null && liveEmojiPattern.replace(message.text, "").isBlank()
+        }
+        if (emojiOnly) {
+            Text(message.text.trim(), fontSize = 32.sp, lineHeight = 38.sp)
+        } else {
+            Text(
+                text, style = CorusFont.body, color = CorusColors.Text,
+                onTextLayout = onLayout,
+            )
+        }
+    }
+    if (message.isEdited) {
+        LiveText(stringResource(CorusStrings.comment_edited_badge), CorusFont.caption, CorusColors.Secondary)
+    }
+    message.gifUrl?.let {
+        LiveChatGif(it, message.gifAspectRatio, stringResource(CorusStrings.comments_cd_gif))
+    }
+}
+
+@Composable
+private fun PinnedCommentsSheet(
+    room: LiveRoom, state: LiveUiState, vm: LiveViewModel, close: () -> Unit,
+    openProfile: (String) -> Unit, openPhoto: (Bitmap) -> Unit,
+) {
+    val ids = room.pinnedMessageIds
+    val blocked by vm.blockedAuthors.collectAsState()
+    val ready by vm.blockedAuthorsReady.collectAsState()
+    var rows by remember(room.id, ids) { mutableStateOf<List<LiveMessage>?>(null) }
+    var failed by remember(room.id, ids) { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(room.id, ids, retry) {
+        if (ids.isEmpty()) { close(); return@LaunchedEffect }
+        failed = false
+        try {
+            vm.pinnedMessages(room.id, ids).collect { rows = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) { failed = true }
+    }
+    val authors = rows.orEmpty().map { it.author.uid }.distinct()
+    var profiles by remember(room.id) { mutableStateOf(emptyMap<String, LivePerson>()) }
+    LaunchedEffect(authors) {
+        if (authors.isNotEmpty()) try { profiles = vm.listenerProfiles(authors) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* Use the original chat identity. */ }
+    }
+    LiveSheet(stringResource(CorusStrings.live_pinned_comments), close, large = true,
+        startsHalfExpanded = true, showCloseButton = true, horizontalContentPadding = 16.dp) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (failed || rows?.isEmpty() == true) {
+                LiveText(stringResource(CorusStrings.live_pins_load_failed))
+                TextButton(onClick = { retry++ }) { Text(stringResource(CorusStrings.common_retry)) }
+            } else if (rows == null || !ready) {
+                CircularProgressIndicator(Modifier.size(22.dp).align(Alignment.CenterHorizontally), color = CorusColors.Accent)
+            } else rows.orEmpty().forEach { message ->
+                key(message.id) {
+                    val author = profiles[message.author.uid] ?: message.author
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (author.uid in blocked) {
+                            LiveText(stringResource(CorusStrings.messaging_blocked_message), CorusFont.caption,
+                                CorusColors.Secondary, Modifier.weight(1f))
+                        } else {
+                            Box(Modifier.clickable { openProfile(author.uid) }) { LiveAvatar(author, 28.dp) }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                LiveText(author.username, CorusFont.username, modifier = Modifier.clickable { openProfile(author.uid) })
+                                val text = buildMentionAnnotatedString(message.text, linkColor = Color.Unspecified,
+                                    mentionColor = CorusColors.Accent)
+                                LiveCommentBody(message, text)
+                                if (message.photo) LiveChatPhotoThumbnail(
+                                    "${room.id}:${message.id}", null, message.photoAspectRatio,
+                                    load = { vm.readChatPhoto(room.id, message.id) }, open = openPhoto,
+                                )
+                            }
+                        }
+                        if (state.hosting) TextButton(onClick = { vm.changePin(message.id, false, "pins_sheet") },
+                            modifier = Modifier.widthIn(max = 126.dp)) {
+                            LiveText(stringResource(CorusStrings.live_unpin), CorusFont.captionMedium, livePinColor())
+                        }
+                    }
+                }
             }
         }
     }
@@ -2911,15 +3171,15 @@ private fun ChatActions(
                     onClick = { expanded = false; focus.clearFocus(); vm.requestAction("requestDJ") },
                 )
             }
-            if (room.chatEnabled) DropdownMenuItem(
-                text = { LiveText("GIF") },
-                leadingIcon = { Icon(if (pickPhoto != null) Icons.Default.Gif else Icons.Default.Photo, null) },
-                onClick = { expanded = false; pickGif() },
-            )
             if (room.chatEnabled && pickPhoto != null) DropdownMenuItem(
                 text = { LiveText(stringResource(CorusStrings.live_chat_photo_action)) },
                 leadingIcon = { Icon(Icons.Default.Photo, null) },
                 onClick = { expanded = false; pickPhoto() },
+            )
+            if (room.chatEnabled) DropdownMenuItem(
+                text = { LiveText("GIF") },
+                leadingIcon = { Icon(if (pickPhoto != null) Icons.Default.Gif else Icons.Default.Photo, null) },
+                onClick = { expanded = false; pickGif() },
             )
         }
     }

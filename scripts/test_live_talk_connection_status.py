@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 
 source = (Path(__file__).resolve().parents[1] / "app/src/main/java/fm/corus/android/ui/screens/live/LiveRoomScreen.kt").read_text()
+effect = source[source.index("internal fun LiveMicrophoneScreenAwake"):source.index("private fun liveMicrophoneIsOn(")]
 readiness = source[source.index("private fun liveMicrophoneIsOn("):source.index("private fun liveAudibleDJs(")]
 helper = source[source.index("internal fun liveMutedHostHandle("):source.index("@Composable\ninternal fun liveTalkStatus(")].replace("LiveRoom", "Room").replace("LiveUiState", "State")
 card = source[source.index("internal fun liveTalkStatus("):]
@@ -29,21 +30,27 @@ fun stringResource(value: String, vararg args: Any) = value.format(*args)
 data class Person(val uid: String) { companion object { fun parse(person: Person) = person } }
 typealias LivePerson = Person
 data class State(val hosting: Boolean = false, val dj: Person? = null,
- val hostTalkStarting: Boolean = false, val micEnabled: Boolean = false, val uid: String = "gabe", val muted: Boolean = false,
+ val resumingHostMusic: Boolean = false, val hostTalkStarting: Boolean = false, val micEnabled: Boolean = false, val uid: String = "gabe", val muted: Boolean = false,
  val voiceConnected: Boolean = false, val voiceFailed: Boolean = false,
  val voiceReconnecting: Boolean = false, val hasReceivedRemoteMicrophone: Boolean = false,
  val holdingTalkPresentation: Boolean = false, val lastTalkSpeakerUid: String? = null,
  val waitingForRemoteMicrophone: Boolean = false,
  val mutedRemoteMicrophoneIDs: Set<String> = emptySet(),
  val unmutedMicrophoneIDs: Set<String> = emptySet())
+object LocalView { val current = View() }
+class View { var keepScreenOn = false }
+var cleanup: (() -> Unit)? = null
+fun LifecycleResumeEffect(view: View, room: String, block: () -> Unit) = block()
+fun onPauseOrDispose(action: () -> Unit) { cleanup = action }
 class Room {
+ val id = "room"
  val host = Person("clifton")
  val djs = listOf(Person("anotherDJ"), Person("thirdDJ"))
  val talkSpeakerUid = "clifton"
  val voiceMode = "talk"
  fun djHandle(uid: String) = "@" + uid
 }
-""" + readiness.replace("LiveUiState", "State") + helper + """
+""" + effect.replace("LiveRoom", "Room").replace("LiveUiState", "State") + readiness.replace("LiveUiState", "State") + helper + """
 fun label(state: State, audibleDJs: List<Person> = emptyList()): String {
  val room = Room()
 """ + selection + "return " + status + """
@@ -55,6 +62,31 @@ fun main() {
  check(label(requested.copy(voiceConnected = true)) == "Connecting live audio…") { "Room connection alone does not prove microphone publication" }
  val published = requested.copy(voiceConnected = true, unmutedMicrophoneIDs = setOf("gabe"))
  check(label(published) == "Mic is on")
+ check(liveKeepScreenAwake("talk", published))
+ check(!liveKeepScreenAwake("music", published))
+ check(!liveKeepScreenAwake("talk", published.copy(voiceConnected = false)))
+ check(!liveKeepScreenAwake("talk", published.copy(voiceReconnecting = true)))
+ check(!liveKeepScreenAwake("talk", published.copy(hosting = false)))
+ check(!liveKeepScreenAwake("talk", published.copy(micEnabled = false)))
+ for (previous in listOf(false, true)) {
+    LocalView.current.keepScreenOn = previous
+    LiveMicrophoneScreenAwake(Room(), published)
+    check(LocalView.current.keepScreenOn)
+    checkNotNull(cleanup).invoke()
+    check(LocalView.current.keepScreenOn == previous)
+    cleanup = null
+    LiveMicrophoneScreenAwake(Room(), published.copy(micEnabled = false))
+    check(cleanup == null && LocalView.current.keepScreenOn == previous)
+ }
+ check(!liveCanQuickUnmute(published))
+ val awake = published.copy(micEnabled = false)
+ check(liveCanQuickUnmute(awake))
+ check(!liveCanQuickUnmute(awake.copy(resumingHostMusic = true)))
+ check(liveCanQuickUnmute(awake.copy(hosting = false, dj = Person("gabe"))))
+ check(!liveCanQuickUnmute(awake.copy(hosting = false)))
+ check(!liveCanQuickUnmute(awake.copy(voiceReconnecting = true)))
+ check(!liveCanQuickUnmute(awake.copy(voiceConnected = false)))
+ check(!liveCanQuickUnmute(awake.copy(hostTalkStarting = true)))
  check(label(published.copy(micEnabled = false)) == "Mic is muted")
  check(label(published.copy(voiceConnected = false)) == "Connecting live audio…")
  check(label(requested.copy(voiceFailed = true)) == "Couldn’t connect live audio")

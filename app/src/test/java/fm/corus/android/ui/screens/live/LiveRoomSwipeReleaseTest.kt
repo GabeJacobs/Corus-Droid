@@ -27,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import fm.corus.android.service.ReviewPromptManager
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.mock
@@ -43,6 +44,7 @@ class LiveRoomSwipeReleaseTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val reviewPrompt = mock<ReviewPromptManager>()
     private val vm = mock<LiveViewModel> {
         on { blockedAuthors }.thenReturn(MutableStateFlow(emptySet()))
         on { blockedAuthorsReady }.thenReturn(MutableStateFlow(true))
@@ -66,7 +68,7 @@ class LiveRoomSwipeReleaseTest {
         compose.setContent {
             Box(Modifier.fillMaxSize()) {
                 LivePresentation(
-                    state.value, vm, profileDetails = { _, _ -> },
+                    state.value, vm, reviewPrompt, profileDetails = { _, _ -> },
                     songDetails = { route, close ->
                         LiveSheet("Details for ${route.trackId}", close, showCloseButton = true) {
                             route.setlistRoomId?.let { Text("Live play $it/${route.setlistPlayRevision}") }
@@ -101,7 +103,7 @@ class LiveRoomSwipeReleaseTest {
         compose.setContent {
             Box(Modifier.fillMaxSize()) {
                 LivePresentation(
-                    state.value, vm, profileDetails = { _, _ -> }, songDetails = { _, _ -> },
+                    state.value, vm, reviewPrompt, profileDetails = { _, _ -> }, songDetails = { _, _ -> },
                     roomExpansion = rememberLiveRoomExpansion(state.value),
                     parkInsetPx = 80f,
                 )
@@ -167,7 +169,7 @@ class LiveRoomSwipeReleaseTest {
         compose.setContent {
             Box(Modifier.fillMaxSize()) {
                 LivePresentation(
-                    state.value, vm, profileDetails = { _, _ -> }, songDetails = { _, _ -> },
+                    state.value, vm, reviewPrompt, profileDetails = { _, _ -> }, songDetails = { _, _ -> },
                     roomExpansion = rememberLiveRoomExpansion(state.value),
                     parkInsetPx = 80f,
                 )
@@ -303,7 +305,7 @@ class LiveRoomSwipeReleaseTest {
         compose.setContent {
             Box(Modifier.fillMaxSize()) {
                 LivePresentation(
-                    state.value, vm,
+                    state.value, vm, reviewPrompt,
                     profileDetails = { userID, close ->
                         fm.corus.android.ui.components.CorusModalBottomSheet(onDismissRequest = close) {
                             androidx.compose.material3.Text("Profile for $userID")
@@ -345,7 +347,7 @@ class LiveRoomSwipeReleaseTest {
         compose.setContent {
             Box(Modifier.fillMaxSize()) {
                 LivePresentation(
-                    state.value, vm,
+                    state.value, vm, reviewPrompt,
                     profileDetails = { userId, close ->
                         fm.corus.android.ui.components.CorusModalBottomSheet(onDismissRequest = close) {
                             androidx.compose.material3.Text("Profile for $userId")

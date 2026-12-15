@@ -1,6 +1,8 @@
 package fm.corus.android.ui.screens.messaging
 
 import fm.corus.android.ui.components.CorusModalBottomSheet
+import androidx.compose.material.icons.filled.MoreHoriz
+import fm.corus.android.localization.CorusStrings
 import androidx.compose.material.icons.filled.Delete
 import fm.corus.android.domain.CityChatPolicy
 import android.content.Intent
@@ -61,6 +63,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Gif
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
@@ -159,6 +162,8 @@ import fm.corus.android.ui.components.PickerMode
 import fm.corus.android.ui.components.SongFilmPickerSheet
 import fm.corus.android.ui.components.UserAvatarView
 import fm.corus.android.ui.theme.CorusColors
+import fm.corus.android.ui.theme.LocalCorusDarkTheme
+import fm.corus.android.ui.theme.LocalCorusPalette
 import fm.corus.android.ui.theme.CorusFont
 import fm.corus.android.ui.theme.CorusSpacing
 
@@ -939,6 +944,7 @@ fun MessageThreadScreen(
     // Drives the big-heart burst over a bubble on a fresh double-tap like (iOS parity).
     var heartBurstMessageId by remember { mutableStateOf<String?>(null) }
     var showGifPicker by remember { mutableStateOf(false) }
+    var showVoiceRecorder by remember(threadId) { mutableStateOf(false) }
     var showAttachmentMenu by remember { mutableStateOf(false) }
     var mediaPickerMode by remember { mutableStateOf<PickerMode?>(null) }
     var fullScreenImageUrl by remember { mutableStateOf<String?>(null) }
@@ -1236,7 +1242,7 @@ fun MessageThreadScreen(
                 )
                 // Group avatar + title — tap to open Group Info.
                 Row(
-                    modifier = Modifier
+                    modifier = Modifier.weight(1f)
                         .clip(RoundedCornerShape(CorusSpacing.cornerRadius))
                         .clickable { showGroupInfo = true }
                         .padding(vertical = CorusSpacing.xxs, horizontal = CorusSpacing.xs),
@@ -1264,7 +1270,7 @@ fun MessageThreadScreen(
             } else {
                 // Avatar + username — tap to open the other user's profile (iOS parity)
                 Row(
-                    modifier = Modifier
+                    modifier = Modifier.weight(1f)
                         .clip(RoundedCornerShape(CorusSpacing.cornerRadius))
                         .clickable(enabled = otherUsername.isNotBlank()) { onNavigateToProfile(otherUserId) }
                         .padding(vertical = CorusSpacing.xxs, horizontal = CorusSpacing.xs),
@@ -1278,8 +1284,19 @@ fun MessageThreadScreen(
                         username = otherUsername,
                         size = CorusSpacing.avatarSmall,
                     )
-                    Text(otherUsername, style = CorusFont.screenTitle, color = CorusColors.Text)
+                    Text(otherUsername, style = CorusFont.screenTitle, color = CorusColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            if (!isCityChat && persistThreadId.isNotBlank()) {
+                ConversationActions(
+                    id = persistThreadId, group = isGroup, viewModel = viewModel,
+                    onInfo = when {
+                        isGroup -> ({ showGroupInfo = true })
+                        otherUsername.isNotBlank() -> ({ onNavigateToProfile(otherUserId) })
+                        else -> null
+                    },
+                    onBack = onBack,
+                )
             }
         }
 
@@ -1755,6 +1772,16 @@ fun MessageThreadScreen(
                             },
                         )
                     }
+                    if (viewModel.dmVoiceNotesEnabled && !isCityChat && editingMessage == null) {
+                        DropdownMenuItem(
+                            text = { Text("Voice Message") },
+                            leadingIcon = { Icon(Icons.Filled.Mic, contentDescription = null) },
+                            onClick = {
+                                showAttachmentMenu = false
+                                showVoiceRecorder = true
+                            },
+                        )
+                    }
                     HorizontalDivider(color = CorusColors.Divider)
                     DropdownMenuItem(
                         text = { Text(stringResource(id = fm.corus.android.localization.CorusStrings.search_tab_music)) },
@@ -1892,6 +1919,12 @@ fun MessageThreadScreen(
                 )
             }
         }
+        }
+    }
+
+    if (showVoiceRecorder && viewModel.dmVoiceNotesEnabled && !isCityChat) {
+        VoiceRecorderDialog(onDismiss = { showVoiceRecorder = false }) { data, id ->
+            viewModel.sendVoice(threadId, data, id)
         }
     }
 
@@ -2304,9 +2337,17 @@ private fun MessageBubble(
     val emojiOnly = !hasMedia && !heroLink && message.replyToText == null &&
         !displayText.isNullOrBlank() && isEmojiOnly(displayText)
 
-    val annotatedText = remember(displayText, isFromCurrentUser, emojiOnly) {
+    val invite = message.liveRoomInvitePreview
+    val isLive = invite != null
+    val usesWhiteText = isFromCurrentUser && !isLive
+    val noOuterPadding = emojiOnly || isStandaloneLinkCard || isLive
+    val colors = messageBubbleColors(
+        isFromCurrentUser, isLive, emojiOnly || isStandaloneLinkCard,
+        LocalCorusPalette.current, LocalCorusDarkTheme.current,
+    )
+    val annotatedText = remember(displayText, usesWhiteText, emojiOnly) {
         if (!displayText.isNullOrBlank() && !emojiOnly)
-            buildLinkifiedText(displayText, isFromCurrentUser)
+            buildLinkifiedText(displayText, usesWhiteText)
         else null
     }
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -2473,14 +2514,12 @@ private fun MessageBubble(
                     )
                 }
                 .background(
-                    color = if (emojiOnly || isStandaloneLinkCard) Color.Transparent
-                            else if (isFromCurrentUser) CorusColors.Accent
-                            else CorusColors.CardBackground,
-                    shape = RoundedCornerShape(CorusSpacing.cornerRadiusMedium),
+                    color = colors.background,
+                    shape = RoundedCornerShape(if (isLive) 16.dp else CorusSpacing.cornerRadiusMedium),
                 )
                 .padding(
-                    horizontal = if (emojiOnly || isStandaloneLinkCard) 0.dp else CorusSpacing.md,
-                    vertical = if (emojiOnly || isStandaloneLinkCard) 0.dp else CorusSpacing.sm,
+                    horizontal = if (noOuterPadding) 0.dp else CorusSpacing.md,
+                    vertical = if (noOuterPadding) 0.dp else CorusSpacing.sm,
                 ),
         ) {
             Column {
@@ -2489,13 +2528,14 @@ private fun MessageBubble(
                     val isOwnQuote = message.replyToUserId == currentUserId
                     val authorName = if (hideReply) "" else if (isOwnQuote) stringResource(id = fm.corus.android.localization.CorusStrings.concert_you)
                                      else replyName ?: otherUsername
-                    val accentBarColor = if (isFromCurrentUser) Color.White.copy(alpha = 0.6f)
+                    val accentBarColor = if (usesWhiteText) Color.White.copy(alpha = 0.6f)
                                          else CorusColors.Accent.copy(alpha = 0.6f)
-                    val quotedAuthorColor = if (isFromCurrentUser) Color.White else CorusColors.Accent
-                    val quotedTextColor = if (isFromCurrentUser) Color.White.copy(alpha = 0.85f)
+                    val quotedAuthorColor = if (usesWhiteText) Color.White else CorusColors.Accent
+                    val quotedTextColor = if (usesWhiteText) Color.White.copy(alpha = 0.85f)
                                           else CorusColors.Secondary
                     Row(
-                        modifier = Modifier.padding(bottom = CorusSpacing.xs),
+                        modifier = if (isLive) Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
+                                   else Modifier.padding(bottom = CorusSpacing.xs),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Box(
@@ -2550,6 +2590,7 @@ private fun MessageBubble(
                     }
                 }
 
+                if (message.type == MessageType.VOICE) VoiceMessagePlayer(message)
                 if (message.type == MessageType.VIDEO) {
                     Box(
                         modifier = Modifier
@@ -2779,7 +2820,7 @@ private fun MessageBubble(
                 }
 
                 // Text content
-                if (!displayText.isNullOrBlank()) {
+                if (message.type != MessageType.VOICE && !displayText.isNullOrBlank()) {
                     if (emojiOnly) {
                         Text(
                             text = displayText,
@@ -2788,11 +2829,11 @@ private fun MessageBubble(
                     } else if (annotatedText != null) {
                         Text(
                             text = annotatedText,
-                            style = CorusFont.body.copy(
-                                color = if (isFromCurrentUser) Color.White else CorusColors.Text,
-                            ),
+                            style = CorusFont.body.copy(color = colors.text),
                             onTextLayout = { textLayout = it },
-                            modifier = Modifier.onGloballyPositioned { textCoords = it },
+                            modifier = Modifier
+                                .then(if (isLive) Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp) else Modifier)
+                                .onGloballyPositioned { textCoords = it },
                         )
                     }
                 }
@@ -3557,4 +3598,67 @@ private fun ComposerMediaChip(
                 .padding(2.dp),
         )
     }
+}
+
+@Composable
+private fun ConversationActions(
+    id: String,
+    group: Boolean,
+    viewModel: MessageThreadViewModel,
+    onInfo: (() -> Unit)?,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val row by viewModel.conversationRow.collectAsState()
+    val changes by viewModel.pendingMutes.collectAsState()
+    val pending = changes[viewModel.currentUserId.orEmpty() to id]
+    val thread = row?.thread?.takeIf { it.id == id } ?: return
+    if (!thread.cityChatId.isNullOrBlank() || thread.isGroup != group) return
+    var expanded by remember(id) { mutableStateOf(false) }
+    var choosing by remember(id) { mutableStateOf(false) }
+    var removing by remember(id) { mutableStateOf(false) }
+    var busy by remember(id) { mutableStateOf(false) }
+    val muted = pending ?: isChatMuted(thread.muteUntilMs)
+    val infoLabel = if (group) CorusStrings.group_info_title else CorusStrings.thread_view_profile
+    val removeLabel = stringResource(if (group) CorusStrings.group_leave else R.string.chat_delete)
+    fun choose(duration: String) {
+        ToastManager.show(context.getString(muteFeedback(duration)))
+        viewModel.changeMute(id, group, duration) { ToastManager.show(context.getString(R.string.share_generic_error)) }
+    }
+    Box {
+        IconButton(onClick = { expanded = true }, enabled = !busy) {
+            Icon(Icons.Filled.MoreHoriz, stringResource(CorusStrings.messaging_conversation_actions))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (onInfo != null) DropdownMenuItem(
+                text = { Text(stringResource(infoLabel)) },
+                onClick = { expanded = false; onInfo() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(if (muted) R.string.chat_mute_undo else R.string.chat_mute_action)) },
+                onClick = { expanded = false; if (muted) choose("off") else choosing = true },
+            )
+            DropdownMenuItem(
+                enabled = pending == null,
+                text = { Text(removeLabel, color = MaterialTheme.colorScheme.error) },
+                onClick = { expanded = false; removing = true },
+            )
+        }
+    }
+    if (choosing) ConversationMuteSheet(group, { choosing = false }, ::choose, viewModel::muteSheetOpened)
+    if (removing) AlertDialog(
+        onDismissRequest = { removing = false },
+        title = { Text(if (group) stringResource(CorusStrings.group_leave_confirm_title) else "$removeLabel?") },
+        dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(android.R.string.cancel)) } },
+        confirmButton = {
+            TextButton(onClick = {
+                removing = false
+                busy = true
+                viewModel.removeConversation(id, group, onBack) {
+                    busy = false
+                    ToastManager.show(context.getString(R.string.share_generic_error))
+                }
+            }) { Text(removeLabel, color = MaterialTheme.colorScheme.error) }
+        },
+    )
 }

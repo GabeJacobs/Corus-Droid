@@ -85,7 +85,7 @@ fun MessageLinkPreviewCard(
         Unit
     }
     if (resolved.kind == "liveRoom" && onOpen != null) {
-        LiveRoomMessageCard(threadId, messageId, resolved, isFromCurrentUser, modifier, onOpen, onOpenSetlist)
+        LiveRoomMessageCard(threadId, messageId, resolved, modifier, onOpen, onOpenSetlist)
     } else if (hero) {
         Column(
             modifier = modifier
@@ -226,7 +226,6 @@ private fun LiveRoomMessageCard(
     threadId: String,
     messageId: String,
     preview: MessageLinkPreview,
-    mine: Boolean,
     modifier: Modifier,
     onJoin: () -> Unit,
     onOpenSetlist: ((String) -> Unit)?,
@@ -269,10 +268,10 @@ private fun LiveRoomMessageCard(
     }
     val shape = RoundedCornerShape(16.dp)
     val tile = CorusColors.Background.copy(alpha = 0.74f)
-    val panel = if (mine) CorusColors.Accent.copy(alpha = 0.16f) else CorusColors.CardBackground
+    val secondary = CorusColors.Text.copy(alpha = 0.7f)
 
     Column(
-        modifier = modifier.fillMaxWidth().clip(shape).background(panel).then(
+        modifier = modifier.fillMaxWidth().clip(shape).then(
             if (action != null) Modifier.clickable {
                 if (ended && snapshot != null) onOpenSetlist?.invoke(snapshot.id) else onJoin()
             } else Modifier
@@ -303,7 +302,7 @@ private fun LiveRoomMessageCard(
                                 if (snapshot?.isPrivate == true) stringResource(CorusStrings.live_private_room) else null,
                             ).joinToString(" · "),
                             style = CorusFont.caption,
-                            color = if (playing) CorusColors.Error else CorusColors.Secondary,
+                            color = if (playing) CorusColors.Error else secondary,
                         )
                     }
                 }
@@ -321,9 +320,9 @@ private fun LiveRoomMessageCard(
                 )
                 if (track != null) Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(if (ended) CorusStrings.corus_live_live_setlist else CorusStrings.live_story_currently_playing),
-                        style = CorusFont.caption, color = CorusColors.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        style = CorusFont.caption, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(track.title, style = CorusFont.bodyMedium, color = CorusColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track.artist, style = CorusFont.caption, color = CorusColors.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.artist, style = CorusFont.caption, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

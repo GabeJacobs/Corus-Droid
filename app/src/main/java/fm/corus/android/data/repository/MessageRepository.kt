@@ -79,6 +79,7 @@ class MessageRepository @Inject constructor(
     }
 
     private val shareScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val muteQueue = ConversationMuteQueue(shareScope)
     private val _outgoingShares = MutableStateFlow<List<OutgoingShare>>(emptyList())
     val outgoingShares = _outgoingShares.asStateFlow()
 
@@ -284,6 +285,11 @@ class MessageRepository @Inject constructor(
     suspend fun setThreadPinned(threadId: String, isPinned: Boolean) =
         cloudFunctions.setThreadPinned(threadId, isPinned)
 
+    suspend fun deleteConversation(threadId: String) = cloudFunctions.deleteConversation(threadId)
+
+    suspend fun setThreadMuted(threadId: String, duration: String) =
+        cloudFunctions.setThreadMuted(threadId, duration)
+
     /** Share destination keys are emitted only by ShareRecipient. */
     suspend fun resolveShareThread(userId: String, destinationId: String): String =
         if (destinationId.startsWith("group:")) destinationId.removePrefix("group:")
@@ -413,6 +419,13 @@ class MessageRepository @Inject constructor(
         )
         notifyMessageSent(fromUserId)
         return url
+    }
+
+    suspend fun sendVoice(threadId: String, audio: String, clientId: String,
+                          uid: String, reply: CymbalMessage?, snippet: String?) {
+        cloudFunctions.sendMessage(threadId, uid, "", type = "voice", voiceData = audio,
+            clientMessageId = clientId, replyToMessageId = reply?.id, replyToUserId = reply?.fromUserId, replyToText = snippet)
+        notifyMessageSent(uid)
     }
 
     suspend fun sendGifMessage(threadId: String, fromUserId: String, gifURL: String, clientMessageId: String? = null) {
@@ -842,6 +855,8 @@ class MessageRepository @Inject constructor(
             lastWriterIds = (data["lastWriterIds"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
             blocked = data["blocked"] == true,
             isPinned = data["isPinned"] == true,
+            cityChatId = data["cityChatId"] as? String,
+            muteUntilMs = (data["muteUntilMs"] as? Number)?.toLong() ?: 0L,
             updatedAt = (data["updatedAt"] as? Timestamp)?.toDate(),
         )
     }

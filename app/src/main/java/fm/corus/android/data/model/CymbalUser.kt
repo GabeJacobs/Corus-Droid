@@ -1,6 +1,7 @@
 package fm.corus.android.data.model
 
 import java.util.Date
+import fm.corus.android.domain.DisplayNameValidator
 import fm.corus.android.domain.PlaylistTrialUsed
 import fm.corus.android.ui.navigation.OtherProfileRoute
 
@@ -209,7 +210,7 @@ data class CymbalUser(
         fun fromAuthorPreview(uid: String, data: Map<String, Any?>?): CymbalUser? {
             if (data == null) return null
             val username = data["username"] as? String ?: ""
-            val displayName = data["displayName"] as? String ?: ""
+            val displayName = DisplayNameValidator.resolved(data["displayName"] as? String, username)
             if (username.isEmpty() && displayName.isEmpty()) return null
             return CymbalUser(
                 id = uid,
@@ -228,7 +229,7 @@ data class CymbalUser(
         fun fromMap(id: String, data: Map<String, Any?>): CymbalUser = CymbalUser(
             id = id,
             username = data["username"] as? String ?: "",
-            displayName = data["displayName"] as? String ?: "",
+            displayName = DisplayNameValidator.resolved(data["displayName"] as? String, data["username"] as? String ?: ""),
             avatarURL = data["avatarURL"] as? String,
             avatarThumbURL = data["avatarThumbURL"] as? String,
             bio = data["bio"] as? String ?: "",

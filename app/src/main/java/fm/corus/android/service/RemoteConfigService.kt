@@ -175,6 +175,8 @@ class RemoteConfigService @Inject constructor(
      *  Shares `dm_video_enabled` with iOS/web. */
     val dmVideoEnabled: Boolean
         get() = booleanFlag("dm_video_enabled")
+    val dmVoiceNotesEnabled: Boolean
+        get() = booleanFlag("dm_voice_notes_enabled")
 
     val serverNotificationsEnabled: Boolean
         get() = booleanFlag("server_notifications_enabled")
@@ -526,6 +528,12 @@ class RemoteConfigService @Inject constructor(
     val liveShowGoLiveOnLaunch: Boolean
         get() = feedFlag("live_show_go_live_on_launch")
 
+    val liveListenerStatusEnabled: Boolean
+        get() {
+            val key = "live_listener_status_enabled"
+            return flagWithDefault(key, flagCache.getBoolean(key, true))
+        }
+
     val liveTrackProgressEnabled: Boolean
         get() = feedFlag("live_track_progress_enabled")
 
@@ -737,6 +745,7 @@ class RemoteConfigService @Inject constructor(
             DebugFeatureFlag("bandcamp_enabled") { bandcampEnabled },
             DebugFeatureFlag("books_enabled") { booksEnabled },
             DebugFeatureFlag("live_track_progress_enabled") { liveTrackProgressEnabled },
+            DebugFeatureFlag("live_listener_status_enabled") { liveListenerStatusEnabled },
             DebugFeatureFlag("comment_controls_on_posts") { commentControlsOnPosts },
             DebugFeatureFlag("comment_entity_attachments_enabled") { commentEntityAttachmentsEnabled },
             DebugFeatureFlag("compose_unified_search_enabled") { composeUnifiedSearchEnabled },
@@ -749,6 +758,7 @@ class RemoteConfigService @Inject constructor(
             DebugFeatureFlag("referrals_enabled") { referralsEnabled },
             DebugFeatureFlag("deezer_enabled") { deezerEnabled },
             DebugFeatureFlag("dm_video_enabled") { dmVideoEnabled },
+            DebugFeatureFlag("dm_voice_notes_enabled") { dmVoiceNotesEnabled },
             DebugFeatureFlag("email_otp_auth_enabled") { emailOtpAuthEnabled },
             DebugFeatureFlag("entity_share_enabled") { entityShareEnabled },
             DebugFeatureFlag("favorite_people_cap_enforced") { favoritePeopleCapEnforced },
@@ -1089,6 +1099,7 @@ class RemoteConfigService @Inject constructor(
             .putBoolean("live_past_rooms_free_access_enabled", remoteConfig.getBoolean("live_past_rooms_free_access_enabled"))
             .putBoolean("live_show_go_live_on_launch", remoteConfig.getBoolean("live_show_go_live_on_launch"))
             .putBoolean("live_track_progress_enabled", remoteConfig.getBoolean("live_track_progress_enabled"))
+            .putBoolean("live_listener_status_enabled", remoteConfig.getBoolean("live_listener_status_enabled"))
             .putBoolean("feed_switch_hint_enabled", remoteConfig.getBoolean("feed_switch_hint_enabled"))
             .putBoolean("onboarding_club_offer_enabled", remoteConfig.getBoolean("onboarding_club_offer_enabled"))
             .putBoolean("onboarding_taste_match_enabled", remoteConfig.getBoolean("onboarding_taste_match_enabled"))
@@ -1181,6 +1192,7 @@ class RemoteConfigService @Inject constructor(
             "group_messaging_enabled" to false,
             "typing_indicators_enabled" to true,
             "dm_video_enabled" to false,
+            "dm_voice_notes_enabled" to false,
             "server_notifications_enabled" to true,
             "save_count_enabled" to true,
             "full_player_save_button_enabled" to false,
@@ -1235,6 +1247,7 @@ class RemoteConfigService @Inject constructor(
             "books_enabled" to false,
             "live_show_go_live_on_launch" to false,
             "live_track_progress_enabled" to false,
+            "live_listener_status_enabled" to true,
             "live_free_private_hosting_enabled" to false,
             "live_past_rooms_free_access_enabled" to false,
             "notification_filters_min_count" to 8L,

@@ -1,0 +1,15 @@
+<resources>
+    <string name="chat_mute_action">"Mute"</string>
+    <string name="chat_mute_undo">"Unmute"</string>
+    <string name="chat_mute_title">"Mute notifications"</string>
+    <string name="chat_mute_group">"Other members won’t see that you muted this chat. You’ll still be notified about mentions and replies to your messages."</string>
+    <string name="chat_mute_direct">"The other person won’t see that you muted this chat."</string>
+    <string name="chat_mute_hours">"8 hours"</string>
+    <string name="chat_mute_week">"1 week"</string>
+    <string name="chat_mute_always">"Always"</string>
+    <string name="chat_muted_hours">"Muted for 8 hours"</string>
+    <string name="chat_muted_week">"Muted for 1 week"</string>
+    <string name="chat_muted_always">"Muted indefinitely"</string>
+    <string name="chat_unmuted">"Notifications unmuted"</string>
+    <string name="chat_delete">"Delete conversation"</string>
+</resources>

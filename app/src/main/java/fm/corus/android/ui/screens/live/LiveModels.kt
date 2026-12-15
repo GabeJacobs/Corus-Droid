@@ -188,6 +188,10 @@ internal data class LiveRoom(val id: String, private val fields: LiveFields) {
             ?.username?.trimStart('@')?.takeIf { it.isNotBlank() }?.let { "@$it" }
     }
     val collaborative = fields["djs"] is List<*>
+    // Firestore prepends new pins. Display them in the host's original pin order.
+    val pinnedMessageIds = if (status == "ended" || status == "deleted") emptyList() else
+        (fields["pinnedMessageIds"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+            .filter { it.isNotBlank() && '/' !in it }.distinct().take(3).reversed()
     val welcomeUrl = fields["welcomeMessage"].liveFields()?.get("url") as? String
     val pendingSkip = fields["pendingSkip"].liveFields()?.text("id")
     val talkRequests = fields["talkRequests"].liveFields()?.values.orEmpty().mapNotNull { it.liveFields() }

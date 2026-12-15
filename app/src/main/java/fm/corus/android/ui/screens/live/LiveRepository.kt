@@ -81,6 +81,7 @@ internal class LiveRepository @Inject constructor(
 ) {
     val pastRoomsFreeAccessEnabled get() = remoteConfig.livePastRoomsFreeAccessEnabled
     val configRevision get() = remoteConfig.revision
+    val listenerStatusEnabled get() = remoteConfig.liveListenerStatusEnabled
     val trackProgressEnabled get() = remoteConfig.liveTrackProgressEnabled
     fun hostIsBlocked(uid: String) = users.isUserHidden(uid)
     val blockedAuthors get() = users.blockedIds
@@ -211,6 +212,14 @@ internal class LiveRepository @Inject constructor(
             }
         awaitClose { registration.remove() }
     }
+
+    fun pinnedMessages(roomId: String, ids: List<String>): Flow<List<LiveMessage>> =
+        rooms.document(roomId).collection("messages")
+            .whereIn(com.google.firebase.firestore.FieldPath.documentId(), ids)
+            .snapshots { documents ->
+                val byId = documents.associateBy { it.id }
+                ids.mapNotNull { id -> byId[id]?.data?.takeIf { it["kind"] == null }?.let { LiveMessage(id, it) } }
+            }
 
     fun staffMessages(id: String): Flow<List<LiveMessage>> = rooms.document(id).collection("staffMessages")
         .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
@@ -573,8 +582,6 @@ internal class LiveRepository @Inject constructor(
             .filter { it.id != uid }.distinctBy { it.id }.map { it.toLivePerson() }
 
     private fun CymbalUser.toLivePerson() = LivePerson(id, username, avatarThumbURL ?: avatarURL, this)
-
-    suspend fun uploadRoomImage(uid: String, bytes: ByteArray): String = storage.uploadLiveRoomImage(uid, bytes)
 
     suspend fun uploadWelcome(uid: String, id: String, recording: LiveRecording): Map<String, Any> = mapOf(
         "url" to storage.uploadVoiceNote(uid, id, recording.bytes),

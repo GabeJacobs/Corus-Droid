@@ -1,6 +1,11 @@
 package fm.corus.android.ui.screens.live
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import kotlinx.coroutines.CompletableDeferred
+import org.robolectric.Shadows
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
@@ -35,6 +40,7 @@ class LiveSpotifyPreviewLifecycleTest {
         val player = mock<NowPlayingManager>()
         whenever(player.endLiveSpotifyPlayback(any())).thenReturn(Job())
         val repository = mock<LiveRepository> {
+            on { roomSessionId } doReturn "session"
             on { songSavesChanged } doReturn SongSaveChanges().events
             on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()
         }
@@ -48,7 +54,7 @@ class LiveSpotifyPreviewLifecycleTest {
             on { current } doReturn MutableStateFlow(MusicService.SPOTIFY)
         }
         val vm = LiveViewModel(ApplicationProvider.getApplicationContext(), repository, auth, spotify,
-            mock(), player, music, mock(), mock(), mock(), SaveChangedEvent(),
+            mock(), player, music, mock(), mock(), mock { on { hasFullAccessFlow } doReturn MutableStateFlow(false) }, SaveChangedEvent(),
             spotifySaveAutoAdd = mock(), appleMusicSaveAutoAdd = mock())
         fun field(name: String) = LiveViewModel::class.java.getDeclaredField(name).apply { isAccessible = true }
         try {
@@ -80,6 +86,72 @@ class LiveSpotifyPreviewLifecycleTest {
             field("expectedUri").set(vm, "spotify:track:old")
             LiveViewModel::class.java.getDeclaredMethod("releasePlayback").apply { isAccessible = true }.invoke(vm)
             verify(player).endLiveSpotifyPlayback(pauseSpotify = false)
+        } finally {
+            vm.viewModelScope.cancel()
+            LiveViewModel::class.java.getDeclaredMethod("onCleared").apply { isAccessible = true }.invoke(vm)
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun returningFromSpotifyDoesNotCancelPlaybackOrBlockTheNextRevision() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val launcher = ComponentName("com.spotify.music", "com.spotify.music.MainActivity")
+        Shadows.shadowOf(context.packageManager).apply {
+            addActivityIfNotPresent(launcher)
+            addIntentFilterForActivity(launcher, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        }
+        val spotify = mock<SpotifyPlaybackService>()
+        val authorized = CompletableDeferred<Unit>()
+        val starts = mutableListOf<String>()
+        whenever(spotify.positionSeconds).thenReturn(MutableStateFlow(0.0))
+        whenever(spotify.seek(any())).thenReturn(true)
+        whenever(spotify.play(any(), any(), any(), anyOrNull(), any(), any())).doSuspendableAnswer {
+            starts += it.getArgument<String>(0)
+            authorized.await()
+        }
+        val repository = mock<LiveRepository> {
+            on { roomSessionId } doReturn "session"
+            on { songSavesChanged } doReturn SongSaveChanges().events
+            on { observeRecordingSaveChanges(any()) } doReturn emptyFlow()
+            onBlocking { call(any(), any(), any()) } doReturn emptyMap()
+        }
+        whenever(repository.discovery(any())).thenReturn(emptyFlow())
+        whenever(repository.spotifyUri(any())).thenReturn("spotify:track:same")
+        val auth = mock<AuthRepository> { on { currentUser } doReturn MutableStateFlow(null) }
+        val vm = LiveViewModel(context, repository, auth, spotify, mock(), mock(),
+            mock { on { current } doReturn MutableStateFlow(MusicService.SPOTIFY) }, mock(),
+            mock(), mock { on { hasFullAccessFlow } doReturn MutableStateFlow(false) }, SaveChangedEvent(), spotifySaveAutoAdd = mock(), appleMusicSaveAutoAdd = mock())
+        fun field(name: String) = LiveViewModel::class.java.getDeclaredField(name).apply { isAccessible = true }
+        val owner = mock<LifecycleOwner>()
+        try {
+            runCurrent()
+            @Suppress("UNCHECKED_CAST")
+            val state = field("_state").get(vm) as MutableStateFlow<LiveUiState>
+            fun setSong(revision: Long) {
+                val room = LiveRoom("room", mapOf("hostId" to "host", "status" to "playing",
+                    "current" to mapOf("id" to "same", "source" to "spotify", "title" to "Song", "durationMs" to 180_000),
+                    "startedAt" to System.currentTimeMillis(), "deadline" to Long.MAX_VALUE,
+                    "leaseUntil" to Long.MAX_VALUE, "revision" to revision))
+                state.value = state.value.copy(uid = "listener", room = room)
+            }
+            state.value = state.value.copy(playbackProvider = MusicService.SPOTIFY)
+            setSong(1)
+            vm.onStart(owner)
+            runCurrent()
+            assertEquals(listOf("same"), starts)
+            vm.onStop(owner)
+            vm.onStart(owner)
+            runCurrent()
+            authorized.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("same"), starts)
+            assertTrue(vm.state.value.audioReady)
+            setSong(2)
+            vm.onStart(owner)
+            runCurrent()
+            assertEquals(listOf("same", "same"), starts)
+            assertEquals(2L, field("confirmedRevision").get(vm))
         } finally {
             vm.viewModelScope.cancel()
             LiveViewModel::class.java.getDeclaredMethod("onCleared").apply { isAccessible = true }.invoke(vm)

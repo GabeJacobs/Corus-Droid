@@ -612,7 +612,7 @@
     <string name="style_vinyl_depression_cherry">"Depression Cherry"</string>
 
     <!-- Search -->
-    <string name="search_screen_title">"Search"</string>
+    <string name="search_screen_title">"Explore"</string>
     <string name="search_cd_search">"Search"</string>
     <string name="search_cd_clear">"Clear"</string>
     <string name="search_cd_remove">"Remove"</string>
@@ -788,7 +788,7 @@
 
     <!-- Tab bar -->
     <string name="tab_feed">"Feed"</string>
-    <string name="tab_search">"Search"</string>
+    <string name="tab_search">"Explore"</string>
     <string name="tab_post">"Post"</string>
     <string name="tab_activity">"Activity"</string>
     <string name="tab_profile">"Profile"</string>
@@ -1743,4 +1743,5 @@
     <string name="live_skip_to_talk">"Skip to Talk"</string>
     <string name="club_feature_gifts_daily">"3 Gifts every day"</string>
     <string name="gift_club_offer_body_daily">"Join Corus Club and get 3 Gifts every day."</string>
+    <string name="back_to_explore">"Back to Explore"</string>
 </resources>

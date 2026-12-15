@@ -238,6 +238,7 @@ internal fun CorusUserListRow(
     onFollowTap: (() -> Unit)?,
     followPending: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(horizontal = CorusSpacing.lg, vertical = CorusSpacing.sm),
+    avatarBadge: (@Composable BoxScope.() -> Unit)? = null,
     accessory: @Composable () -> Unit = {},
 ) {
     Row(
@@ -247,11 +248,14 @@ internal fun CorusUserListRow(
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatarView(
-            avatarURL = user.avatarThumbURL ?: user.avatarURL,
-            displayName = user.displayName.ifBlank { user.username },
-            size = CorusSpacing.avatarMedium + 8.dp,
-        )
+        Box {
+            UserAvatarView(
+                avatarURL = user.avatarThumbURL ?: user.avatarURL,
+                displayName = user.displayName.ifBlank { user.username },
+                size = CorusSpacing.avatarMedium + 8.dp,
+            )
+            avatarBadge?.invoke(this)
+        }
 
         Spacer(modifier = Modifier.width(CorusSpacing.md))
 

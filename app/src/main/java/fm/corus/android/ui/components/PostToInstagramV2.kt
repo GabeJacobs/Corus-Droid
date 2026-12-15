@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.draw.blur
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.layout.ContentScale
@@ -103,6 +105,7 @@ internal data class InstagramV2Subject(
     val isFirstPoster: Boolean = false,
     val isNewRelease: Boolean = false,
     val isPost: Boolean = false,
+    val liveStory: LiveStory? = null,
 )
 
 /** Pure palette math is shared by preview and export and tested with known artwork populations. */
@@ -555,12 +558,21 @@ internal fun PostToInstagramV2Sheet(
     isSearching: Boolean, isLoadingContacts: Boolean, instagramShareEnabled: Boolean,
     onSearchQueryChange: (String) -> Unit, onSendToUser: (ShareRecipient, String) -> Unit,
     onDismiss: () -> Unit, onRepost: (() -> Unit)? = null, onAnalyticsLog: ((String) -> Unit)? = null,
+    onLiveShareEvent: ((String, String, String?, LiveStoryLayout, LiveStoryTheme?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
     val prefs = remember { context.getSharedPreferences("instagram_v2", Context.MODE_PRIVATE) }
+    val live = subject.liveStory
+    var liveLayout by remember(subject) { mutableStateOf(live?.defaultLayout ?: LiveStoryLayout.Solo) }
+    var liveTheme by remember(subject) { mutableStateOf(LiveStoryTheme.Blue) }
+    var liveAvatars by remember(subject) { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    var liveLayers by remember(subject) { mutableStateOf<LiveStoryLayers?>(null) }
+    fun trackLive(action: String, source: String, outcome: String? = null, includeTheme: Boolean = false) {
+        onLiveShareEvent?.invoke(action, source, outcome, liveLayout, liveTheme.takeIf { includeTheme })
+    }
     var layout by remember {
         val savedLayout = prefs.getString("layout", "cover") ?: "cover"
         mutableStateOf(if (subject.isFilm) "cover" else savedLayout)
@@ -598,7 +610,7 @@ internal fun PostToInstagramV2Sheet(
         isFirstPoster = subject.isFirstPoster && includeTags,
         isNewRelease = subject.isNewRelease && includeTags,
     )
-    val previewSelection = Triple(layout, background, renderedSubject)
+    val previewSelection = Triple(live?.let { liveLayout.key } ?: layout, live?.let { liveTheme.key } ?: background, renderedSubject)
     val canShareImage = image != null && renderedSelection == previewSelection
     // Selection only changes the checkmark for a recipient already in the row.
     // Add a searched recipient only when they are absent from the recents.
@@ -631,10 +643,18 @@ internal fun PostToInstagramV2Sheet(
         val (art, loadedAvatar) = coroutineScope {
             val artTask = async(Dispatchers.IO) { subject.artworkUrl?.let { downloadInstagramV2Bitmap(it) } }
             val avatarTask = async(Dispatchers.IO) { subject.avatarUrl?.let { downloadInstagramV2Bitmap(it) } }
+            val djImages = live?.let { story ->
+                (listOfNotNull(story.presenter, story.host) + story.djs).distinctBy { it.id }
+                    .map { dj -> async(Dispatchers.IO) {
+                        dj.avatarUrl?.let(::downloadInstagramV2Bitmap)?.let { dj.id to it }
+                    } }
+            }.orEmpty()
+            liveAvatars = djImages.mapNotNull { it.await() }.toMap()
             artTask.await() to avatarTask.await()
         }
         artwork = art
         avatar = loadedAvatar
+        if (live != null) liveTheme = if (art != null) LiveStoryTheme.Frosted else LiveStoryTheme.Blue
         if (art != null) {
             accent = withContext(Dispatchers.Default) {
                 val small = Bitmap.createScaledBitmap(art, 48, 48, true)
@@ -643,11 +663,20 @@ internal fun PostToInstagramV2Sheet(
                 if (small !== art) small.recycle()
                 result
             }
-        } else error = context.getString(fm.corus.android.localization.CorusStrings.instagram_v2_artwork_error)
+        } else if (live == null) error = context.getString(fm.corus.android.localization.CorusStrings.instagram_v2_artwork_error)
         loading = false
     }
-    LaunchedEffect(artwork, avatar, accent, layout, background, renderedSubject, loading) {
+    LaunchedEffect(artwork, avatar, accent, previewSelection, loading) {
         if (loading) return@LaunchedEffect
+        if (live != null) {
+            val layers = withContext(Dispatchers.Default) {
+                renderLiveStory(context, live, liveLayout, liveTheme, liveAvatars, artwork, accent)
+            }
+            liveLayers = layers
+            image = layers.preview
+            renderedSelection = previewSelection
+            return@LaunchedEffect
+        }
         prefs.edit().putString("layout", layout).putString("background", background).apply()
         val art = artwork ?: return@LaunchedEffect
         image = withContext(Dispatchers.Default) { renderInstagramV2(context, renderedSubject, art, accent, layout, background, avatar) }
@@ -663,8 +692,9 @@ internal fun PostToInstagramV2Sheet(
     }
     fun shareImage(instagram: Boolean) {
         val rendered = image ?: return
-        val art = artwork ?: return
-        if (sharing) return
+        val art = artwork
+        val roomLayers = liveLayers
+        if (sharing || (live == null && art == null) || (live != null && roomLayers == null)) return
         sharing = true
         scope.launch {
             try {
@@ -673,38 +703,51 @@ internal fun PostToInstagramV2Sheet(
                     // shrinking Vinyl's artwork and text compared with our preview.
                     // Export the complete Vinyl story to preserve preview proportions.
                     val useMovableSticker = instagram && (subject.isFilm || layout == "cover")
-                    val backgroundBitmap = if (useMovableSticker) renderInstagramV2FrameBackground(art, accent, background) else rendered
-                    val stickerBitmap = if (useMovableSticker) {
-                        renderInstagramV2FrameSticker(rendered, instagramV2FrameBoundsForSubject(context, renderedSubject))
-                    } else null
+                    val backgroundBitmap = when {
+                        instagram && roomLayers != null -> roomLayers.backdrop
+                        roomLayers == null && useMovableSticker && art != null -> renderInstagramV2FrameBackground(art, accent, background)
+                        else -> rendered
+                    }
+                    val stickerBitmap = when {
+                        !instagram -> null
+                        roomLayers != null -> roomLayers.sticker
+                        useMovableSticker -> renderInstagramV2FrameSticker(rendered, instagramV2FrameBoundsForSubject(context, renderedSubject))
+                        else -> null
+                    }
                     val backgroundFile = File.createTempFile("instagram_v2_background_", ".png", context.cacheDir)
                     backgroundFile.outputStream().use { backgroundBitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     val backgroundUri = FileProvider.getUriForFile(context, "${context.packageName}.provider", backgroundFile)
                     val movableStickerUri = stickerBitmap?.let { sticker ->
                         val stickerFile = File.createTempFile("instagram_v2_sticker_", ".png", context.cacheDir)
                         stickerFile.outputStream().use { sticker.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                        sticker.recycle()
+                        if (roomLayers == null) sticker.recycle()
                         FileProvider.getUriForFile(context, "${context.packageName}.provider", stickerFile)
                     }
-                    if (backgroundBitmap !== rendered) backgroundBitmap.recycle()
+                    if (roomLayers == null && backgroundBitmap !== rendered) backgroundBitmap.recycle()
                     backgroundUri to movableStickerUri
                 }
                 if (instagram) {
                     copyLink(subject.songLink)
                     delay(1100)
                     val intent = buildAddToStoryIntent(uri, subject.songLink, context.packageName, stickerUri)
+                    if (live != null) intent.setPackage("com.instagram.android")
                     runCatching { context.grantUriPermission("com.instagram.android", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                     stickerUri?.let { movableUri ->
                         runCatching { context.grantUriPermission("com.instagram.android", movableUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                     }
                     context.startActivity(intent)
                     onAnalyticsLog?.invoke("instagram_stories")
+                    trackLive("room_share_result", "instagram_stories", "handed_off", includeTheme = true)
                 } else {
                     val intent = Intent(Intent.ACTION_SEND).apply { type = "image/png"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                     context.startActivity(Intent.createChooser(intent, context.getString(fm.corus.android.localization.CorusStrings.instagram_v2_share_image)))
+                    trackLive("room_share_result", "share_image", "opened", includeTheme = true)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { error = context.getString(fm.corus.android.localization.CorusStrings.instagram_v2_share_error) }
+            catch (_: Exception) {
+                error = context.getString(fm.corus.android.localization.CorusStrings.instagram_v2_share_error)
+                trackLive("room_share_result", if (instagram) "instagram_stories" else "share_image", "failed", includeTheme = true)
+            }
             finally { sharing = false; copied = false }
         }
     }
@@ -725,7 +768,8 @@ internal fun PostToInstagramV2Sheet(
             })
             .imePadding(),
     ) {
-        Box(Modifier.fillMaxWidth().height(32.dp).dismissKeyboardOnDownwardDrag()) {
+        Box(Modifier.fillMaxWidth().height(if (live != null && !searching && !composing) 62.dp else 32.dp)
+            .dismissKeyboardOnDownwardDrag()) {
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
@@ -733,6 +777,38 @@ internal fun PostToInstagramV2Sheet(
                     .size(width = 36.dp, height = 5.dp)
                     .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .35f), RoundedCornerShape(50)),
             )
+            if (live != null && !searching && !composing) {
+                IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp)) {
+                    Icon(Icons.Default.Close, stringResource(fm.corus.android.localization.CorusStrings.corus_live_close))
+                }
+                if (live.defaultLayout == LiveStoryLayout.Group) {
+                    Box(Modifier.align(Alignment.BottomCenter).height(44.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(width = 132.dp, height = 28.dp).background(CorusColors.CardBackground, CircleShape))
+                        Row {
+                            LiveStoryLayout.entries.forEach { option ->
+                                Box(
+                                    Modifier.size(width = 66.dp, height = 44.dp)
+                                        .selectable(liveLayout == option, enabled = canShareImage && !sharing, role = Role.Tab) {
+                                            if (liveLayout != option) {
+                                                liveLayout = option
+                                                trackLive("room_share_layout_changed", "share_sheet", includeTheme = true)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        Modifier.size(width = 62.dp, height = 24.dp).background(
+                                            if (liveLayout == option) MaterialTheme.colorScheme.surface else Color.Transparent, CircleShape,
+                                        ), contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(stringResource(option.label), style = CorusFont.captionMedium, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         if (searching) {
             Row(
@@ -838,7 +914,12 @@ internal fun PostToInstagramV2Sheet(
                         )
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (live != null) {
+                    Text(subject.title, style = CorusFont.bodyMedium, color = CorusColors.Text,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(fm.corus.android.localization.CorusStrings.live_story_room_badge),
+                        style = CorusFont.caption, color = CorusColors.Secondary)
+                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     artwork?.let {
                         Image(it.asImageBitmap(), contentDescription = null,
                             modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)),
@@ -872,7 +953,8 @@ internal fun PostToInstagramV2Sheet(
                 // keeping room for the layout, background, recipient, and action rows.
                 val previewWidth = minOf(maxWidth * .68f, maxHeight * (9f / 16f))
                 Box(
-                    Modifier.width(previewWidth).aspectRatio(9f / 16f),
+                    Modifier.width(previewWidth).aspectRatio(9f / 16f)
+                        .then(if (live != null) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     image?.let {
@@ -928,7 +1010,7 @@ internal fun PostToInstagramV2Sheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, bottom = 12.dp),
             )
-            if (!subject.isFilm) {
+            if (!subject.isFilm && live == null) {
                 InstagramV2LayoutPicker(
                     layout = layout,
                     enabled = !sharing,
@@ -940,7 +1022,25 @@ internal fun PostToInstagramV2Sheet(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             ) {
-                listOf(
+                if (live != null) {
+                    LiveStoryTheme.available(artwork).forEach { theme ->
+                        val swatchAccent = when (theme) {
+                            LiveStoryTheme.Frosted -> accent
+                            LiveStoryTheme.Navy -> 0xff284580.toInt()
+                            LiveStoryTheme.Blue -> 0xff6495ed.toInt()
+                            LiveStoryTheme.AfterHours -> 0xff554fbb.toInt()
+                        }
+                        InstagramV2BackgroundOption(theme.key, stringResource(theme.label), liveTheme == theme,
+                            canShareImage && !sharing, swatchAccent, artwork,
+                            onClick = {
+                                if (liveTheme != theme) {
+                                    liveTheme = theme
+                                    trackLive("room_share_theme_changed", "share_sheet", includeTheme = true)
+                                }
+                            },
+                        )
+                    }
+                } else listOf(
                     "frosted" to fm.corus.android.localization.CorusStrings.instagram_v2_frosted,
                     "solid" to fm.corus.android.localization.CorusStrings.instagram_v2_solid,
                     "gradient" to fm.corus.android.localization.CorusStrings.instagram_v2_gradient,
@@ -1035,18 +1135,22 @@ internal fun PostToInstagramV2Sheet(
                 if (isWhatsAppAvailable(context)) item {
                     ShareActionButton(label = stringResource(fm.corus.android.localization.CorusStrings.share_post_whatsapp), painter = painterResource(R.drawable.whatsapp_logo), backgroundColor = Color(0xff25D366), iconTint = Color.White) {
                         onAnalyticsLog?.invoke("whatsapp")
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=${Uri.encode(subject.outboundLink)}"))) }
+                        val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=${Uri.encode(subject.outboundLink)}"))) }.isSuccess
+                        trackLive("room_share_result", "whatsapp", if (opened) "handed_off" else "failed")
                     }
                 }
                 item { XShareButton {
                     onAnalyticsLog?.invoke("x")
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://twitter.com/intent/tweet?text=${Uri.encode(subject.title + " by " + subject.artist + " on @corusapp")}&url=${Uri.encode(subject.outboundLink)}"))) }
+                    val caption = if (live != null) subject.title else subject.title + " by " + subject.artist + " on @corusapp"
+                    val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://twitter.com/intent/tweet?text=${Uri.encode(caption)}&url=${Uri.encode(subject.outboundLink)}"))) }.isSuccess
+                    trackLive("room_share_result", "x", if (opened) "handed_off" else "failed")
                 } }
                 item { ShareActionButton(icon = Icons.Default.Share, label = stringResource(fm.corus.android.localization.CorusStrings.share_post_share_link)) {
                     onAnalyticsLog?.invoke("share_link")
+                    trackLive("room_share_result", "share_link", "opened")
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, subject.outboundLink) }, context.getString(fm.corus.android.localization.CorusStrings.share_post_share_chooser)))
                 } }
-                item { ShareActionButton(icon = Icons.Default.ContentCopy, label = stringResource(fm.corus.android.localization.CorusStrings.post_menu_copy_link)) { copyLink(subject.outboundLink); onAnalyticsLog?.invoke("copy_link") } }
+                item { ShareActionButton(icon = Icons.Default.ContentCopy, label = stringResource(fm.corus.android.localization.CorusStrings.post_menu_copy_link)) { copyLink(subject.outboundLink); onAnalyticsLog?.invoke("copy_link"); trackLive("room_share_result", "copy_link", "copied") } }
                 if (image != null) item {
                     ShareActionButton(icon = Icons.Default.Image, label = stringResource(fm.corus.android.localization.CorusStrings.instagram_v2_share_image)) {
                         if (!canShareImage) return@ShareActionButton
@@ -1211,6 +1315,12 @@ private fun InstagramV2BackgroundOption(
                     modifier = Modifier.fillMaxSize().scale(1.12f).blur(2.5.dp),
                 )
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .34f)))
+            } else if (value == "after_hours") {
+                Box(Modifier.fillMaxSize().background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color(0xff3d50a9), Color(0xff63366d), Color(0xff96335d)),
+                    ),
+                ))
             } else {
                 val end = if (value == "gradient") Color(InstagramV2Palette.darken(accent)) else color
                 Box(

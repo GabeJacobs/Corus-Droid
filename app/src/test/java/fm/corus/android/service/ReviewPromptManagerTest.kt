@@ -50,7 +50,7 @@ class ReviewPromptManagerTest {
     }
 
     @Test
-    fun `deferred post survives until a later visit without starting cooldown`() {
+    fun `deferred post survives until a later visit without using the request`() {
         val manager = manager()
         manager.beginVisit(user, today - day)
         manager.recordPublishedPost(user, true, today)
@@ -63,17 +63,32 @@ class ReviewPromptManagerTest {
     }
 
     @Test
-    fun `a request starts a thirty day device cooldown`() {
+    fun `a Feed request permanently prevents both triggers across accounts`() {
         val manager = manager()
         manager.beginVisit(user, today - day)
         manager.recordPublishedPost(user, false, today)
         assertTrue(manager.consumeRequest(user, today))
         assertFalse(manager.consumeRequest(user, today))
 
-        manager.recordPublishedPost(user, false, today + 29 * day)
-        assertNull(manager.readyUserId.value)
-        manager.recordPublishedPost(user, false, today + 30 * day)
+        val recreated = manager()
+        val later = today + 365 * day
+        recreated.beginVisit("another_account", later - day)
+        recreated.recordPublishedPost("another_account", false, later)
+        assertNull(recreated.readyUserId.value)
+        assertFalse(recreated.consumeRequest("another_account", later, ReviewPromptManager.ReviewTrigger.LIVE))
+    }
+
+    @Test
+    fun `Live can use the request without Feed eligibility and consumes any pending Feed prompt`() {
+        val manager = manager()
+        manager.beginVisit(user, today - day)
+        manager.recordPublishedPost(user, false, today)
         assertEquals(user, manager.readyUserId.value)
+
+        assertTrue(manager.consumeRequest("listener", today, ReviewPromptManager.ReviewTrigger.LIVE))
+        assertNull(manager.readyUserId.value)
+        assertFalse(manager.consumeRequest(user, today))
+        assertFalse(manager.consumeRequest("listener", today, ReviewPromptManager.ReviewTrigger.LIVE))
     }
 
     @Test
@@ -95,5 +110,6 @@ class ReviewPromptManagerTest {
         manager.beginVisit(user, today - day)
         manager.recordPublishedPost(user, false, today)
         assertFalse(manager.consumeRequest(user, today))
+        assertFalse(manager.consumeRequest(user, today, ReviewPromptManager.ReviewTrigger.LIVE))
     }
 }

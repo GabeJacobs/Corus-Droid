@@ -1,0 +1,11 @@
+<resources>
+    <string name="live_status_set">ステータスを設定</string>
+    <string name="live_status_change">ステータスを変更</string>
+    <string name="live_status_clear">ステータスを解除</string>
+    <string name="live_status_away">離席中</string>
+    <string name="live_status_busy">多忙</string>
+    <string name="live_status_working">仕事中</string>
+    <string name="live_status_studying">勉強中</string>
+    <string name="live_status_listening">聴いてます</string>
+    <string name="live_status_confirmation">ステータスを「%1$s」に設定しました</string>
+</resources>

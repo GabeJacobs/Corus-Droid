@@ -26,7 +26,7 @@ class ReviewPromptManager @Inject constructor(
     fun beginVisit(userId: String, now: Long = System.currentTimeMillis()) {
         deferredUntilNextVisit = false
         recordActiveDay(userId, now)
-        refresh(userId, now)
+        refresh(userId)
     }
 
     fun recordPublishedPost(
@@ -36,12 +36,12 @@ class ReviewPromptManager @Inject constructor(
     ) {
         recordActiveDay(userId, now)
         if (!remoteConfig.reviewPromptEnabled || prefs.getInt("days.$userId", 0) < REQUIRED_ACTIVE_DAYS ||
-            !cooldownElapsed(now)
+            !hasNeverRequestedReview()
         ) return
 
         prefs.edit().putBoolean("pending.$userId", true).apply()
         if (deferUntilNextVisit) deferredUntilNextVisit = true
-        refresh(userId, now)
+        refresh(userId)
     }
 
     fun deferForThisVisit() {
@@ -50,36 +50,62 @@ class ReviewPromptManager @Inject constructor(
     }
 
     suspend fun requestIfReady(activity: Activity, userId: String, canPresent: () -> Boolean) {
-        if (_readyUserId.value != userId || !remoteConfig.reviewPromptEnabled) return
+        if (_readyUserId.value != userId) return
+        requestOnce(activity, userId, ReviewTrigger.POST, canPresent)
+    }
+
+    suspend fun requestAfterLiveRoom(activity: Activity, userId: String, canPresent: () -> Boolean) {
+        requestOnce(activity, userId, ReviewTrigger.LIVE, canPresent)
+    }
+
+    private suspend fun requestOnce(
+        activity: Activity,
+        userId: String,
+        trigger: ReviewTrigger,
+        canPresent: () -> Boolean,
+    ) {
+        if (!hasNeverRequestedReview() || !remoteConfig.reviewPromptEnabled) return
         val manager = ReviewManagerFactory.create(context)
         val info = suspendCancellableCoroutine<ReviewInfo?> { continuation ->
             manager.requestReviewFlow().addOnCompleteListener { task ->
                 continuation.resume(if (task.isSuccessful) task.result else null)
             }
         }
-        if (_readyUserId.value != userId) return
+        if (trigger == ReviewTrigger.POST && _readyUserId.value != userId) return
         if (info == null || !canPresent() || !activity.hasWindowFocus()) {
-            deferForThisVisit()
+            if (trigger == ReviewTrigger.POST) deferForThisVisit()
             return
         }
-        if (!consumeRequest(userId)) return
+        if (!consumeRequest(userId, trigger = trigger)) return
 
         manager.launchReviewFlow(activity, info)
-        analytics.logEvent("review_prompt_requested", mapOf("trigger" to "post_published"))
+        analytics.logEvent("review_prompt_requested", mapOf("trigger" to trigger.analyticsValue))
     }
 
-    internal fun consumeRequest(userId: String, now: Long = System.currentTimeMillis()): Boolean {
-        if (_readyUserId.value != userId || !cooldownElapsed(now) || !remoteConfig.reviewPromptEnabled) {
-            return false
-        }
+    // Both entry points share the same preference, including requests made by older versions.
+    @Synchronized
+    internal fun consumeRequest(
+        userId: String,
+        now: Long = System.currentTimeMillis(),
+        trigger: ReviewTrigger = ReviewTrigger.POST,
+    ): Boolean {
+        if (!hasNeverRequestedReview() || !remoteConfig.reviewPromptEnabled ||
+            (trigger == ReviewTrigger.POST && _readyUserId.value != userId)
+        ) return false
+
         prefs.edit().putLong(KEY_LAST_REQUEST, now).remove("pending.$userId").apply()
         _readyUserId.value = null
         return true
     }
 
-    private fun refresh(userId: String, now: Long) {
+    internal enum class ReviewTrigger(val analyticsValue: String) {
+        POST("post_published"),
+        LIVE("live_room_ended"),
+    }
+
+    private fun refresh(userId: String) {
         _readyUserId.value = userId.takeIf {
-            !deferredUntilNextVisit && cooldownElapsed(now) && prefs.getBoolean("pending.$userId", false)
+            !deferredUntilNextVisit && hasNeverRequestedReview() && prefs.getBoolean("pending.$userId", false)
         }
     }
 
@@ -94,8 +120,7 @@ class ReviewPromptManager @Inject constructor(
         edit.apply()
     }
 
-    private fun cooldownElapsed(now: Long): Boolean =
-        now - prefs.getLong(KEY_LAST_REQUEST, 0) >= 30 * DAY_MS
+    private fun hasNeverRequestedReview(): Boolean = !prefs.contains(KEY_LAST_REQUEST)
 
     private companion object {
         const val KEY_LAST_REQUEST = "last_prompt_date"

@@ -160,6 +160,14 @@ class LiveChatReactionsTest {
         assertEquals(listOf("host", "me"), adding.reactionUsers(confirmed, key.second))
         assertEquals(listOf("host"), state.reactionUsers(message, key.second))
 
+        val server = adding.copy(hasLoadedMessages = true, messagesFromCache = false, messages = listOf(message))
+        assertEquals(false, server.confirmsReaction(key.first, key.second, "me", true))
+        val synced = server.copy(messages = listOf(confirmed))
+        assertEquals(false, synced.copy(messagesFromCache = true).confirmsReaction(key.first, key.second, "me", true))
+        assertEquals(true, synced.confirmsReaction(key.first, key.second, "me", true))
+        assertEquals(true, server.confirmsReaction(key.first, key.second, "me", false))
+        assertEquals(true, server.copy(messages = emptyList()).confirmsReaction(key.first, key.second, "me", true))
+
         val removing = state.copy(pendingChatReactions = mapOf(key to PendingLiveChatReaction(active = false)))
         assertEquals(listOf("host"), removing.reactionUsers(confirmed, key.second))
         assertEquals(listOf("host", "me"), state.reactionUsers(confirmed, key.second))

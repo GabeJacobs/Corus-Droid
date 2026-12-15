@@ -508,7 +508,7 @@
     <string name="style_vinyl_depression_cherry">"Depression Cherry"</string>
 
     <!-- Search -->
-    <string name="search_screen_title">"검색"</string>
+    <string name="search_screen_title">"둘러보기"</string>
     <string name="search_cd_search">"검색"</string>
     <string name="search_cd_clear">"지우기"</string>
     <string name="search_cd_remove">"삭제"</string>
@@ -677,7 +677,7 @@
 
     <!-- Tab bar -->
     <string name="tab_feed">"피드"</string>
-    <string name="tab_search">"검색"</string>
+    <string name="tab_search">"둘러보기"</string>
     <string name="tab_post">"게시"</string>
     <string name="tab_activity">"활동"</string>
     <string name="tab_profile">"프로필"</string>
@@ -1522,4 +1522,5 @@
     <string name="live_kick_user_from_room">"룸에서 내보내기"</string>
     <string name="club_feature_gifts_daily">"매일 선물 3개"</string>
     <string name="gift_club_offer_body_daily">"Corus Club에 가입하고 매일 선물 3개를 받으세요."</string>
+    <string name="back_to_explore">"둘러보기로 돌아가기"</string>
 </resources>

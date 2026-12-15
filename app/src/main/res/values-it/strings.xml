@@ -508,7 +508,7 @@
     <string name="style_vinyl_depression_cherry">"Depression Cherry"</string>
 
     <!-- Search -->
-    <string name="search_screen_title">"Cerca"</string>
+    <string name="search_screen_title">"Esplora"</string>
     <string name="search_cd_search">"Cerca"</string>
     <string name="search_cd_clear">"Cancella"</string>
     <string name="search_cd_remove">"Rimuovi"</string>
@@ -677,7 +677,7 @@
 
     <!-- Tab bar -->
     <string name="tab_feed">"Feed"</string>
-    <string name="tab_search">"Cerca"</string>
+    <string name="tab_search">"Esplora"</string>
     <string name="tab_post">"Pubblica"</string>
     <string name="tab_activity">"Attività"</string>
     <string name="tab_profile">"Profilo"</string>
@@ -1532,4 +1532,5 @@
     <string name="live_kick_user_from_room">"Rimuovi dalla stanza"</string>
     <string name="club_feature_gifts_daily">"3 regali ogni giorno"</string>
     <string name="gift_club_offer_body_daily">"Unisciti a Corus Club e ricevi 3 regali ogni giorno."</string>
+    <string name="back_to_explore">"Torna a Esplora"</string>
 </resources>

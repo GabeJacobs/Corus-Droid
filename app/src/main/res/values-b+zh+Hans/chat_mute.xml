@@ -1,0 +1,15 @@
+<resources>
+    <string name="chat_mute_action">"静音"</string>
+    <string name="chat_mute_undo">"取消静音"</string>
+    <string name="chat_mute_title">"消息免打扰"</string>
+    <string name="chat_mute_group">"其他成员不会知道你已将此聊天静音。有人提及你或回复你的消息时，你仍会收到通知。"</string>
+    <string name="chat_mute_direct">"对方不会知道你已将此聊天静音。"</string>
+    <string name="chat_mute_hours">"8小时"</string>
+    <string name="chat_mute_week">"1周"</string>
+    <string name="chat_mute_always">"始终"</string>
+    <string name="chat_muted_hours">"已静音 8 小时"</string>
+    <string name="chat_muted_week">"已静音 1 周"</string>
+    <string name="chat_muted_always">"已永久静音"</string>
+    <string name="chat_unmuted">"已恢复通知"</string>
+    <string name="chat_delete">"删除对话"</string>
+</resources>

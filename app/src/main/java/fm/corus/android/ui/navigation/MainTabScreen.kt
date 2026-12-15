@@ -159,6 +159,7 @@ fun MainTabScreen(
     val liveNavigationState = LiveNavigationState(
         access = liveState.access,
         roomCoversFeed = liveState.coversFeed,
+        discoveryResolved = liveState.discoveryResolved,
         discovery = liveState.discovery,
         discoveryListenerCounts = liveState.discoveryListenerCounts,
         discoveryPeopleCounts = liveState.discovery.mapNotNull { room -> liveState.discoveryPeople(room)?.let { room.id to it } }.toMap(),
@@ -452,6 +453,10 @@ fun MainTabScreen(
             }
             onNotificationDestinationConsumed()
             return@LaunchedEffect
+        }
+        if (liveState.room != null && !liveState.minimized) {
+            focusManager.clearFocus(force = true)
+            liveViewModel.minimize()
         }
         // Collapse the full player if it was left open when the app went to
         // background (e.g. lock-screen notification tap). Navigation lands on
@@ -1216,6 +1221,7 @@ fun MainTabScreen(
 
     LivePresentation(
         liveState, liveViewModel,
+        reviewPrompt = reviewPrompt,
         roomExpansion = liveRoomExpansion,
         parkInsetPx = if (citySheetOpen) 0f else tabBarHeightPx,
         showMini = !citySheetOpen,

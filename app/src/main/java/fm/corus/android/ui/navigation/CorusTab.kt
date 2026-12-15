@@ -21,7 +21,7 @@ enum class CorusTab(
     val unselectedIcon: ImageVector,
 ) {
     FEED(fm.corus.android.localization.CorusStrings.nav_home, Icons.Filled.Headphones, Icons.Outlined.Headphones),
-    EXPLORE(fm.corus.android.localization.CorusStrings.nav_search, Icons.Filled.Search, Icons.Outlined.Search),
+    EXPLORE(fm.corus.android.localization.CorusStrings.nav_explore, Icons.Filled.Search, Icons.Outlined.Search),
     COMPOSE(fm.corus.android.localization.CorusStrings.nav_post, Icons.Filled.Search, Icons.Outlined.Search), // icons unused, compose is a custom button
     MESSAGES(fm.corus.android.localization.CorusStrings.nav_messages, Icons.AutoMirrored.Filled.Send, Icons.AutoMirrored.Outlined.Send),
     NOTIFICATIONS(fm.corus.android.localization.CorusStrings.nav_activity, Icons.Filled.Notifications, Icons.Outlined.Notifications),

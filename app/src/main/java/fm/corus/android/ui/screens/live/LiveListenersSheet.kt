@@ -1,5 +1,12 @@
 package fm.corus.android.ui.screens.live
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +49,8 @@ internal fun LiveListenersSheet(
     viewerId: String?,
     close: () -> Unit,
     onProfile: (String) -> Unit,
+    statusEnabled: Boolean,
+    ownStatus: String?,
 ) {
     var roster by remember(room.id) { mutableStateOf<List<LiveFields>?>(null) }
     var failed by remember(room.id) { mutableStateOf(false) }
@@ -52,7 +61,7 @@ internal fun LiveListenersSheet(
     val followingIds by vm.followingIds.collectAsState()
     val followPending by vm.listenerFollowPending.collectAsState()
 
-    LaunchedEffect(room.id, room.host.uid, room.djs.map { it.text("uid") }, room.revision, room.likes, listenerCount, viewerId) {
+    suspend fun refreshRoster() {
         try {
             val nextRoster = vm.listenerRoster(room.id)
             val nextIds = liveParticipantRoster(room, nextRoster).filter { vm.rosterPersonVisible(it.text("uid")) }.map { it.text("uid") }
@@ -96,6 +105,14 @@ internal fun LiveListenersSheet(
         }
     }
 
+    LaunchedEffect(room.id, room.host.uid, room.djs.map { it.text("uid") }, room.revision, room.likes, listenerCount, viewerId, statusEnabled) {
+        refreshRoster()
+        while (statusEnabled) {
+            kotlinx.coroutines.delay(20_000)
+            refreshRoster()
+        }
+    }
+
     val participants = if (roster == null) emptyList() else
         liveParticipantRoster(room, roster.orEmpty()).filter { vm.rosterPersonVisible(it.text("uid")) }
     val ids = participants.map { it.text("uid") }
@@ -108,7 +125,8 @@ internal fun LiveListenersSheet(
             displayName = "",
             avatarURL = person.avatar,
         )
-        user to (room.current != null && fields["likedRevision"] != null &&
+        val status = rosterStatus(statusEnabled, room, fields, viewerId, ownStatus)
+        Triple(user, status?.let(listenerStatusLabels::get), room.current != null && fields["likedRevision"] != null &&
             fields.number("likedRevision") == room.revision)
     }.filter { (user, _) ->
         query.isEmpty() || user.username.contains(query, ignoreCase = true) ||
@@ -143,7 +161,7 @@ internal fun LiveListenersSheet(
                         }
                     }
                 }
-                items(visibleListeners, key = { (user, _) -> user.id }) { (user, likedSong) ->
+                items(visibleListeners, key = { (user, _) -> user.id }) { (user, statusLabel, likedSong) ->
                     val id = user.id
                     CorusUserListRow(
                         user = user,
@@ -156,6 +174,18 @@ internal fun LiveListenersSheet(
                             null
                         },
                         followPending = id in followPending,
+                        avatarBadge = {
+                            if (statusLabel != null) {
+                                LiveText(stringResource(statusLabel),
+                                    style = androidx.compose.ui.text.TextStyle(fontSize = 10.sp),
+                                    color = Color.White,
+                                    modifier = Modifier.align(Alignment.BottomCenter).offset(y = 4.dp)
+                                        .wrapContentWidth(unbounded = true).widthIn(max = 62.dp)
+                                        .background(Color(0xFF585863), RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                    lines = 1)
+                            }
+                        },
                     ) {
                         if (id == room.host.uid || room.djs.any { it.text("uid") == id }) {
                             LiveText(stringResource(if (id == room.host.uid) CorusStrings.corus_live_host else CorusStrings.live_dj_label),
@@ -174,4 +204,23 @@ internal fun LiveListenersSheet(
             }
         }
     }
+}
+
+internal val listenerStatusLabels = linkedMapOf(
+    "away" to R.string.live_status_away,
+    "working" to R.string.live_status_working,
+    "studying" to R.string.live_status_studying,
+    "busy" to R.string.live_status_busy,
+    "listening" to R.string.live_status_listening,
+)
+
+internal fun listenerStatus(fields: LiveFields): String? =
+    fields.text("listenerStatus").takeIf { !fields.flag("left") && !fields.flag("removed") && it in listenerStatusLabels }
+
+internal fun rosterStatus(
+    enabled: Boolean, room: LiveRoom, person: LiveFields, viewerId: String?, ownStatus: String?,
+): String? {
+    val uid = person.text("uid")
+    if (!enabled || uid == room.host.uid || room.djs.any { it.text("uid") == uid }) return null
+    return if (uid == viewerId) ownStatus else listenerStatus(person)
 }

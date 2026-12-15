@@ -1,0 +1,11 @@
+<resources>
+    <string name="live_status_set">상태 설정</string>
+    <string name="live_status_change">상태 변경</string>
+    <string name="live_status_clear">상태 지우기</string>
+    <string name="live_status_away">자리 비움</string>
+    <string name="live_status_busy">바쁨</string>
+    <string name="live_status_working">근무 중</string>
+    <string name="live_status_studying">공부 중</string>
+    <string name="live_status_listening">듣는 중</string>
+    <string name="live_status_confirmation">상태 설정 완료 · %1$s</string>
+</resources>

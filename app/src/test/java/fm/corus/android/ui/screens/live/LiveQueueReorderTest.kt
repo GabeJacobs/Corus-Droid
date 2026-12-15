@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +32,124 @@ import org.robolectric.annotation.Config
 class LiveQueueReorderTest {
     @get:Rule
     val compose = createComposeRule()
+
+    private fun room(current: String, queue: List<String>): LiveRoom {
+        fun song(id: String) = mapOf("id" to id, "title" to id, "durationMs" to 180_000)
+        return LiveRoom("local", mapOf(
+            "hostId" to "host", "status" to "playing",
+            "current" to song(current), "queue" to queue.map(::song),
+        ))
+    }
+
+    private val playback = mutableStateOf(room("intro", listOf("A", "B", "C", "D")))
+    private val preview = mutableStateOf<LiveQueueDrag?>(null)
+    private val drops = mutableListOf<Pair<String, Int>>()
+
+    private fun startDrag(row: Int) {
+        compose.setContent {
+            val queue = playback.value.queue
+            val keys = liveQueueRowKeys(queue)
+            val list = rememberLiveQueueScroll(keys)
+            LazyColumn(Modifier.height(300.dp).testTag("queue"), state = list) {
+                items(queue.size, key = { keys[it] }) { index ->
+                    LiveQueueReorderRow(
+                        index, queue.size, 60.dp,
+                        move = { drops.add(queue[index].id to it) },
+                        modifier = Modifier.animateItem(),
+                        dragPreview = preview, scrollState = list,
+                    ) { handle ->
+                        Row(Modifier.height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(queue[index].id, Modifier.weight(1f))
+                            handle()
+                        }
+                    }
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("queue").performTouchInput {
+            val start = Offset(width - 20.dp.toPx(), (30 + row * 60).dp.toPx())
+            down(start)
+            moveTo(start + Offset(0f, 70.dp.toPx()))
+        }
+        compose.mainClock.advanceTimeBy(64)
+        compose.runOnIdle { assertEquals(LiveQueueDrag(row, row + 1), preview.value) }
+    }
+
+    private fun lift() = compose.onNodeWithTag("queue").performTouchInput { up() }
+
+    private fun changeQueue(queue: List<String>, current: String = "A") {
+        compose.runOnIdle { playback.value = room(current, queue) }
+        compose.mainClock.advanceTimeBy(350)
+        compose.onNodeWithText(queue.first()).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(current, playback.value.current?.id)
+            assertEquals(queue.first(), playback.value.nextTrack?.id)
+        }
+    }
+
+    @Test
+    fun playingDraggedSongCancelsWithoutMovingItsSuccessor() {
+        startDrag(0)
+        changeQueue(listOf("B", "C", "D"))
+        compose.runOnIdle { assertNull(preview.value) }
+        lift()
+        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle { assertEquals(0, drops.size) }
+    }
+
+    @Test
+    fun playingSongDuringDropAnimationCancelsMove() {
+        startDrag(0)
+        lift()
+        compose.mainClock.advanceTimeBy(48)
+        changeQueue(listOf("B", "C", "D"))
+        compose.runOnIdle {
+            assertNull(preview.value)
+            assertEquals(0, drops.size)
+        }
+    }
+
+    @Test
+    fun advanceWhileDraggingAnotherSongKeepsSameSongAndUpdatesIndices() {
+        startDrag(1)
+        changeQueue(listOf("B", "C", "D"))
+        compose.runOnIdle { assertEquals(LiveQueueDrag(0, 1), preview.value) }
+        lift()
+        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle { assertEquals(listOf("B" to 1), drops) }
+    }
+
+    @Test
+    fun playingFirstCopyDoesNotTransferDragToAnotherCopy() {
+        playback.value = room("intro", listOf("A", "B", "A", "C"))
+        startDrag(0)
+        changeQueue(listOf("B", "A", "C"))
+        lift()
+        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle {
+            assertNull(preview.value)
+            assertEquals(0, drops.size)
+        }
+    }
+
+    @Test
+    fun appendingDuringDragKeepsTheDrop() {
+        startDrag(1)
+        changeQueue(listOf("A", "B", "C", "D", "E"), current = "intro")
+        lift()
+        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle { assertEquals(listOf("B" to 2), drops) }
+    }
+
+    @Test
+    fun advanceDuringSettleUsesUpdatedDestination() {
+        startDrag(1)
+        lift()
+        compose.mainClock.advanceTimeBy(48)
+        changeQueue(listOf("B", "C", "D"))
+        compose.runOnIdle { assertEquals(listOf("B" to 1), drops) }
+    }
 
     @Test
     fun draggingAtTopEdgeReachesTheFirstSlotFromFarDownTheQueue() {

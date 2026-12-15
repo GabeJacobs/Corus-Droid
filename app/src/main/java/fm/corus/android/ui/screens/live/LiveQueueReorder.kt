@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LocalPinnableContainer
-import androidx.compose.ui.layout.PinnableContainer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -57,13 +56,16 @@ internal data class LiveQueueDrag(val from: Int, val to: Int) {
 }
 
 internal fun liveQueueRowKeys(queue: List<LiveTrack>): List<String> {
+    // There is no per-entry ID. When a duplicate disappears, invalidate that
+    // song's keys so a drag cannot transfer to another copy of the recording.
+    val totals = queue.groupingBy { it.song.source.raw to it.id }.eachCount()
     val occurrences = mutableMapOf<Pair<String, String>, Int>()
     return queue.map { track ->
         val source = track.song.source.raw
         val song = source to track.id
         val count = occurrences.getOrDefault(song, 0)
         occurrences[song] = count + 1
-        "queue:$source:$count:${track.id}"
+        "queue:$source:${totals.getValue(song)}:$count:${track.id}"
     }
 }
 
@@ -85,13 +87,32 @@ internal fun LiveQueueReorderRow(
     var startTop by remember { mutableFloatStateOf(0f) }
     var scrollDistance by remember { mutableFloatStateOf(0f) }
     val pinnable = LocalPinnableContainer.current
+    // Dispose the pin before LazyColumn disposes its item and releases all outstanding
+    // pins. Pointer cancellation can run later, after that handle is already invalid.
+    if (dragging && scrollState != null) {
+        DisposableEffect(pinnable) {
+            val pin = pinnable?.pin()
+            onDispose { pin?.release() }
+        }
+    }
     val scope = rememberCoroutineScope()
+    // LazyColumn keys own the gesture. A playback advance can change both indices
+    // and list size without removing the song under the finger.
+    val currentIndex by rememberUpdatedState(index)
+    val currentCount by rememberUpdatedState(count)
     val latestMove by rememberUpdatedState(move)
     val canReorder = enabled && count > 1
     val stride = with(LocalDensity.current) { rowHeight.toPx() }
     val edgeSize = with(LocalDensity.current) { 36.dp.toPx() }
     val maxScrollSpeed = with(LocalDensity.current) { 540.dp.toPx() }
     val drag = dragPreview.value
+    if (dragging && drag != null && (drag.from != index || drag.to >= count)) {
+        SideEffect {
+            if (dragging && dragPreview.value == drag) {
+                dragPreview.value = LiveQueueDrag(index, (index + drag.to - drag.from).coerceIn(0, count - 1))
+            }
+        }
+    }
     val shift by animateIntAsState(
         targetValue = ((drag?.shiftFor(index) ?: 0) * stride).roundToInt(),
         animationSpec = if (drag == null) snap() else tween(140),
@@ -119,24 +140,21 @@ internal fun LiveQueueReorderRow(
     ) {
         content {
             Box(
-                Modifier.size(40.dp, 48.dp).pointerInput(index, count, stride, canReorder, dragPreview, scrollState, pinnable) {
+                Modifier.size(40.dp, 48.dp).pointerInput(stride, canReorder, dragPreview, scrollState, pinnable) {
                     if (!canReorder) return@pointerInput
                     var settleJob: Job? = null
                     var scrollJob: Job? = null
-                    var pin: PinnableContainer.PinnedHandle? = null
                     var fingerY = 0f
                     var firstDragEvent = false
                     var travel = 0f
-                    fun destination() = (index + (offset / stride).roundToInt()).coerceIn(0, count - 1)
+                    fun destination() = (currentIndex + (offset / stride).roundToInt()).coerceIn(0, currentCount - 1)
                     fun updatePreview() {
-                        offset = (travel + scrollDistance).coerceIn(-index * stride, (count - 1 - index) * stride)
-                        dragPreview.value = LiveQueueDrag(index, destination())
+                        offset = (travel + scrollDistance).coerceIn(-currentIndex * stride, (currentCount - 1 - currentIndex) * stride)
+                        dragPreview.value = LiveQueueDrag(currentIndex, destination())
                     }
                     fun finishDrag() {
                         scrollJob?.cancel()
                         scrollJob = null
-                        pin?.release()
-                        pin = null
                         if (dragging) dragPreview.value = null
                         dragging = false
                         offset = 0f
@@ -149,11 +167,10 @@ internal fun LiveQueueReorderRow(
                                     scrollDistance = 0f
                                     travel = 0f
                                     dragging = true
-                                    dragPreview.value = LiveQueueDrag(index, index)
+                                    dragPreview.value = LiveQueueDrag(currentIndex, currentIndex)
                                     if (scrollState != null) {
-                                        pin = pinnable?.pin()
                                         val itemTop = scrollState.layoutInfo.visibleItemsInfo
-                                            .firstOrNull { it.index == index }?.offset
+                                            .firstOrNull { it.index == currentIndex }?.offset
                                         if (itemTop != null) {
                                             fingerY = itemTop + (stride - 48.dp.toPx()) / 2 + start.y
                                             firstDragEvent = true
@@ -192,14 +209,15 @@ internal fun LiveQueueReorderRow(
                             onDragEnd = {
                                 if (!dragging || settleJob?.isActive == true) return@detectVerticalDragGestures
                                 scrollJob?.cancel()
-                                val destination = destination()
+                                val slots = destination() - currentIndex
                                 settleJob = scope.launch {
-                                    animate(offset, (destination - index) * stride, animationSpec = tween(160)) { value, _ ->
+                                    animate(offset, slots * stride, animationSpec = tween(160)) { value, _ ->
                                         offset = value
                                     }
                                     // Switch from preview offsets to the new list order in one frame.
                                     Snapshot.withMutableSnapshot {
-                                        if (destination != index) latestMove(destination)
+                                        val target = (currentIndex + slots).coerceIn(0, currentCount - 1)
+                                        if (target != currentIndex) latestMove(target)
                                         finishDrag()
                                     }
                                 }

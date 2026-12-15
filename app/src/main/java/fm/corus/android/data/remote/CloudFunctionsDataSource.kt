@@ -1174,6 +1174,16 @@ class CloudFunctionsDataSource @Inject constructor(
         functions.getHttpsCallable("setThreadPinned").call(mapOf("threadId" to threadId, "isPinned" to isPinned)).await()
     }
 
+    suspend fun deleteConversation(threadId: String) {
+        functions.getHttpsCallable("deleteThread").call(mapOf("threadId" to threadId)).await()
+    }
+
+    suspend fun setThreadMuted(threadId: String, duration: String): Long {
+        val result = functions.getHttpsCallable("setThreadMuted")
+            .call(mapOf("threadId" to threadId, "duration" to duration)).await()
+        return ((result.getData() as Map<*, *>)["muteUntilMs"] as Number).toLong()
+    }
+
     /**
      * Server-side DM inbox search. The inbox paginates threads in, so the local
      * filter only sees what's already loaded. This searches the caller's full
@@ -1305,6 +1315,7 @@ class CloudFunctionsDataSource @Inject constructor(
         replyToUserId: String? = null,
         clientMessageId: String? = null,
         clientCreatedAt: Long? = null,
+        voiceData: String? = null,
     ) {
         val params = mutableMapOf<String, Any>(
             "threadId" to threadId,
@@ -1312,6 +1323,7 @@ class CloudFunctionsDataSource @Inject constructor(
             "text" to (text),
             "type" to type,
         )
+        voiceData?.let { params["voiceData"] = it }
         mediaURL?.let { params["mediaURL"] = it }
         thumbnailURL?.let { params["thumbnailURL"] = it }
         mediaDurationMs?.let { params["mediaDurationMs"] = it }
@@ -1359,7 +1371,7 @@ class CloudFunctionsDataSource @Inject constructor(
         replyToUserId?.let { params["replyToUserId"] = it }
         clientMessageId?.let { params["clientMessageId"] = it }
         clientCreatedAt?.let { params["clientCreatedAt"] = it }
-        functions.getHttpsCallable("sendMessage").call(params).await()
+        functions.getHttpsCallable(if (type == "voice") "sendMessageVoice" else "sendMessage").call(params).await()
     }
 
     suspend fun toggleMessageReaction(threadId: String, messageId: String, emoji: String) {

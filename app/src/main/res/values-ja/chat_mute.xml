@@ -1,0 +1,15 @@
+<resources>
+    <string name="chat_mute_action">"ミュート"</string>
+    <string name="chat_mute_undo">"ミュートを解除"</string>
+    <string name="chat_mute_title">"通知をミュート"</string>
+    <string name="chat_mute_group">"ミュートしたことは他のメンバーには表示されません。メンションと自分のメッセージへの返信は引き続き通知されます。"</string>
+    <string name="chat_mute_direct">"ミュートしたことは相手には表示されません。"</string>
+    <string name="chat_mute_hours">"8時間"</string>
+    <string name="chat_mute_week">"1週間"</string>
+    <string name="chat_mute_always">"常に"</string>
+    <string name="chat_muted_hours">"8時間ミュートしました"</string>
+    <string name="chat_muted_week">"1週間ミュートしました"</string>
+    <string name="chat_muted_always">"無期限にミュートしました"</string>
+    <string name="chat_unmuted">"通知をオンにしました"</string>
+    <string name="chat_delete">"会話を削除"</string>
+</resources>

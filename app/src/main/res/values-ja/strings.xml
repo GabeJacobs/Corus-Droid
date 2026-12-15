@@ -456,7 +456,7 @@
     <string name="style_vinyl_peach">"ピーチ"</string>
     <string name="style_vinyl_lavender">"ラベンダー"</string>
     <string name="style_vinyl_depression_cherry">"Depression Cherry"</string>
-    <string name="search_screen_title">"検索"</string>
+    <string name="search_screen_title">"見る"</string>
     <string name="search_cd_search">"検索"</string>
     <string name="search_cd_clear">"クリア"</string>
     <string name="search_cd_remove">"削除"</string>
@@ -615,7 +615,7 @@
     <string name="notif_favorite_sheet_nudge">"あなたも人をお気に入りに追加できます。誰かのプロフィールで☆をタップするだけです。"</string>
     <string name="notif_favorite_sheet_dismiss">"了解"</string>
     <string name="tab_feed">"フィード"</string>
-    <string name="tab_search">"検索"</string>
+    <string name="tab_search">"見る"</string>
     <string name="tab_post">"投稿"</string>
     <string name="tab_activity">"アクティビティ"</string>
     <string name="tab_profile">"プロフィール"</string>
@@ -1395,4 +1395,5 @@
     <string name="live_kick_user_from_room">"ルームから退出させる"</string>
     <string name="club_feature_gifts_daily">"毎日3個のギフト"</string>
     <string name="gift_club_offer_body_daily">"Corus Clubに参加すると、毎日3個のギフトがもらえます。"</string>
+    <string name="back_to_explore">"「見る」に戻る"</string>
 </resources>

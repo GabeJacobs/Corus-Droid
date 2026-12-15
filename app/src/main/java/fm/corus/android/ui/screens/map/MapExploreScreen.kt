@@ -424,7 +424,7 @@ fun MapExploreScreen(
             else -> model.stop()
         }
     }
-    if (!model.enabled) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TextButton(onClick = onBack) { Text(parityCopy("Back to Search")) } }; return }
+    if (!model.enabled) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TextButton(onClick = onBack) { Text(stringResource(fm.corus.android.R.string.back_to_explore)) } }; return }
     Box(Modifier.fillMaxSize().background(CorusColors.Background).onSizeChanged { mapViewportHeightPx = it.height }) {
         val loadingPushCity = !fromProfile && initialCityId != null && !pushDestinationApplied && state.error == null
         if (view == "map" && !loadingPushCity) CityMapView(

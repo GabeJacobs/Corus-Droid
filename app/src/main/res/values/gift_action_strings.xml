@@ -25,15 +25,11 @@
     <string name="gift_name_flowers">"Flowers"</string>
     <string name="gift_name_mind_blown">"Mind Blown"</string>
     <string name="gift_name_boombox">"Boombox"</string>
-    <string name="gift_name_disco_ball">"Disco Ball"</string>
-    <string name="gift_name_madvillain_mask">"Madvillain Mask"</string>
     <string name="gift_phrase_generic">"a Gift"</string>
     <string name="gift_phrase_super_like">"a Super Like"</string>
     <string name="gift_phrase_flowers">"Flowers"</string>
     <string name="gift_phrase_mind_blown">"Mind Blown"</string>
     <string name="gift_phrase_boombox">"a Boombox"</string>
-    <string name="gift_phrase_disco_ball">"a Disco Ball"</string>
-    <string name="gift_phrase_madvillain_mask">"a Madvillain Mask"</string>
     <string name="gift_meaning_super_like">"I love this"</string>
     <string name="gift_meaning_flowers">"Thank you"</string>
     <string name="gift_meaning_mind_blown">"You blew my mind"</string>

@@ -10,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
+import fm.corus.android.localization.CorusStrings
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,11 +23,16 @@ import fm.corus.android.data.repository.AuthRepository
 import fm.corus.android.data.repository.MessageRepository
 import fm.corus.android.data.repository.UserRepository
 import fm.corus.android.ui.components.CorusModalBottomSheet
+import fm.corus.android.ui.components.InstagramV2Subject
+import fm.corus.android.ui.components.LiveStory
+import fm.corus.android.ui.components.LiveStoryLayout
+import fm.corus.android.ui.components.LiveStoryTheme
+import fm.corus.android.ui.components.PostToInstagramV2Sheet
 import fm.corus.android.ui.components.ShareMediaSheet
 import fm.corus.android.ui.components.ShareMediaSubject
 import fm.corus.android.ui.components.rememberGuardedSheetState
 import fm.corus.android.ui.screens.feed.loadRecentShareRecipients
-import fm.corus.android.ui.screens.messaging.queueSetlistShare
+import fm.corus.android.ui.screens.messaging.queueLinkShare
 import fm.corus.android.ui.theme.CorusSystemBars
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -36,7 +43,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LiveSetlistShareSheet(room: LiveRoom, close: () -> Unit) {
-    val vm: LiveSetlistShareViewModel = hiltViewModel()
+    val vm: LiveLinkShareViewModel = hiltViewModel()
     val recent by vm.recent.collectAsState()
     val results by vm.results.collectAsState()
     val loading by vm.loading.collectAsState()
@@ -66,8 +73,58 @@ internal fun LiveSetlistShareSheet(room: LiveRoom, close: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LiveRoomShareSheet(
+    story: LiveStory,
+    url: String,
+    onEvent: (String, String, String?, LiveStoryLayout, LiveStoryTheme?) -> Unit,
+    close: () -> Unit,
+) {
+    val vm: LiveLinkShareViewModel = hiltViewModel()
+    val recent by vm.recent.collectAsState()
+    val results by vm.results.collectAsState()
+    val loading by vm.loading.collectAsState()
+    val searching by vm.searching.collectAsState()
+    LaunchedEffect(vm, url) {
+        vm.search("")
+        vm.loadContacts()
+    }
+    CorusModalBottomSheet(
+        onDismissRequest = close,
+        sheetState = rememberGuardedSheetState(skipPartiallyExpanded = true),
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets.systemBars.only(WindowInsetsSides.Bottom) },
+    ) {
+        CorusSystemBars()
+        PostToInstagramV2Sheet(
+            subject = InstagramV2Subject(
+                title = story.title ?: stringResource(CorusStrings.live_story_with, story.host.handle),
+                artist = "",
+                artworkUrl = story.track?.artworkUrl,
+                songLink = url,
+                outboundLink = url,
+                liveStory = story,
+            ),
+            recentContacts = recent,
+            searchResults = results,
+            isSearching = searching,
+            isLoadingContacts = loading,
+            instagramShareEnabled = true,
+            onSearchQueryChange = vm::search,
+            onSendToUser = { recipient, caption ->
+                vm.send(recipient, url, caption) { sent ->
+                    onEvent("room_share_result", "direct_message", if (sent) "sent" else "failed", story.defaultLayout, null)
+                }
+            },
+            onDismiss = close,
+            onLiveShareEvent = onEvent,
+        )
+    }
+}
+
 @HiltViewModel
-internal class LiveSetlistShareViewModel @Inject constructor(
+internal class LiveLinkShareViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val auth: AuthRepository,
     private val messages: MessageRepository,
@@ -109,8 +166,12 @@ internal class LiveSetlistShareViewModel @Inject constructor(
         }
     }
 
-    fun send(recipient: ShareRecipient, url: String, caption: String) {
-        val uid = auth.currentUserId ?: return
-        messages.queueSetlistShare(context, uid, recipient, url, caption)
+    fun send(recipient: ShareRecipient, url: String, caption: String, onResult: ((Boolean) -> Unit)? = null) {
+        val uid = auth.currentUserId
+        if (uid == null) {
+            onResult?.invoke(false)
+            return
+        }
+        messages.queueLinkShare(context, uid, recipient, url, caption, onResult)
     }
 }

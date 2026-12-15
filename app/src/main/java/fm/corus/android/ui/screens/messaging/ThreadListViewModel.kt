@@ -107,6 +107,7 @@ internal fun applyLiveThreadUpdates(
                 lastMessageFromUserId = lt.lastMessageFromUserId,
                 unreadCount = lt.unreadCount,
                 isPinned = lt.isPinned,
+                muteUntilMs = lt.muteUntilMs,
                 // Reflect group edits (rename / new photo / membership) made here
                 // or by another member. The live mirror carries the new name/photo
                 // and memberIds but not the resolved member profiles, so keep those.
@@ -231,6 +232,27 @@ class ThreadListViewModel @Inject constructor(
             } catch (error: Exception) {
                 _pinError.value = error.localizedMessage ?: "Couldn’t update conversation"
             } finally { pinRequests.remove(thread.id) }
+        }
+    }
+
+    val pendingMutes get() = messageRepository.muteQueue.pending
+
+    fun muteSheetOpened(group: Boolean) = analyticsService.logConversationMute(group, "inbox")
+
+    fun setMute(thread: CymbalThread, duration: String, failed: () -> Unit) {
+        val uid = currentUserId ?: return
+        messageRepository.muteQueue.submit(uid, thread.id, duration != "off", {
+            if (currentUserId == uid) failed()
+        }) {
+            if (currentUserId != uid) return@submit
+            val until = messageRepository.setThreadMuted(thread.id, duration)
+            if (currentUserId != uid) return@submit
+            analyticsService.logConversationMute(thread.isGroup, "inbox", duration)
+            fun updated(row: CymbalThread) = if (row.id == thread.id) row.copy(muteUntilMs = until) else row
+            publishThreads(_threads.value.map(::updated))
+            _inboxSearchResults.value?.let { result ->
+                _inboxSearchResults.value = result.copy(threads = result.threads.map(::updated))
+            }
         }
     }
 

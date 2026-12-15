@@ -28,6 +28,7 @@ import fm.corus.android.data.model.CymbalMessage
 import fm.corus.android.data.model.CymbalThread
 import fm.corus.android.data.model.MessageType
 import fm.corus.android.data.repository.AuthRepository
+import fm.corus.android.data.repository.ConversationMuteQueue
 import fm.corus.android.data.repository.MessageRepository
 import fm.corus.android.data.repository.UserRepository
 import fm.corus.android.domain.HapticManager
@@ -72,6 +73,7 @@ class MessageThreadTypingLayoutTest {
 
     private fun render(row: CymbalThread?, parentHandlesIme: Boolean = false, reservedChrome: androidx.compose.ui.unit.Dp = 0.dp) {
         val messageRepository = mock<MessageRepository> {
+            on { muteQueue } doReturn ConversationMuteQueue(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main))
             on { outgoingShares } doReturn kotlinx.coroutines.flow.MutableStateFlow(emptyList())
             on { listenToMessages(any()) } doReturn flowOf((0..30).map { incoming.copy(id = "m$it", text = "Message $it") })
             on { listenToGroupThreadInfo(any()) } doReturn emptyFlow()
