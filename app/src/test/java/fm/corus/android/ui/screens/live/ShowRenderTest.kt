@@ -2,7 +2,7 @@ package fm.corus.android.ui.screens.live
 
 import android.app.Application
 import fm.corus.android.ui.screens.search.SectionHeader
-import fm.corus.android.ui.screens.search.musicTabPadding
+import fm.corus.android.ui.screens.search.exploreTrendingPadding
 import fm.corus.android.ui.components.InstagramCopiedBanner
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
@@ -516,7 +516,7 @@ class ShowRenderTest {
             CorusContentTheme(dark) {
                 CompositionLocalProvider(LocalLiveNavigation provides nav) {
                     if (music) Surface {
-                        androidx.compose.foundation.lazy.LazyColumn(contentPadding = musicTabPadding) {
+                        androidx.compose.foundation.lazy.LazyColumn(contentPadding = exploreTrendingPadding) {
                             item { SectionHeader("music", "TRENDING SONGS", showSeeAll = true) }
                         }
                     } else Surface { LiveBrowseScreen("", androidx.compose.foundation.lazy.grid.rememberLazyGridState(), false) }

@@ -735,7 +735,7 @@ fun SearchScreen(
                             LazyColumn(
                                 state = songsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = musicTabPadding,
+                                contentPadding = exploreTrendingPadding,
                             ) {
                                 compactTrendingSongsSection(
                                     songs = trendingSongs,
@@ -831,7 +831,7 @@ fun SearchScreen(
                             LazyColumn(
                                 state = filmsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(top = CorusSpacing.lg, bottom = CorusSpacing.xxxl),
+                                contentPadding = exploreTrendingPadding,
                             ) {
                                 compactTrendingFilmsSection(
                                     movies = trendingMovies,
@@ -1424,7 +1424,7 @@ private fun SuggestedUsersContent(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = PaddingValues(top = exploreHeaderInset),
     ) {
         searchBrowseHeader(onNavigateToMap)
         contactsSections(
@@ -1969,7 +1969,8 @@ private fun LazyListScope.inviteFriendsSection() {
 // ── Unified search (unified_search_enabled) ──
 
 // Match Live Now's 26dp centerline. SectionHeader adds 8dp above its 24dp icon.
-internal val musicTabPadding = PaddingValues(top = 6.dp, bottom = CorusSpacing.xxxl)
+private val exploreHeaderInset = 6.dp
+internal val exploreTrendingPadding = PaddingValues(top = exploreHeaderInset, bottom = CorusSpacing.xxxl)
 
 /** Compact trending-songs strip on the blended zero state: header + top 4
  *  rows; See all pushes the full trending list (TrendingListScreen). Hidden
