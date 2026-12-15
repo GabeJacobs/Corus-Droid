@@ -271,7 +271,7 @@ internal fun LiveBrowseScreen(
                 }
             }
         }
-        if (!mine && normalized.isEmpty() && scheduling) item(span = { GridItemSpan(maxLineSpan) }) {
+        if (!mine && normalized.isEmpty() && scheduling) item(key = "scheduled-rail", span = { GridItemSpan(maxLineSpan) }) {
             ShowRail(vm.shows, ui.uid!!, isActive && resumed, refreshID)
         }
         item(span = { GridItemSpan(maxLineSpan) }) {

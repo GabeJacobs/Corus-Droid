@@ -77,7 +77,23 @@ internal class ShowSession(val event:(String,String?,String?,Map<String,Any>)->U
     var mine by mutableStateOf<LiveFields?>(null)
     var notifications by mutableStateOf(false)
     var revision by mutableIntStateOf(0)
+    // The pager and lazy grid may dispose the Live tab between swipes.
+    private var railOwner: String? = null
+    private var railRevision = -1
+    private var railSnapshot: List<LiveFields>? = null
+    fun lastRail(uid: String): List<LiveFields>? =
+        if (enabled(uid) && railOwner == uid && railRevision == revision) railSnapshot else null
+
+    fun rememberRail(uid: String, rows: List<LiveFields>?) {
+        if (!enabled(uid)) return
+        railOwner = uid
+        railRevision = revision
+        railSnapshot = rows
+    }
+
     fun clearAccess() {
+        railSnapshot = null
+        railOwner = null
         account = null
         notifications = false
         mine = null
@@ -341,8 +357,13 @@ internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, ref
 }
 
 @Composable
-private fun ShowList(session:ShowSession,uid:String,scope:String,active:Boolean,refresh:Int,rail:Boolean) {
-    var rows by remember { mutableStateOf(listOf<LiveFields>()) }
+internal fun ShowList(
+    session: ShowSession, uid: String, scope: String, active: Boolean, refresh: Int, rail: Boolean,
+    load: suspend (LiveFields) -> LiveFields = { showCall(uid, "list", fields = it) },
+) {
+    var rows by remember(session, uid, scope, rail) {
+        mutableStateOf(if (rail) session.lastRail(uid) else null)
+    }
     var cursor by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
     var page by remember { mutableIntStateOf(0) }
@@ -357,31 +378,46 @@ private fun ShowList(session:ShowSession,uid:String,scope:String,active:Boolean,
                 val updated=mutableListOf<LiveFields>()
                 val visited=mutableSetOf<String>()
                 for (index in 0..page) {
-                    val result =
-                        showCall(uid,"list",fields=mapOf("scope" to scope) + if(after.isEmpty()) emptyMap() else mapOf("cursor" to after))
+                    val result = load(mapOf("scope" to scope) + if (after.isEmpty()) emptyMap() else mapOf("cursor" to after))
+                    ensureActive()
+                    check(result["shows"] is List<*>)
                     val items = result.rows("shows")
                     updated.addAll(items)
                     after=result.text("nextCursor")
                     if(after.isEmpty()) break
                     check(visited.add(after))
                 }
-                rows=updated.distinctBy { it["id"] }
+                val next = updated.distinctBy { it["id"] }
+                if (rail) session.rememberRail(uid, next)
+                rows = next
                 cursor=after
                 failed=false
-            } catch(e:Exception) { currentCoroutineContext().ensureActive(); failed=true }
-            busy=false
+            } catch (e: Exception) {
+                ensureActive()
+                if (unavailable(e)) {
+                    if (rail) session.rememberRail(uid, null)
+                    rows = null
+                }
+                failed = true
+            } finally {
+                busy = false
+            }
             delay(20000)
         }
     }
     val body: @Composable () -> Unit = {
-        rows.forEach { show ->
+        rows.orEmpty().forEach { show ->
             BrowseShowCard(show,uid,rail) {
                 session.source=if(rail)"browse" else "list_$scope"
                 session.token=show.text("id")
             }
         }
         if(failed || (!rail && cursor.isNotEmpty())) TextButton({page++},enabled=!busy) { Text(stringResource(if(failed) S.gift_try_again else S.schedule_view_all), style = CorusFont.custom(800,15)) }
-        else if(rows.isEmpty() && !busy) Text(stringResource(S.schedule_empty), style = CorusFont.body)
+        else if (rows?.isEmpty() == true) Text(stringResource(S.schedule_empty), style = CorusFont.body)
+        else if (rows == null) {
+            Box(Modifier.width(showCardWidth()).height(208.dp)
+                .background(C.CardBackground, RoundedCornerShape(18.dp)))
+        }
     }
     if(rail) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(12.dp)) { body() }
     else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) { body() }

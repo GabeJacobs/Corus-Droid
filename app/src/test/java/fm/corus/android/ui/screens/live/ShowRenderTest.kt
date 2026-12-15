@@ -487,6 +487,45 @@ class ShowRenderTest {
         Assert.assertEquals(listOf(visits), calls)
     }
 
+    @Test fun scheduledRailSurvivesTabRecreationUntilFreshResult() {
+        val session = ShowSession().apply { account = "viewer" }
+        var visible by mutableStateOf(true)
+        var refresh by mutableIntStateOf(0)
+        var result = kotlinx.coroutines.CompletableDeferred<LiveFields>()
+        rule.setContent {
+            CorusContentTheme(false) {
+                if (visible) ShowList(session, "viewer", "all", true, refresh, true) { result.await() }
+            }
+        }
+        rule.onNodeWithText("No scheduled shows yet").assertDoesNotExist()
+        rule.runOnIdle { result.complete(mapOf("shows" to listOf(show))) }
+        rule.onNodeWithText("Night Bus Radio").assertIsDisplayed()
+        rule.runOnIdle { visible = false }
+        rule.onNodeWithText("Night Bus Radio").assertDoesNotExist()
+        rule.runOnIdle {
+            result = kotlinx.coroutines.CompletableDeferred()
+            visible = true
+        }
+        rule.onNodeWithText("Night Bus Radio").assertIsDisplayed()
+        rule.runOnIdle { result.completeExceptionally(java.io.IOException()) }
+        rule.onNodeWithText("Night Bus Radio").assertIsDisplayed()
+        rule.runOnIdle {
+            result = kotlinx.coroutines.CompletableDeferred()
+            refresh++
+        }
+        rule.runOnIdle { result.complete(mapOf("shows" to emptyList<LiveFields>())) }
+        rule.onNodeWithText("No scheduled shows yet").assertIsDisplayed()
+        rule.onNodeWithText("Night Bus Radio").assertDoesNotExist()
+        rule.runOnIdle {
+            session.rememberRail("viewer", listOf(show))
+            session.account = "other"
+            Assert.assertNull(session.lastRail("other"))
+            session.clearAccess()
+            session.account = "viewer"
+            Assert.assertNull(session.lastRail("viewer"))
+        }
+    }
+
     @Test fun browseCards() {
         var dark by mutableStateOf(false)
         rule.setContent {
