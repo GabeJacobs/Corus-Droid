@@ -3383,6 +3383,9 @@ internal class LiveViewModel @Inject constructor(
         }?.let { LiveSpotifyTurn(room.id, room.revision, it.id) }
         // Manual linking schedules a forced sync when authorization completes.
         if (turn != null && snapshot.connectingProvider == MusicService.SPOTIFY && !force) return null
+        // Spotify can report an authorization failure before onStart. Count
+        // that attempt even while its activity is still covering Corus.
+        val startedInForeground = foreground
         return playbackJobs.start(viewModelScope, turn, force) {
             spotify.setLiveListenerPreviewEnvironment(!foreground, false)
             try {
@@ -3573,7 +3576,7 @@ internal class LiveViewModel @Inject constructor(
                 throw error
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
-                playbackJobs.failed(error, foreground)
+                playbackJobs.failed(error, startedInForeground || foreground)
                 val message = when {
                     room.current?.playsFromSource == true -> {
                         releaseSourcePlayer()
