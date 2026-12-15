@@ -1744,4 +1744,6 @@
     <string name="club_feature_gifts_daily">"3 Gifts every day"</string>
     <string name="gift_club_offer_body_daily">"Join Corus Club and get 3 Gifts every day."</string>
     <string name="back_to_explore">"Back to Explore"</string>
+    <string name="show_future_time">Choose a future start time.</string>
+    <string name="show_within_two_months">Choose a date within two months.</string>
 </resources>

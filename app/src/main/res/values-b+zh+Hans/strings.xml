@@ -1523,4 +1523,6 @@
     <string name="club_feature_gifts_daily">"每天3份礼物"</string>
     <string name="gift_club_offer_body_daily">"加入 Corus Club，每天获得3份礼物。"</string>
     <string name="back_to_explore">"返回探索"</string>
+    <string name="show_future_time">请选择未来的开始时间。</string>
+    <string name="show_within_two_months">请选择未来两个月内的日期。</string>
 </resources>

@@ -1396,4 +1396,6 @@
     <string name="club_feature_gifts_daily">"毎日3個のギフト"</string>
     <string name="gift_club_offer_body_daily">"Corus Clubに参加すると、毎日3個のギフトがもらえます。"</string>
     <string name="back_to_explore">"「見る」に戻る"</string>
+    <string name="show_future_time">現在より後の開始時刻を選択してください。</string>
+    <string name="show_within_two_months">2か月以内の日付を選択してください。</string>
 </resources>

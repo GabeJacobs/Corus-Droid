@@ -154,6 +154,47 @@ class ShowRenderTest {
         verify(vm, never()).start()
     }
 
+    @Test fun editorUsesDeviceClockAndDisablesPastTimes() {
+        val session = ShowSession().apply { account = "host" }
+        val vm = mock<LiveViewModel>()
+        val state = kotlinx.coroutines.flow.MutableStateFlow(LiveUiState(uid = "host"))
+        whenever(vm.state).thenReturn(state)
+        whenever(vm.shows).thenReturn(session)
+        val track = LiveTrack.parse(mapOf("id" to "am:123", "source" to "applemusic", "title" to "Golden", "durationMs" to 180000))!!
+        val tomorrow = java.time.LocalDate.now().plusDays(1).atTime(16,0).atZone(java.time.ZoneId.systemDefault())
+        var clock by mutableStateOf("24")
+        var time by mutableStateOf(tomorrow)
+        val resolver = org.robolectric.RuntimeEnvironment.getApplication().contentResolver
+        val setting = android.provider.Settings.System.TIME_12_24
+        val original = android.provider.Settings.System.getString(resolver, setting)
+        try {
+            android.provider.Settings.System.putString(resolver, setting, clock)
+            rule.setContent {
+                CorusContentTheme(false) {
+                    key(clock, time) {
+                        val edit = show + ("startsAt" to time.toInstant().toEpochMilli())
+                        ScheduledShowEditor(LiveSetup("fixture", title = "Jazz", queue = listOf(track), schedule = edit), null, vm, true) {}
+                    }
+                }
+            }
+            val save = rule.onNodeWithText("Save changes")
+            rule.onNodeWithText("16:00", useUnmergedTree = true).assertExists()
+            save.assertIsEnabled()
+            rule.runOnIdle {
+                clock = "12"
+                android.provider.Settings.System.putString(resolver, setting, clock)
+            }
+            rule.onNode(hasText("4:00", substring = true) and hasText("PM", substring = true) and !hasText(",", substring = true), useUnmergedTree = true).assertExists()
+            rule.runOnIdle { time = tomorrow.minusDays(2).withHour(3) }
+            rule.onNodeWithText("Choose a future start time.").assertIsDisplayed()
+            save.assertIsNotEnabled()
+            rule.runOnIdle { time = tomorrow }
+            save.assertIsEnabled()
+        } finally {
+            android.provider.Settings.System.putString(resolver, setting, original)
+        }
+    }
+
     @Test fun schedulePublishesOnlyOnExplicitSaveThenOffersView() {
         val session = ShowSession().apply { account = "host"; updateHost("host", mapOf("show" to null)) }
         val vm = mock<LiveViewModel>()

@@ -110,7 +110,8 @@ internal fun renderShowPoster(context: Context, show: LiveFields, theme: LiveSto
     paint.letterSpacing=0f
     val bottom=lines(show.text("title"),34f,22.1f,338f,900)
     val locale=context.resources.configuration.locales[0]
-    val date=android.icu.text.DateFormat.getInstanceForSkeleton("EEEMMMdjmmz",locale).format(java.util.Date(show.number("startsAt")))
+    val skeleton = if (android.text.format.DateFormat.is24HourFormat(context)) "EEEMMMdHmmz" else "EEEMMMdhmmz"
+    val date=android.icu.text.DateFormat.getInstanceForSkeleton(skeleton,locale).format(java.util.Date(show.number("startsAt")))
     val y=lines(date,18f,15.3f,bottom+6,800)+12
     val people=(listOfNotNull(show["host"].liveFields())+show.rows("djs")).take(4)
     people.forEachIndexed {i,person->

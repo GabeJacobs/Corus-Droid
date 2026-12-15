@@ -1533,4 +1533,6 @@
     <string name="club_feature_gifts_daily">"Jeden Tag 3 Geschenke versenden"</string>
     <string name="gift_club_offer_body_daily">"Werde Mitglied im Corus Club und versende jeden Tag 3 Geschenke."</string>
     <string name="back_to_explore">"Zurück zu „Entdecken“"</string>
+    <string name="show_future_time">Wähle eine Startzeit in der Zukunft.</string>
+    <string name="show_within_two_months">Wähle ein Datum innerhalb der nächsten zwei Monate.</string>
 </resources>

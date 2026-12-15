@@ -1037,10 +1037,13 @@ private fun Attendees(id:String,count:Int,visit:(String)->Unit,request:suspend (
     }
 }
 
-internal fun defaultShowDate(now:ZonedDateTime):ZonedDateTime {
-    val earliest=now.plusHours(1)
-    val rounded=earliest.withSecond(0).withNano(0).withMinute(earliest.minute/30*30)
-    return if(rounded<earliest) rounded.plusMinutes(30) else rounded
+internal fun defaultShowDate(now: ZonedDateTime): ZonedDateTime {
+    val earliest = now.plusHours(1)
+    // Round forward on the timeline so a clock change cannot select an earlier offset.
+    var candidate = earliest.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+    if (candidate.isBefore(earliest)) candidate = candidate.plusMinutes(1)
+    while (candidate.minute % 30 != 0) candidate = candidate.plusMinutes(1)
+    return candidate
 }
 
 @Composable

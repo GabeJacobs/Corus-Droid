@@ -1,5 +1,11 @@
 package fm.corus.android.ui.screens.live
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.graphics.Bitmap
 import android.util.Base64
 import androidx.activity.compose.BackHandler
@@ -53,6 +59,16 @@ private enum class Panel { MUSIC, PEOPLE, AUDIO, COVERS, CROP, CANCEL }
 
 private val LiveTrack.cover get() = song.liveDisplayArtwork?.takeIf { it.startsWith("https://") }
 
+internal fun showTimeError(date: ZonedDateTime, now: ZonedDateTime, edit: LiveFields?): Int? {
+    val unchanged = edit?.number("startsAt") == date.toInstant().toEpochMilli()
+    return when {
+        unchanged && edit?.flag("canStart") == true && !now.isAfter(date.plusMinutes(30)) -> null
+        !date.isAfter(now) -> R.string.show_future_time
+        date.isAfter(now.plusMonths(2)) -> R.string.show_within_two_months
+        else -> null
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ScheduledShowEditor(
@@ -67,14 +83,29 @@ internal fun ScheduledShowEditor(
         return request?.invoke(action, id, fields) ?: showCall(uid, action, id, fields)
     }
     val id = remember { edit?.text("id") ?: java.util.UUID.randomUUID().toString() }
-    val zone = remember { ZoneId.systemDefault() }
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    val zone = now.zone
     val focus = LocalFocusManager.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     // All edits, including nested pickers, stay separate from the Go Live draft.
     var draft by remember { mutableStateOf(initial) }
-    var date by remember { mutableStateOf(edit?.let { Instant.ofEpochMilli(it.number("startsAt")).atZone(zone) } ?: defaultShowDate(ZonedDateTime.now(zone))) }
+    var start by remember { mutableStateOf(edit?.let { Instant.ofEpochMilli(it.number("startsAt")) } ?: defaultShowDate(now).toInstant()) }
+    val date = start.atZone(zone)
+    // Keep the chosen instant when travelling, and refresh an open draft as time passes.
+    LifecycleResumeEffect(context) {
+        now = ZonedDateTime.now()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { now = ZonedDateTime.now() }
+        }
+        val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onPauseOrDispose { context.unregisterReceiver(receiver) }
+    }
     var talk by remember { mutableStateOf(edit?.flag("talkShow") == true) }
     var announce by remember { mutableStateOf(edit?.get("notifyScheduledFollowers") as? Boolean ?: true) }
     var notify by remember { mutableStateOf(edit?.get("notifyLiveFollowers") as? Boolean ?: true) }
@@ -88,7 +119,9 @@ internal fun ScheduledShowEditor(
     var published by remember { mutableStateOf<LiveFields?>(null) }
     val covers = remember(draft.queue) { draft.queue.filter { it.cover != null }.distinctBy { it.cover } }
     val hasImage = image != null || cropped != null
+    val timeError = showTimeError(date, now, edit)
     val missing = when {
+        timeError != null -> timeError
         draft.title.isBlank() -> S.schedule_missing_name
         !hasImage && draft.queue.isEmpty() -> S.schedule_missing_visual
         else -> null
@@ -129,10 +162,11 @@ internal fun ScheduledShowEditor(
     val picker = rememberLauncherForActivityResult(GetContent()) { uri -> uri?.let { load(it) } }
     fun collage() { original = null; cropped = null; image = null }
     fun save() = perform(true) {
-        val now = ZonedDateTime.now(zone)
-        val unchangedLateStart = edit?.number("startsAt") == date.toInstant().toEpochMilli() &&
-            edit.flag("canStart") && now <= date.plusMinutes(30)
-        check(unchangedLateStart || date > now && date <= now.plusMonths(2))
+        fun validStart(): Boolean {
+            now = ZonedDateTime.now()
+            return showTimeError(date, now, edit) == null
+        }
+        if (!validStart()) return@perform
         if (edit == null) check(vm.shows.hostResolved && vm.shows.mine == null)
         cropped?.let { bitmap ->
             val encoded = withContext(Dispatchers.Default) {
@@ -157,6 +191,7 @@ internal fun ScheduledShowEditor(
             }
         }
         check(allowed())
+        if (!validStart()) return@perform
         val result = submit(if (edit == null) "create" else "update", id, fields)
         val show = checkNotNull(result["show"].liveFields())
         check(show.text("id") == id && (show["welcomeRevision"] != null) == (draft.welcome != null))
@@ -192,7 +227,7 @@ internal fun ScheduledShowEditor(
         Column(Modifier.weight(1f).widthIn(max = 480.dp).fillMaxWidth().verticalScroll(scroll)
             .padding(20.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             ShowFields(draft) { draft = it }
-            WhenSection(date) { date = it }
+            WhenSection(date) { start = it.toInstant() }
             Section {
                 QueueCard(draft.queue) { focus.clearFocus(); panel = Panel.MUSIC }
                 Hint(if (draft.queue.isEmpty()) S.schedule_empty_queue_hint else S.schedule_queue_saved)
@@ -285,7 +320,7 @@ internal fun ScheduledShowEditor(
                 LiveText(stringResource(if (edit == null) S.schedule_schedule else R.string.live_room_info_save),
                     bold, Color.White.copy(if (ready) 1f else .5f))
             }
-            Text(stringResource(missing ?: S.schedule_one_at_a_time), style = F.caption, color = C.Secondary,
+            Text(stringResource(missing ?: S.schedule_one_at_a_time), style = F.caption, color = if (timeError != null) MaterialTheme.colorScheme.error else C.Secondary,
                 textAlign = TextAlign.Center)
         }
     }
@@ -462,7 +497,7 @@ private fun WhenSection(date: ZonedDateTime, change: (ZonedDateTime) -> Unit) {
                 focus.clearFocus()
                 val now = ZonedDateTime.now(zone)
                 android.app.DatePickerDialog(context, theme, { _, y, m, d ->
-                    change(ZonedDateTime.of(LocalDate.of(y, m + 1, d), date.toLocalTime(), zone))
+                    change(date.with(LocalDate.of(y, m + 1, d)))
                 }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
                     datePicker.minDate = now.toInstant().toEpochMilli()
                     datePicker.maxDate = now.plusMonths(2).toInstant().toEpochMilli()
@@ -473,7 +508,7 @@ private fun WhenSection(date: ZonedDateTime, change: (ZonedDateTime) -> Unit) {
                 android.text.format.DateFormat.getBestDateTimePattern(locale, if (use24) "Hm" else "hm"), locale))) {
                 focus.clearFocus()
                 android.app.TimePickerDialog(context, theme, { _, h, m ->
-                    change(ZonedDateTime.of(date.toLocalDate(), LocalTime.of(h, m), zone))
+                    change(date.with(LocalTime.of(h, m)))
                 }, date.hour, date.minute, use24).show()
             }
         }

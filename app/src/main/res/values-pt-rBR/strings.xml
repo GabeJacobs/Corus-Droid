@@ -1544,4 +1544,6 @@
     <string name="club_feature_gifts_daily">"3 presentes para enviar por dia"</string>
     <string name="gift_club_offer_body_daily">"Entre para o Corus Club e envie 3 presentes por dia."</string>
     <string name="back_to_explore">"Voltar para Explorar"</string>
+    <string name="show_future_time">Escolha um horário de início futuro.</string>
+    <string name="show_within_two_months">Escolha uma data nos próximos dois meses.</string>
 </resources>
