@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -1514,9 +1515,12 @@ fun MessageThreadScreen(
             if (unseenIncomingMessageCount > 0) {
                 Button(
                     onClick = {
-                        unseenIncomingMessageCount = 0
-                        readerFollowingLatest = true
-                        coroutineScope.launch { listState.animateScrollToItem(0) }
+                        coroutineScope.launch {
+                            listState.jumpToLatestMessage {
+                                readerFollowingLatest = true
+                                unseenIncomingMessageCount = 0
+                            }
+                        }
                     },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -3661,4 +3665,10 @@ private fun ConversationActions(
             }) { Text(removeLabel, color = MaterialTheme.colorScheme.error) }
         },
     )
+}
+
+internal suspend fun LazyListState.jumpToLatestMessage(onReached: () -> Unit) {
+    // A cancelled jump must leave the unread pill available for another tap.
+    scrollToItem(0)
+    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) onReached()
 }
