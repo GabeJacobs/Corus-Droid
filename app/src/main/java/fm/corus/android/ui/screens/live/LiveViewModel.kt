@@ -3373,16 +3373,18 @@ internal class LiveViewModel @Inject constructor(
     }
 
     private fun synchronize(room: LiveRoom, force: Boolean = false): Job? {
-        if (!state.value.hosting && spotify.isLiveListenerPreviewSuspended) return null
-        spotify.setLiveListenerPreviewEnvironment(!foreground, false)
-        if (state.value.room?.id != room.id || (room.pendingSkip != null && state.value.hosting)) return null
-        val listener = state.value
+        val snapshot = state.value
+        if (!snapshot.hosting && spotify.isLiveListenerPreviewSuspended) return null
+        if (snapshot.room?.id != room.id || (room.pendingSkip != null && snapshot.hosting)) return null
         val turn = room.current?.takeIf {
-            !listener.hosting && liveProvider == MusicService.SPOTIFY && !it.playsFromSource &&
-                !listener.muted && !listener.welcomePlaying && !auditionPlaying &&
+            !snapshot.hosting && liveProvider == MusicService.SPOTIFY && !it.playsFromSource &&
+                !snapshot.muted && !snapshot.welcomePlaying && !auditionPlaying &&
                 room.pendingSkip == null && room.musicShouldPlay(now)
         }?.let { LiveSpotifyTurn(room.id, room.revision, it.id) }
+        // Manual linking schedules a forced sync when authorization completes.
+        if (turn != null && snapshot.connectingProvider == MusicService.SPOTIFY && !force) return null
         return playbackJobs.start(viewModelScope, turn, force) {
+            spotify.setLiveListenerPreviewEnvironment(!foreground, false)
             try {
                 playbackLock.withLock {
                     val track = room.current
@@ -3559,6 +3561,7 @@ internal class LiveViewModel @Inject constructor(
                             prepareTrack(track, { room.position(now) }, uri, forceSpotifyPlay = true)
                         }
                     }
+                    currentCoroutineContext().ensureActive()
                     confirmedRevision = room.revision
                     playbackJobs.confirmed()
                     confirmListenerSong()
