@@ -1635,15 +1635,26 @@ private fun QuickUnmute(
     room: LiveRoom, state: LiveUiState, audibleDJs: List<LivePerson>, unmute: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = unmute),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(Icons.Default.MicOff, null, tint = CorusColors.Accent)
         LiveText(liveTalkStatus(room, state, audibleDJs),
             CorusFont.captionMedium, modifier = Modifier.weight(1f))
-        LiveText(stringResource(CorusStrings.common_unmute), CorusFont.bodyMedium, CorusColors.Accent)
+        Box(
+            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = unmute),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.heightIn(min = 34.dp)
+                    .background(CorusColors.Accent.copy(alpha = .12f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                LiveText(stringResource(CorusStrings.common_unmute), CorusFont.button, CorusColors.Accent, lines = 1)
+            }
+        }
     }
 }
 
