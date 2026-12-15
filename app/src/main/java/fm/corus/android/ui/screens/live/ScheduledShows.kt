@@ -301,7 +301,7 @@ internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, ref
                              showCall(uid, "list", fields = mapOf("scope" to "dj") +
                                  if (cursor.isEmpty()) emptyMap() else mapOf("cursor" to cursor))
                          }) {
-    var selected by remember(uid) { mutableStateOf("all") }
+    var scope by remember(uid) { mutableStateOf("all") }
     var invitations by remember(uid) { mutableStateOf(emptyList<LiveFields>()) }
     var now by remember(uid) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(uid, active, refresh, session.revision) {
@@ -326,13 +326,11 @@ internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, ref
         }
     }
     val personal = personalShows(uid, session.mine, invitations, now)
-    val scope = if (selected == "mine" && personal.isEmpty()) "all" else selected
-    LaunchedEffect(selected, personal.isEmpty()) { if (selected == "mine" && personal.isEmpty()) selected = "all" }
     Row(Modifier.selectableGroup().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val filters = buildMap {
             put("all", S.concert_tab_all)
-            if (personal.isNotEmpty()) put("mine", S.schedule_my_show)
             put("rsvpd", S.schedule_rsvpd)
+            put("mine", S.schedule_my_show)
         }
         filters.forEach { (key, label) ->
             val chosen = scope == key
@@ -340,7 +338,7 @@ internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, ref
                 Modifier.heightIn(min = 48.dp).selectable(chosen, role = Role.Tab) {
                     if (!chosen) {
                         session.event("filter_selected", null, key, emptyMap())
-                        selected = key
+                        scope = key
                     }
                 },
                 contentAlignment = Alignment.Center,
@@ -358,6 +356,9 @@ internal fun ShowFilters(session: ShowSession, uid: String, active: Boolean, ref
     key(uid,scope) {
         if (scope == "mine") {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (personal.isEmpty()) {
+                    Text(stringResource(S.schedule_empty), style = CorusFont.body, color = C.Secondary)
+                }
                 personal.forEach { show ->
                     BrowseShowCard(show, uid, false) {
                         session.source = "list_mine"

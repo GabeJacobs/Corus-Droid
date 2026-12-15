@@ -426,7 +426,9 @@ class ShowRenderTest {
                 }
             }
         }
-        rule.onNodeWithText("My shows").assertDoesNotExist()
+        rule.onNodeWithText("My shows").performClick().assertIsSelected()
+        rule.onNodeWithText("No scheduled shows yet").assertIsDisplayed()
+        capture("personal-empty")
         rule.onNodeWithText("DJ invitations").assertDoesNotExist()
         rule.runOnIdle { session.updateHost("host", mapOf("show" to show)) }
         for (night in listOf(false, true)) {
@@ -435,13 +437,14 @@ class ShowRenderTest {
             rule.onNodeWithText("Night Bus Radio").assertIsDisplayed()
             capture("personal-$night")
             val image = android.graphics.BitmapFactory.decodeFile("build/show-renders/personal-$night.png")
-            Assert.assertTrue((0 until image.height).count { y -> (72..132).count { x ->
+            Assert.assertTrue((0 until image.height).count { y -> (156..216).count { x ->
                 image.getPixel(x, y) == 0xff6495ed.toInt()
             } > 25 } >= 25)
         }
         rule.runOnIdle { session.updateHost("host", mapOf("show" to null)) }
-        rule.onNodeWithText("My shows").assertDoesNotExist()
-        rule.onNodeWithText("All").assertIsSelected()
+        rule.onNodeWithText("My shows").assertIsSelected()
+        rule.onNodeWithText("No scheduled shows yet").assertIsDisplayed()
+        rule.onNodeWithText("All").performClick().assertIsSelected()
     }
 
     @Test fun combinedPersonalShows() {
