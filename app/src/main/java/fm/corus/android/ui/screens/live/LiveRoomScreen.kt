@@ -1689,7 +1689,6 @@ private fun RoomPlayerCard(
                 showingTalk && liveCanQuickUnmute(state) -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) { QuickUnmute(room, state, audibleDJs, quickUnmute, compact = false) }
-                        if (state.hosting) room.talkDeadline?.let { TalkCountdown(it, vm) }
                     }
                 }
                 showingTalk -> {

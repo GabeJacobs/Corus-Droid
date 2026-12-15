@@ -14,6 +14,7 @@ import fm.corus.android.data.repository.AuthRepository
 import fm.corus.android.domain.MusicServicePreference
 import fm.corus.android.domain.NowPlayingManager
 import fm.corus.android.domain.SaveChangedEvent
+import fm.corus.android.domain.SpotifyPlaybackError
 import fm.corus.android.domain.SpotifyPlaybackService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -104,10 +105,12 @@ class LiveSpotifyPreviewLifecycleTest {
         val spotify = mock<SpotifyPlaybackService>()
         val authorized = CompletableDeferred<Unit>()
         val starts = mutableListOf<String>()
+        var onPlay: () -> Unit = {}
         whenever(spotify.positionSeconds).thenReturn(MutableStateFlow(0.0))
         whenever(spotify.seek(any())).thenReturn(true)
         whenever(spotify.play(any(), any(), any(), anyOrNull(), any(), any())).doSuspendableAnswer {
             starts += it.getArgument<String>(0)
+            onPlay()
             authorized.await()
         }
         val repository = mock<LiveRepository> {
@@ -152,6 +155,25 @@ class LiveSpotifyPreviewLifecycleTest {
             runCurrent()
             assertEquals(listOf("same", "same"), starts)
             assertEquals(2L, field("confirmedRevision").get(vm))
+
+            // A failure can arrive before Corus receives the foreground callback.
+            // Those are interactive attempts, not locked-screen recoveries.
+            starts.clear()
+            setSong(3)
+            onPlay = {
+                vm.onStop(owner)
+                throw SpotifyPlaybackError.NotConnected()
+            }
+            repeat(4) {
+                vm.onStart(owner)
+                runCurrent()
+            }
+            assertEquals(2, starts.size)
+            onPlay = {}
+            setSong(4)
+            vm.onStart(owner)
+            runCurrent()
+            assertEquals(4L, field("confirmedRevision").get(vm))
         } finally {
             vm.viewModelScope.cancel()
             LiveViewModel::class.java.getDeclaredMethod("onCleared").apply { isAccessible = true }.invoke(vm)
