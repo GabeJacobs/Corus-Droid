@@ -356,15 +356,26 @@ internal fun LiveHostSetup(
                     focus.clearFocus(); panel = SetupPanel.MIC
                 }
             }
+            val editing = setup.schedule?.flag("editing") == true
+            val uid = vm.state.value.uid
+            val showSchedule = vm.shows.enabled(uid) && (editing ||
+                (setup.schedule == null && setup.publicHostingAllowed && !setup.isPrivate && vm.shows.hostResolved))
             Column(
                 Modifier.widthIn(max = 480.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
-                    .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 32.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 20.dp, bottom = if (showSchedule) 4.dp else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if ((setup.schedule == null && setup.publicHostingAllowed && !setup.isPrivate) || setup.schedule?.flag("editing") == true) ScheduleDraft(vm, setup)
-                if (setup.schedule?.flag("editing") != true) LivePrimary(stringResource(CorusStrings.corus_live_go_live), setup.queue.isNotEmpty() && !checkingAccess && visible) {
-                    focus.clearFocus()
-                    vm.start()
+                if (!editing) {
+                    LivePrimary(stringResource(CorusStrings.corus_live_go_live), setup.queue.isNotEmpty() && !checkingAccess && visible) {
+                        focus.clearFocus()
+                        vm.start()
+                    }
                 }
+                if (showSchedule) ScheduleDraft(vm, setup, onOpen = {
+                    focus.clearFocus()
+                    keyboard?.hide()
+                })
             }
         }
     }

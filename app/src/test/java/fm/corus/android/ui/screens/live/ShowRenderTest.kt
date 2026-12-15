@@ -35,7 +35,11 @@ class ShowRenderTest {
     private fun capture(name:String,dialog:Boolean=true) {
         rule.waitForIdle()
         val image=rule.runOnIdle {
-            val view=org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+            val view=if(dialog) org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+                else run {
+                    androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                        .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).single().window.decorView
+                }
             Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888).apply {
                 view.draw(android.graphics.Canvas(this))
             }
@@ -44,6 +48,65 @@ class ShowRenderTest {
         file.parentFile!!.mkdirs()
         file.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
     }
+    @Test fun hostSetupActions() = checkHostSetup("setup")
+
+    @Test @Config(qualifiers="w360dp-h780dp-mdpi")
+    fun compactSetupActions() = checkHostSetup("setup-360")
+
+    private fun checkHostSetup(prefix: String) {
+        val session = ShowSession().apply { account = "host" }
+        val state = kotlinx.coroutines.flow.MutableStateFlow(LiveUiState(uid = "host"))
+        val vm = mock<LiveViewModel>()
+        whenever(vm.state).thenReturn(state)
+        whenever(vm.shows).thenReturn(session)
+        val track = LiveTrack.parse(mapOf("id" to "am:123", "source" to "applemusic", "title" to "Golden", "durationMs" to 180000))!!
+        val base = LiveSetup(id = "fixture", publicHostingAllowed = true, queue = listOf(track))
+        val profile = fm.corus.android.data.model.CymbalUser("host", "mika", "Mika")
+        var setup by mutableStateOf(base)
+        var dark by mutableStateOf(false)
+        rule.setContent {
+            CorusContentTheme(dark) {
+                LiveHostSetup(setup, profile, vm, null, false, false, true, privateRoomsAvailable = true)
+            }
+        }
+        val go = rule.onNode(hasText("Go Live") and hasClickAction())
+        val schedule = rule.onNodeWithText("Schedule a show")
+        fun verifyOrder(label: String) {
+            val secondary = rule.onNodeWithText(label)
+            val primaryBounds = go.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val secondaryBounds = secondary.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            Assert.assertTrue("Go Live must be above $label", primaryBounds.bottom <= secondaryBounds.top)
+            Assert.assertEquals(primaryBounds.center.x, secondaryBounds.center.x, 1f)
+        }
+        schedule.assertDoesNotExist()
+        rule.runOnIdle { session.updateHost("host", mapOf("show" to null)) }
+        for (night in listOf(false, true)) {
+            rule.runOnIdle { dark = night }
+            capture("$prefix-$night", false)
+            go.assertIsEnabled()
+            verifyOrder("Schedule a show")
+        }
+        rule.runOnIdle { setup = base.copy(queue = emptyList()) }
+        go.assertIsNotEnabled()
+        schedule.assertIsEnabled()
+        rule.runOnIdle { session.updateHost("host", mapOf("show" to show)) }
+        verifyOrder("View your scheduled show")
+        schedule.assertDoesNotExist()
+        rule.runOnIdle { session.updateHost("host", mapOf("show" to null)); setup = base.withPrivacy(true) }
+        schedule.assertDoesNotExist()
+        go.assertIsEnabled()
+        rule.runOnIdle { setup = base.copy(schedule = show) }
+        schedule.assertDoesNotExist()
+        go.assertIsEnabled()
+        rule.runOnIdle { setup = base.copy(schedule = show + ("editing" to true)) }
+        go.assertDoesNotExist()
+        rule.onNodeWithText("Edit show").assertIsDisplayed()
+        rule.runOnIdle { setup = base; session.account = "another" }
+        schedule.assertDoesNotExist()
+        go.assertIsEnabled()
+        verify(vm, never()).start()
+    }
+
     @Test fun unavailableAndTransient() {
         var dark by mutableStateOf(false)
         var code by mutableStateOf(Code.NOT_FOUND)
@@ -115,6 +178,28 @@ class ShowRenderTest {
         Assert.assertEquals(before, count.getUnclippedBoundsInRoot().left)
         capture("attendees-loaded")
     }
+    @Test fun ownerFooterAndRejoin() {
+        val session = ShowSession().apply { account = "host" }
+        var status by mutableStateOf("scheduled")
+        rule.setContent {
+            CorusContentTheme(false) { key(status) {
+                ShowDetail(session,"host",token,LocalLifecycleOwner.current.lifecycle,{},{_,_->},{},{_,_->}) {_,_,_->
+                    mapOf("show" to show + mapOf("status" to status, "invitation" to null, "canStart" to (status == "scheduled")))
+                }
+            } }
+        }
+        val primary = rule.onNodeWithText("Go Live").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val edit = rule.onNodeWithText("Edit show").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        Assert.assertTrue(primary.bottom <= edit.top && primary.width > edit.width)
+        capture("owner-start")
+        rule.runOnIdle {status="missed"}
+        rule.onNodeWithText("Cancel show").assertIsDisplayed()
+        rule.onNodeWithText("Go Live").assertDoesNotExist()
+        rule.runOnIdle {status="live"}
+        rule.onNodeWithText("Join Room").assertIsDisplayed()
+        rule.onNodeWithText("Join Live").assertDoesNotExist()
+    }
+
     @Test fun listenerActions() {
         var mode by mutableStateOf("waiting")
         var dark by mutableStateOf(false)
@@ -140,7 +225,7 @@ class ShowRenderTest {
                 rule.onNodeWithText("2 RSVPs").assertExists()
                 if(state=="waiting")rule.onNodeWithText("Waiting for the host to start the show").assertExists()
                 if(state=="rsvp")rule.onNodeWithText("Cancel RSVP").assertExists()
-                if(state=="ended")rule.onNodeWithText("View setlist",ignoreCase=true).assertExists()
+                if(state=="ended")rule.onNodeWithText("Setlist",ignoreCase=true).assertExists()
                 capture("$state-$night")
             }
         }

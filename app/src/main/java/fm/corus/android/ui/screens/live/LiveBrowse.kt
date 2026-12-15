@@ -173,7 +173,10 @@ internal fun LiveBrowseScreen(
     val completeSnapshot = activeSnapshot.snapshot
     val active = completeSnapshot?.rooms.orEmpty()
     var expandedLive by rememberSaveable(ui.uid) { mutableStateOf(false) }
-    val showAllLive = vm.shows.enabled(ui.uid) && active.size>3
+    val scheduling = vm.shows.enabled(ui.uid)
+    val showAllLive = scheduling && normalized.isEmpty() && active.size > 3
+    val pastTitle = if (scheduling) CorusStrings.schedule_past else CorusStrings.live_browse_past
+    val ownedTitle = if (scheduling) CorusStrings.schedule_your_shows else CorusStrings.live_browse_yours
     if (searchResults) {
         LiveRoomSearchResults(model, activeSnapshot, listState,
             onOpenActive = { room ->
@@ -248,7 +251,7 @@ internal fun LiveBrowseScreen(
                 if (showAllLive && !expandedLive) TextButton({expandedLive=true}) {
                     Text(stringResource(CorusStrings.schedule_view_all))
                 }
-                goLiveButton()
+                if (!scheduling) goLiveButton()
             }
         }
         if (active.isNotEmpty()) {
@@ -268,7 +271,7 @@ internal fun LiveBrowseScreen(
                 }
             }
         }
-        if (!searchResults && vm.shows.enabled(ui.uid)) item(span = { GridItemSpan(maxLineSpan) }) {
+        if (!mine && normalized.isEmpty() && scheduling) item(span = { GridItemSpan(maxLineSpan) }) {
             ShowRail(vm.shows, ui.uid!!, isActive && resumed, refreshID)
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -277,18 +280,18 @@ internal fun LiveBrowseScreen(
                     TextButton(onClick = { menu = true }, contentPadding = PaddingValues(vertical = 8.dp)) {
                         Icon(Icons.Default.History, null, tint = CorusColors.Accent)
                         Spacer(Modifier.width(8.dp))
-                        LiveText(stringResource(if (mine) CorusStrings.live_browse_yours else CorusStrings.live_browse_past).uppercase(), CorusFont.sectionHeader, CorusColors.Secondary)
+                        LiveText(stringResource(if (mine) ownedTitle else pastTitle).uppercase(), CorusFont.sectionHeader, CorusColors.Secondary)
                         Icon(Icons.Default.ExpandMore, null, tint = CorusColors.Secondary)
                     }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
                         listOf(false, true).forEach { own ->
-                            DropdownMenuItem(text = { LiveText(stringResource(if (own) CorusStrings.live_browse_yours else CorusStrings.live_browse_past)) }, onClick = {
+                            DropdownMenuItem(text = { LiveText(stringResource(if (own) ownedTitle else pastTitle)) }, onClick = {
                                 mine = own; menu = false; vm.event("browse_scope_changed", source = if (own) "mine" else "past")
                             })
                         }
                     }
                 }
-                if (hasConfirmedNoLiveRooms) goLiveButton()
+                if (hasConfirmedNoLiveRooms && !scheduling) goLiveButton()
             }
         }
         items(model.rooms, key = { "past-${it.room.id}" }) { entry ->

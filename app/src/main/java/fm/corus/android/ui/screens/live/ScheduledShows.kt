@@ -26,6 +26,14 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.semantics.semantics
+import fm.corus.android.ui.theme.CorusFont
 import androidx.compose.material.icons.filled.ChevronRight
 import com.valentinilk.shimmer.shimmer
 import fm.corus.android.ui.components.UserAvatarView
@@ -44,9 +52,24 @@ internal class ShowSession {
     var source = "shared_link"
     var account by mutableStateOf<String?>(null)
     var token by mutableStateOf<String?>(null)
+    // A free slot is known only after a successful, account-specific host lookup.
+    var hostResolved by mutableStateOf(false)
     var mine by mutableStateOf<LiveFields?>(null)
     var notifications by mutableStateOf(false)
     var revision by mutableIntStateOf(0)
+    fun clearAccess() {
+        account = null
+        notifications = false
+        mine = null
+        hostResolved = false
+    }
+    fun updateHost(uid: String, result: LiveFields) {
+        if (!enabled(uid) || !result.containsKey("show")) return
+        val own = result["show"].liveFields()
+        if (result["show"] != null && (own == null || own.text("hostId") != uid || own.text("id").isBlank())) return
+        mine = own
+        hostResolved = true
+    }
     fun enabled(uid: String?) = uid != null && account == uid
 }
 
@@ -184,19 +207,27 @@ internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean,profile:(String
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var prompt by remember { mutableStateOf(false) }
     var dismissed by remember { mutableStateOf("") }
-    DisposableEffect(uid) { onDispose { session.account=null; session.mine=null; session.token=null } }
+    DisposableEffect(uid) { onDispose { session.clearAccess(); session.token=null } }
     LaunchedEffect(uid,client,session.revision,lifecycle) {
-        if(!client) { session.account=null; session.mine=null; return@LaunchedEffect }
+        if(!client) { session.clearAccess(); return@LaunchedEffect }
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while(isActive) {
                 try {
                     val policy=showCall(uid,"availability")
-                    session.account=uid.takeIf { policy.flag("enabled") }
-                    session.notifications=policy.flag("notificationsEnabled")
-                    session.mine=if(session.enabled(uid)) showCall(uid,"getMyScheduledShow")["show"].liveFields()?.takeIf {it.text("hostId")==uid} else null
+                    if (policy.flag("enabled")) {
+                        session.account = uid
+                        session.notifications = policy.flag("notificationsEnabled")
+                        try {
+                            session.updateHost(uid, showCall(uid, "getMyScheduledShow"))
+                        } catch (failure: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            if (unavailable(failure)) session.clearAccess()
+                            // A transient lookup failure keeps this account's last verified slot.
+                        }
+                    } else session.clearAccess()
                     val mine=session.mine
                     prompt=mine?.flag("canStart")==true && mine.text("hostId")==uid && mine.text("id")!=dismissed && session.token==null
-                } catch(e:Exception) { currentCoroutineContext().ensureActive(); session.account=null; session.mine=null }
+                } catch(e:Exception) { currentCoroutineContext().ensureActive(); session.clearAccess() }
                 delay(30000)
             }
         }
@@ -210,6 +241,51 @@ internal fun ShowHost(vm:LiveViewModel,uid:String,client:Boolean,profile:(String
             dismissButton={TextButton({close()}){Text(stringResource(S.schedule_not_now))}})
     }
     session.token?.let { key(uid,it) { ShowDetail(session,uid,it,lifecycle,setlist,vm::joinShow,vm::restoreShow,vm::showEvent,profile=profile) } }
+}
+
+@Composable
+private fun ShowDatePanel(show: LiveFields, now: Long, owner: Boolean) {
+    val start = Instant.ofEpochMilli(show.number("startsAt")).atZone(ZoneId.systemDefault())
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val label = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.LONG, FormatStyle.SHORT).withLocale(locale)
+    val remaining = show.number("startsAt") - now
+    val status = when (show.text("status")) {
+        "live" -> stringResource(S.live_browse_now)
+        "ended" -> stringResource(S.schedule_ended)
+        "cancelled" -> stringResource(S.schedule_cancelled)
+        "missed" -> stringResource(S.schedule_missed)
+        else -> when {
+            remaining < -1800000L -> stringResource(S.schedule_missed)
+            remaining <= 0 && !owner -> null
+            remaining <= 0 -> stringResource(S.schedule_waiting)
+            else -> {
+                val minutes = (remaining / 60000).coerceAtLeast(1)
+                val duration = remember(minutes, locale) {
+                    val day = minutes >= 1440
+                    val formatter = android.icu.text.MeasureFormat.getInstance(locale,
+                        if (day) android.icu.text.MeasureFormat.FormatWidth.WIDE else android.icu.text.MeasureFormat.FormatWidth.SHORT)
+                    val parts = buildList {
+                        if (day) add(android.icu.util.Measure(minutes / 1440, android.icu.util.MeasureUnit.DAY))
+                        else {
+                            if (minutes >= 60) add(android.icu.util.Measure(minutes / 60, android.icu.util.MeasureUnit.HOUR))
+                            if (minutes % 60 > 0) add(android.icu.util.Measure(minutes % 60, android.icu.util.MeasureUnit.MINUTE))
+                        }
+                    }
+                    formatter.formatMeasures(*parts.toTypedArray())
+                }
+                stringResource(S.schedule_starts_in, duration)
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().background(C.CardBackground, RoundedCornerShape(16.dp)).padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Default.DateRange, null, Modifier.width(30.dp).height(22.dp), tint = C.Accent)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            LiveText(label.format(start), CorusFont.body.copy(fontWeight = FontWeight.Bold))
+            LiveText(start.zone.getDisplayName(java.time.format.TextStyle.FULL, locale), CorusFont.caption, C.Secondary)
+            if (status != null) LiveText(status, CorusFont.captionMedium)
+        }
+    }
 }
 
 @Composable
@@ -266,9 +342,36 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
             }
         }
     }
+    var sharing by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
     Dialog(::close) {
         Surface(shape=RoundedCornerShape(24.dp),color=C.Background) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+          Column {
+            val detail = current
+            if (detail != null) {
+                val host = detail.text("hostId") == uid
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp)) {
+                        if (!host) {
+                            IconButton({ menu = true }) { Icon(Icons.Default.MoreHoriz, stringResource(S.schedule_more_options), tint = C.Text) }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem({ Text(stringResource(S.schedule_share)) }, { menu = false; sharing = true })
+                                if (session.enabled(uid) && detail.text("invitation") == "accepted" && detail.inviteOpen(now))
+                                    DropdownMenuItem({ Text(stringResource(S.schedule_leave_lineup)) }, { menu = false; leaving = true })
+                                DropdownMenuItem({ Text(stringResource(S.corus_live_submit_report)) }, { menu = false; reporting = true })
+                            }
+                        } else if (detail.waiting(now)) {
+                            IconButton({ sharing = true }) { Icon(Icons.Default.Share, stringResource(S.schedule_share), tint = C.Accent) }
+                        }
+                    }
+                    LiveText(stringResource(S.schedule_details), CorusFont.screenTitle.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                        modifier = Modifier.weight(1f))
+                    IconButton(::close) { Icon(Icons.Default.Close, stringResource(S.corus_live_close), tint = C.Secondary) }
+                }
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 if(missing || (current==null && error)) {
                     ShowUnavailable(missing,::close){error=false;retry++}
                 } else if(error) Text(stringResource(S.schedule_error))
@@ -279,74 +382,66 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                     val owner=show.text("hostId")==uid
                     val status=show.text("status")
                     val room=show.text("roomId")
-                    Text(show.text("title"),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                    val hasArt = show.text("imageURL").isNotBlank() || (show["queueArtworkURLs"] as? List<*>)?.isNotEmpty() == true
+                    if (!hasArt && (show.flag("talkShow") || show.flag("featured"))) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (show.flag("talkShow")) ShowBadge(true)
+                            if (show.flag("featured")) ShowBadge(false)
+                        }
+                    }
+                    LiveText(show.text("title"), CorusFont.body.copy(fontSize = 30.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold))
                     var more by remember { mutableStateOf(false) }
                     var clipped by remember { mutableStateOf(false) }
                     if(show.text("description").isNotEmpty()) {
                         Text(show.text("description"),Modifier.animateContentSize(),maxLines=if(more) Int.MAX_VALUE else 5,onTextLayout={clipped=it.hasVisualOverflow})
                         if(clipped) TextButton({more=true}) { Text(stringResource(S.parity_see_more)) }
                     }
-                    Art(show)
-                    Text(show.date(),fontWeight=FontWeight.Bold)
-                    if(status in listOf("live","ended") && room.isNotEmpty()) Button({
+                    if (hasArt) Art(show)
+                    ShowDatePanel(show, now, owner)
+                    if(status in listOf("live","ended") && room.isNotEmpty()) LivePrimary(
+                        stringResource(if(status=="ended") S.corus_live_live_setlist else if(owner) fm.corus.android.R.string.live_join_room else S.schedule_join_live),
+                        enabled = !busy,
+                    ) {
                         act {
                             val fresh=request("get",id,emptyMap())["show"].liveFields()!!
                             check(fresh.validDetail(id) && fresh.text("status")==status && fresh.text("roomId")==room)
                             if(status=="live") join(id,room) else setlist(room)
                             close()
                         }
-                    },Modifier.fillMaxWidth(),enabled=!busy) { Text(stringResource(if(status=="live") S.schedule_join_live else S.corus_live_view_setlist)) }
-                    else if(!owner && show.waiting(now)) Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(stringResource(S.schedule_waiting_room),fontWeight=FontWeight.Bold)
-                            Text(stringResource(S.schedule_waiting_room_hint))
+                    }
+                    else if(!owner && show.waiting(now)) Row(
+                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+                            .background(C.CardBackground, RoundedCornerShape(16.dp)).padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Default.Schedule, null, Modifier.width(30.dp).height(22.dp), tint = C.Accent)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            LiveText(stringResource(S.schedule_waiting_room), CorusFont.body.copy(fontWeight = FontWeight.Bold))
+                            LiveText(stringResource(S.schedule_waiting_room_hint), CorusFont.caption, C.Secondary)
                         }
                     } else if(!owner && show.canRSVP(now)) {
                         fun rsvp(join:Boolean) { act {
                             check(show.canRSVP(System.currentTimeMillis()))
                             request("rsvp",id,mapOf("join" to join,"source" to session.source))
                         } }
-                        if(show.flag("rsvpd")) Card(Modifier.fillMaxWidth()) {
-                            Text("✓ "+stringResource(S.schedule_youre_going),Modifier.align(Alignment.CenterHorizontally).padding(14.dp),color=C.Accent,fontWeight=FontWeight.Bold)
-                            HorizontalDivider()
-                            Row {
+                        if(show.flag("rsvpd")) Column(Modifier.fillMaxWidth().background(C.CardBackground, RoundedCornerShape(20.dp))) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 62.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.CheckCircle, null, tint = C.Accent)
+                                LiveText(stringResource(S.schedule_youre_going), CorusFont.body.copy(fontWeight = FontWeight.Bold), C.Accent)
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = C.Secondary.copy(alpha = .2f))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton({
                                     val start=show.number("startsAt")
                                     runCatching { context.startActivity(Intent(Intent.ACTION_INSERT,CalendarContract.Events.CONTENT_URI)
                                         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,start).putExtra(CalendarContract.EXTRA_EVENT_END_TIME,start+3600000)
                                         .putExtra(CalendarContract.Events.TITLE,show.text("title")).putExtra(CalendarContract.Events.DESCRIPTION,show.text("shareURL"))) }.onFailure {error=true}
-                                },Modifier.weight(1f)){Text(stringResource(S.schedule_calendar))}
-                                TextButton({rsvp(false)},Modifier.weight(1f),enabled=!busy){Text(stringResource(S.schedule_cancel_rsvp))}
+                                },Modifier.weight(1f).heightIn(min = 50.dp),enabled=!busy){LiveText(stringResource(S.schedule_calendar), CorusFont.captionMedium, C.Accent)}
+                                VerticalDivider(Modifier.height(20.dp), color = C.Secondary.copy(alpha = .2f))
+                                TextButton({rsvp(false)},Modifier.weight(1f).heightIn(min = 50.dp),enabled=!busy){LiveText(stringResource(S.schedule_cancel_rsvp), CorusFont.captionMedium, C.Secondary)}
                             }
-                        } else Button({rsvp(true)},Modifier.fillMaxWidth(),enabled=!busy){Text(stringResource(S.schedule_rsvp))}
-                    }
-                    when(status) {
-                        "cancelled" -> Text(stringResource(S.schedule_cancelled))
-                        "missed" -> Text(stringResource(S.schedule_missed))
-                        "ended" -> Text(stringResource(S.schedule_ended))
-                    }
-                    if(owner && session.enabled(uid) && status in listOf("scheduled","missed")) {
-                        fun restore(start:Boolean) { act {
-                            val fresh=request("get",id,mapOf("includeWelcome" to true))["show"].liveFields()!!
-                            check(fresh.text("hostId")==uid)
-                            val target=if(start) request("prepare",id,emptyMap()).text("roomId") else java.util.UUID.randomUUID().toString()
-                            val audio=fresh["welcomeDraft"].liveFields()
-                            restore(LiveSetup(id=target,schedule=fresh+("editing" to !start),title=fresh.text("title"),
-                                roomDescription=fresh.text("description"),roomImageURL=null,
-                                queue=fresh.rows("queue").mapNotNull(LiveTrack::parse),publicHostingAllowed=true,
-                                notifyFollowers=fresh.flag("notifyLiveFollowers"),invitees=fresh.rows(if(start) "djs" else "invitations").map(LivePerson::parse),
-                                welcome=audio?.let { LiveRecording(Base64.decode(it.text("data"),0),(it["duration"] as Number).toDouble()) }))
-                        } }
-                        var early by remember {mutableStateOf(false)}
-                        if(early) AlertDialog({early=false},title={Text(stringResource(S.schedule_early))},
-                            confirmButton={TextButton({early=false;restore(true)}){Text(stringResource(S.schedule_start_show))}},
-                            dismissButton={TextButton({early=false}){Text(stringResource(S.schedule_not_now))}})
-                        if(show.flag("canStart") && show.waiting(now)) Button({if(show.number("startsAt")>System.currentTimeMillis())early=true else restore(true)},enabled=!busy){Text(stringResource(S.schedule_start_show))}
-                        TextButton({restore(false)},enabled=!busy){Text(stringResource(S.schedule_edit_show))}
-                        if(status=="scheduled") TextButton({cancel=true}){Text(stringResource(S.schedule_cancel_show))}
-                        if(cancel) AlertDialog({cancel=false},title={Text(stringResource(S.schedule_cancel_confirm))},
-                            confirmButton={TextButton({cancel=false;act{request("cancel",id,emptyMap())}}){Text(stringResource(S.schedule_cancel_show))}},
-                            dismissButton={TextButton({cancel=false}){Text(stringResource(S.schedule_keep_show))}})
+                        } else LivePrimary(stringResource(S.schedule_rsvp), enabled = !busy) { rsvp(true) }
                     }
                     if(session.enabled(uid) && (expired || (show.text("invitation")=="pending" && !show.inviteOpen(now)))) Text(stringResource(S.schedule_invite_expired))
                     else if(session.enabled(uid) && show.text("invitation") in listOf("pending","accepted") && show.inviteOpen(now)) {
@@ -357,27 +452,79 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
                                 if(pending && show["inviteAt"]!=null) mapOf("inviteAt" to show.number("inviteAt")) else emptyMap())}
                             catch(e:Exception){if(unavailable(e))expired=true else throw e}
                         }}
-                        if(pending) Button({respond(true)},enabled=!busy){Text(stringResource(S.schedule_accept))}
-                        TextButton({respond(false)},enabled=!busy){Text(stringResource(if(pending) S.schedule_decline else S.schedule_leave_lineup))}
+                        if(pending) LivePrimary(stringResource(S.schedule_accept), enabled = !busy) { respond(true) }
+                        if (pending) TextButton({respond(false)},enabled=!busy){Text(stringResource(S.schedule_decline))}
+                        else if (leaving) AlertDialog({leaving=false},
+                            title = {Text(stringResource(S.schedule_leave_lineup_title))},
+                            text = {Text(stringResource(S.schedule_leave_lineup_message))},
+                            confirmButton = {TextButton({leaving=false;respond(false)},enabled=!busy){Text(stringResource(S.schedule_leave_lineup_confirm))}},
+                            dismissButton = {TextButton({leaving=false}){Text(stringResource(S.common_cancel))}})
                     }
                     val count=show.number("rsvpCount").toInt()
                     fun visit(person:String){ if(person.isNotBlank()){close();profile(person)} }
-                    if(count>0) key(id,count) { Attendees(id,count,::visit,request) }
-                    Text(stringResource(S.schedule_lineup),fontWeight=FontWeight.Bold)
-                    (listOfNotNull(show["host"].liveFields())+show.rows("djs")).forEach { Person(it,::visit) }
-                    show.rows(if(owner) "queue" else "queuePreview").take(3).forEach {Text(it.text("title")+" · "+it.text("artist"))}
-                    var reporting by remember {mutableStateOf(false)}
+                    if(!owner && count>0) key(id,count) { Attendees(id,count,::visit,request) }
+                    LiveText(stringResource(S.schedule_lineup).uppercase(), CorusFont.sectionHeader, C.Secondary)
+                    Column(Modifier.fillMaxWidth().background(C.CardBackground, RoundedCornerShape(16.dp))) {
+                        (listOfNotNull(show["host"].liveFields())+show.rows("djs")).forEach { Person(it,::visit) }
+                        if(owner && count>0) key(id,count) { Attendees(id,count,::visit,request) }
+                    }
+                    val preview = show.rows(if(owner) "queue" else "queuePreview").take(3)
+                    if (preview.isNotEmpty()) {
+                        LiveText(stringResource(S.schedule_queue_preview).uppercase(), CorusFont.sectionHeader, C.Secondary)
+                        preview.forEach { LiveText(it.text("title")+" · "+it.text("artist")) }
+                    }
                     var reason by remember {mutableStateOf("")}
-                    if(!owner)TextButton({reporting=true}){Text(stringResource(S.corus_live_submit_report),color=C.Secondary)}
                     if(reporting)AlertDialog({reporting=false},text={OutlinedTextField(reason,{reason=limitLiveCharacters(it,500)})},
                         confirmButton={TextButton({act{request("report",id,mapOf("reason" to reason));reporting=false}},
                             enabled=!busy && reason.isNotBlank()){Text(stringResource(S.corus_live_submit_report))}})
-                    var sharing by remember {mutableStateOf(false)}
-                    OutlinedButton({sharing=true},Modifier.fillMaxWidth()){Text(stringResource(S.schedule_share))}
+                    if (!owner) OutlinedButton({sharing=true},Modifier.fillMaxWidth()){Text(stringResource(S.schedule_share))}
                     if(sharing)ShowPoster(show){sharing=false}
-
                 }
             }
+            if (detail != null && detail.text("hostId") == uid && session.enabled(uid)) {
+                val show = detail
+                val id = show.text("id")
+                val status = show.text("status")
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (!show.waiting(now)) OutlinedButton({sharing=true},Modifier.fillMaxWidth()){Text(stringResource(S.schedule_share))}
+                    if(status in listOf("scheduled","missed")) {
+                        fun restore(start:Boolean) { act {
+                            val fresh=request("get",id,mapOf("includeWelcome" to true))["show"].liveFields()!!
+                            check(fresh.validDetail(id) && fresh.text("hostId") == uid)
+                            val target = if (start) {
+                                check(fresh.flag("canStart") && fresh.waiting(System.currentTimeMillis()))
+                                val prepared = request("prepare", id, emptyMap())
+                                check(prepared["show"].liveFields()?.number("revision") == fresh.number("revision"))
+                                prepared.text("roomId").also { check(it.isNotBlank()) }
+                            } else java.util.UUID.randomUUID().toString()
+                            val audio=fresh["welcomeDraft"].liveFields()
+                            restore(LiveSetup(id=target,schedule=fresh+("editing" to !start),title=fresh.text("title"),
+                                roomDescription=fresh.text("description"),roomImageURL=null,
+                                queue=fresh.rows("queue").mapNotNull(LiveTrack::parse),publicHostingAllowed=true,
+                                notifyFollowers=fresh.flag("notifyLiveFollowers"),invitees=fresh.rows(if(start) "djs" else "invitations").map(LivePerson::parse),
+                                welcome=audio?.let { LiveRecording(Base64.decode(it.text("data"),0),(it["duration"] as Number).toDouble()) }))
+                        } }
+                        var early by remember {mutableStateOf(false)}
+                        if(early) AlertDialog({early=false},title={Text(stringResource(S.schedule_early))},
+                            confirmButton={TextButton({early=false;restore(true)}){Text(stringResource(S.corus_live_go_live))}},
+                            dismissButton={TextButton({early=false}){Text(stringResource(S.schedule_not_now))}})
+                        if (show.flag("canStart") && show.waiting(now)) {
+                            LivePrimary(stringResource(S.corus_live_go_live), enabled = !busy) {
+                                if (session.notifications && show.number("startsAt") > System.currentTimeMillis()) early = true
+                                else restore(true)
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            TextButton({restore(false)},Modifier.weight(1f),enabled=!busy){Text(stringResource(S.schedule_edit_show), color = C.Accent)}
+                            TextButton({cancel=true},Modifier.weight(1f),enabled=!busy){Text(stringResource(S.schedule_cancel_show), color = MaterialTheme.colorScheme.error)}
+                        }
+                        if(cancel) AlertDialog({cancel=false},title={Text(stringResource(S.schedule_cancel_confirm))},
+                            confirmButton={TextButton({cancel=false;act{request("cancel",id,emptyMap())}}){Text(stringResource(S.schedule_cancel_show))}},
+                            dismissButton={TextButton({cancel=false}){Text(stringResource(S.schedule_keep_show))}})
+                    }
+                }
+            }
+          }
         }
     }
 }
@@ -385,9 +532,10 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
 @Composable
 private fun Person(fields:LiveFields,visit:(String)->Unit) {
     val person=LivePerson.parse(fields)
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable {visit(person.uid)},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        LiveAvatar(person,36.dp)
-        Text(person.username)
+    Row(Modifier.fillMaxWidth().heightIn(min=68.dp).clickable {visit(person.uid)}.padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        LiveAvatar(person,40.dp)
+        LiveText("@"+person.username.trimStart('@'), modifier = Modifier.weight(1f), lines = 1)
+        Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp), tint = C.Secondary)
     }
 }
 
@@ -460,17 +608,34 @@ internal fun defaultShowDate(now:ZonedDateTime):ZonedDateTime {
 }
 
 @Composable
-internal fun ScheduleDraft(vm:LiveViewModel,setup:LiveSetup) {
+internal fun ScheduleDraft(vm:LiveViewModel,setup:LiveSetup,onOpen:()->Unit) {
     val uid=vm.state.value.uid ?: return
     val session=vm.shows
     if(!session.enabled(uid)) return
     val edit=setup.schedule
     val existing=session.mine?.takeIf {edit==null}
     var open by remember { mutableStateOf(false) }
-    TextButton({ if(existing==null) open=true else {vm.closeSetup();session.token=existing.text("id")} },Modifier.fillMaxWidth()) {
-        Text(stringResource(if(existing!=null) S.schedule_view_scheduled_show else if(edit!=null) S.schedule_edit_show else S.schedule_schedule))
+    TextButton(
+        onClick = {
+            onOpen()
+            if (existing == null) open = true else {
+                vm.closeSetup()
+                session.source = "own_show"
+                session.token = existing.text("id")
+            }
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        val label = when {
+            existing != null -> S.schedule_view_scheduled_show
+            edit != null -> S.schedule_edit_show
+            else -> S.schedule_schedule
+        }
+        LiveText(stringResource(label), CorusFont.body, C.Accent)
     }
-    val zone=remember { edit?.text("timeZone")?.let(ZoneId::of) ?: ZoneId.systemDefault() }
+    val zone = remember(edit?.get("timeZone")) {
+        runCatching { ZoneId.of(edit?.text("timeZone").orEmpty()) }.getOrDefault(ZoneId.systemDefault())
+    }
     var date by remember { mutableStateOf(edit?.let { Instant.ofEpochMilli(it.number("startsAt")).atZone(zone) } ?: defaultShowDate(ZonedDateTime.now(zone))) }
     var talk by remember { mutableStateOf(edit?.flag("talkShow")==true) }
     var announce by remember { mutableStateOf(edit?.flag("notifyScheduledFollowers")==true) }
@@ -494,7 +659,7 @@ internal fun ScheduleDraft(vm:LiveViewModel,setup:LiveSetup) {
         }
     }
     if(!open)return
-    AlertDialog({if(!busy)open=false},title={Text(stringResource(S.schedule_schedule))},text={
+    AlertDialog({if(!busy)open=false},title={Text(stringResource(if(edit==null) S.schedule_schedule else S.schedule_edit_show))},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(setup.title,{vm.editSetup{copy(title=limitLiveCharacters(it,32))}},label={Text(stringResource(S.schedule_name))})
             OutlinedTextField(setup.roomDescription,{vm.editSetup{copy(roomDescription=limitLiveCharacters(it,500))}},label={Text(stringResource(S.schedule_description))})
