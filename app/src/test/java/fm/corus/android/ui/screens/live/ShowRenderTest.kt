@@ -670,6 +670,31 @@ class ShowRenderTest {
         Assert.assertEquals(before, count.getUnclippedBoundsInRoot().left)
         capture("attendees-loaded")
     }
+    @Config(sdk = [35], qualifiers = "en-rUS-w393dp-h800dp")
+    @Test fun showDetailsResistsShortFlickButAllowsDeliberateDismissal() {
+        val session = ShowSession().also { it.token = token }
+        rule.setContent {
+            CorusContentTheme(false) {
+                if (session.token != null) ShowDetail(session, "listener", token, LocalLifecycleOwner.current.lifecycle,
+                    {}, { _, _ -> }, {}, { _, _ -> }) { _, _, _ -> mapOf("show" to show) }
+            }
+        }
+        rule.onNodeWithText("Show details").assertIsDisplayed()
+        val sheet = rule.onNode(isDialog())
+        rule.mainClock.advanceTimeBy(1200)
+        sheet.performTouchInput {
+            swipe(percentOffset(.5f, .06f), percentOffset(.5f, .2f), durationMillis = 80)
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { Assert.assertEquals(token, session.token) }
+        sheet.performTouchInput {
+            swipe(percentOffset(.5f, .06f), percentOffset(.5f, .95f), durationMillis = 300)
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText("Show details").assertDoesNotExist()
+        rule.runOnIdle { Assert.assertNull(session.token) }
+    }
+
     @Test fun cancelFromDetailsDismissesOnlyAfterSuccess() {
         val session = ShowSession().apply { account = "host"; mine = show }
         session.token = token

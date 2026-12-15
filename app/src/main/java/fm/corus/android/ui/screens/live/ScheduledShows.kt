@@ -707,6 +707,7 @@ internal fun ShowDetail(session:ShowSession,uid:String,token:String,lifecycle:Li
         close()
     }
     LiveSheet(null, ::close, large = true, fixedTopGap = 12.dp, horizontalContentPadding = 0.dp,
+        guardDismissGestures = true,
         compactTitleSpacing = true) {
           Column(Modifier.fillMaxSize().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             val detail = current
