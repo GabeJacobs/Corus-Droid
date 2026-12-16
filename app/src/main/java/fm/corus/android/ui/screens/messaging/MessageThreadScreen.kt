@@ -55,6 +55,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddReaction
+import fm.corus.android.ui.screens.live.LiveEmojiPicker
+import fm.corus.android.ui.screens.live.LiveSheet
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -2073,6 +2076,7 @@ fun MessageThreadScreen(
         val overlayHaptics = LocalHapticManager.current
         ReactionOverlay(
             message = reactionTarget!!,
+            currentUid = viewModel.currentUserId,
             isFromCurrentUser = reactionTarget!!.fromUserId == viewModel.currentUserId,
             onReaction = { emojiKey ->
                 // Mirrors iOS NotificationsView toggleReaction haptic.
@@ -2208,6 +2212,7 @@ fun MessageThreadScreen(
 
 @Composable
 private fun ReactionOverlay(
+    currentUid: String?,
     message: CymbalMessage,
     isFromCurrentUser: Boolean,
     onReaction: (String) -> Unit,
@@ -2220,6 +2225,15 @@ private fun ReactionOverlay(
     onBlock: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var pickingEmoji by remember(message.id) { mutableStateOf(false) }
+    if (pickingEmoji) {
+        val selected = message.reactions.filterValues { currentUid != null && currentUid in it }
+            .keys.mapTo(mutableSetOf(), ::reactionEmojiChar)
+        LiveSheet(title = null, close = onDismiss, large = true, startsHalfExpanded = true) {
+            LiveEmojiPicker(selected, emptySet(), onReaction)
+        }
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2230,7 +2244,7 @@ private fun ReactionOverlay(
         Column(
             modifier = Modifier
                 .padding(horizontal = CorusSpacing.lg)
-                .widthIn(max = 300.dp)
+                .widthIn(max = 324.dp)
                 // Prevent taps on the floating content from dismissing the overlay
                 .clickable(enabled = false, onClick = {}),
             horizontalAlignment = Alignment.Start,
@@ -2246,12 +2260,12 @@ private fun ReactionOverlay(
                     modifier = Modifier.padding(horizontal = CorusSpacing.sm, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    REACTION_EMOJIS.forEachIndexed { index, emoji ->
+                    REACTION_EMOJIS.forEach { emoji ->
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .weight(1f).height(44.dp)
                                 .clip(CircleShape)
-                                .clickable { onReaction(REACTION_EMOJIS[index]) },
+                                .clickable { onReaction(emoji) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -2259,6 +2273,13 @@ private fun ReactionOverlay(
                                 fontSize = 26.sp,
                             )
                         }
+                    }
+                    IconButton(
+                        onClick = { pickingEmoji = true },
+                        modifier = Modifier.weight(1f).height(44.dp),
+                    ) {
+                        Icon(Icons.Outlined.AddReaction, stringResource(R.string.notifications_row_reactions),
+                            tint = CorusColors.Secondary)
                     }
                 }
             }
