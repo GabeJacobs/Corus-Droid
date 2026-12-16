@@ -581,7 +581,8 @@ private fun ReactionBadge(
     onShowReactions: () -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (isGroup) {
+        // Use the compact badge when a 1:1 row outgrows the quick reactions.
+        if (isGroup || message.reactions.values.count { it.isNotEmpty() } > REACTION_EMOJIS.size) {
             val total = message.reactions.values.sumOf { it.size }
             val emojiChars = orderedReactionEmojiChars(message.reactions)
             val heartPresent = message.reactions.any { (k, v) ->
