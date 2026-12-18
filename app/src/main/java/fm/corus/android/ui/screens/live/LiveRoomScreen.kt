@@ -2771,14 +2771,22 @@ internal fun RoomChat(
                     }
                 }
             }
-        }
-        if (state.loadingChatHistory && !followLatest) {
-            CircularProgressIndicator(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
-                    .background(CorusColors.CardBackground, CircleShape).padding(6.dp).size(16.dp),
-                color = CorusColors.Secondary,
-                strokeWidth = 2.dp,
-            )
+            // Reverse layout puts the final item above the oldest comment.
+            // Reserve its height while another page exists so starting a read
+            // never shifts the visible messages.
+            if (state.hasOlderChat) {
+                item(key = "live-chat-history-loader") {
+                    Box(Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.Center) {
+                        if (state.loadingChatHistory) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = CorusColors.Secondary,
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                    }
+                }
+            }
         }
         if (hasNewMessages) {
             TextButton(

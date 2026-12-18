@@ -154,6 +154,7 @@ internal data class LiveUiState(
     val messages: List<LiveMessage> = emptyList(),
     val hasLoadedMessages: Boolean = false,
     val loadingChatHistory: Boolean = false,
+    val hasOlderChat: Boolean = false,
     val messagesFromCache: Boolean = true,
     val staffMessages: List<LiveMessage> = emptyList(),
     val pendingLikeNotice: PendingLiveLikeNotice? = null,
@@ -3040,7 +3041,7 @@ internal class LiveViewModel @Inject constructor(
             copy(
                 room = room, ended = null, endedReviewUserId = null, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(),
                 recoverableHostRoom = null, recoverableGuestDJRoom = null,
-                muted = false, chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, staffMessages = emptyList(),
+                muted = false, chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, hasOlderChat = false, staffMessages = emptyList(),
                 listenerCount = 0, peopleCount = null, membership = emptyMap(), audioError = null, spotifyUnavailableRevision = null,
                 queueUpdating = false, queuePreview = null, queuePreviewVersion = null,
                 welcomePlaying = welcome != null, welcomeProgress = null,
@@ -3106,7 +3107,7 @@ internal class LiveViewModel @Inject constructor(
                 if (page.fromCache && (boundary != null || pages.isNotEmpty() || page.messages.isEmpty())) return@collect
                 if (index == pages.size) pages.add(page) else pages[index] = page
                 if (!page.fromCache && index == requestedPage) {
-                    if (index > 0) update { copy(loadingChatHistory = false) }
+                    update { copy(loadingChatHistory = false, hasOlderChat = page.olderCursor != null) }
                     nextChatPage = page.olderCursor?.let { cursor ->
                         {
                             nextChatPage = null
@@ -4135,7 +4136,7 @@ internal class LiveViewModel @Inject constructor(
         listeningSession = null
         resetRoom()
         update {
-            copy(room = null, ended = ended, endedReviewUserId = reviewUserId, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(), chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, staffMessages = emptyList(),
+            copy(room = null, ended = ended, endedReviewUserId = reviewUserId, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(), chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, hasOlderChat = false, staffMessages = emptyList(),
                 audioReady = false, audioError = null, spotifyUnavailableRevision = null,
                 welcomePlaying = false, welcomeProgress = null,
                 micEnabled = false, voiceLevels = emptyMap(),

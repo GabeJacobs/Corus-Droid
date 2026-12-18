@@ -59,7 +59,7 @@ class LiveChatScrollTest {
             on { blockedAuthors } doReturn MutableStateFlow(emptySet())
             on { blockedAuthorsReady } doReturn MutableStateFlow(true)
         }
-        compose.setContent { RoomChat(rows.value, state.copy(loadingChatHistory = loading.value), vm, 0, {}, { _, _ -> }, Modifier.height(320.dp)) }
+        compose.setContent { RoomChat(rows.value, state.copy(hasOlderChat = rows.value.size == 50, loadingChatHistory = loading.value), vm, 0, {}, { _, _ -> }, Modifier.height(320.dp)) }
         val list = compose.onNode(hasScrollToIndexAction())
         list.performScrollToIndex(34)
         list.performTouchInput { swipeDown() }
@@ -75,6 +75,7 @@ class LiveChatScrollTest {
         val indicator = spinner.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val viewport = list.fetchSemanticsNode().boundsInRoot
         assertEquals(viewport.center.x, indicator.center.x, 1f)
+        org.junit.Assert.assertTrue(indicator.bottom <= before)
         org.junit.Assert.assertTrue(indicator.center.y < viewport.top + viewport.height / 6)
         assertEquals(before, anchor.fetchSemanticsNode().boundsInRoot.top, .01f)
         compose.runOnIdle {
