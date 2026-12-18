@@ -51,6 +51,11 @@ class LiveBackgroundDiscoveryTest {
         val denied = FirebaseFirestoreException("Denied", FirebaseFirestoreException.Code.PERMISSION_DENIED)
         val room = LiveRoom("public-room", mapOf("status" to "playing", "hostId" to "other",
             "deadline" to Long.MAX_VALUE, "leaseUntil" to Long.MAX_VALUE))
+        var saveAttempts = 0
+        whenever(repository.observeRecordingSaveChanges("tester")).thenReturn(kotlinx.coroutines.flow.callbackFlow {
+            saveAttempts++
+            if (saveAttempts == 1) close(denied) else awaitCancellation()
+        })
         whenever(repository.discovery(true)).thenReturn(flow {
             discoveryAttempts++
             if (discoveryAttempts == 1) throw denied
@@ -78,6 +83,7 @@ class LiveBackgroundDiscoveryTest {
             assertNull("Passive startup failures must not open an alert", vm.state.value.error)
             advanceTimeBy(2_001)
             assertEquals(2, discoveryAttempts)
+            assertEquals(2, saveAttempts)
             assertEquals("Discovery works before capabilities load", listOf(room), vm.state.value.discovery)
             state.value = state.value.copy(access = LiveAccess(true, false, false, false,
                 false, false, false, privacyMetadataSupported = true))

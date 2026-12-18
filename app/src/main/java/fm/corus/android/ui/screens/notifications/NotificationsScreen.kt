@@ -55,6 +55,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -806,12 +807,10 @@ internal fun NotificationRow(
         val fullAnnotatedText = if (show != null) buildAnnotatedString {
             val actor = notification.fromUser.username
             val count = (show["count"] as? Number)?.toInt() ?: 1
-            val actorSlot = "{actor}"
-            val titleSlot = "{title}"
             val group = when {
-                count > 2 -> context.getString(ScheduleStrings.schedule_activity_group, actorSlot, java.text.NumberFormat.getIntegerInstance(context.resources.configuration.locales[0]).format(count-1))
-                count == 2 -> context.getString(ScheduleStrings.schedule_activity_pair,actorSlot)
-                else -> actorSlot
+                count > 2 -> context.getString(ScheduleStrings.schedule_activity_group, ACTOR_SLOT, java.text.NumberFormat.getIntegerInstance(context.resources.configuration.locales[0]).format(count-1))
+                count == 2 -> context.getString(ScheduleStrings.schedule_activity_pair,ACTOR_SLOT)
+                else -> ACTOR_SLOT
             }
             val label = when(show["kind"]) {
                 "dj_invite" -> ScheduleStrings.schedule_activity_dj_invite
@@ -823,21 +822,8 @@ internal fun NotificationRow(
                 "missed" -> ScheduleStrings.schedule_activity_missed
                 else -> ScheduleStrings.schedule_activity_announcement
             }
-            val template = context.getString(label, if (show["kind"] == "missed") titleSlot else group, titleSlot)
-            // Resolve slots before inserting user text, even when actor and title match.
-            var cursor = 0
-            for (slot in Regex("""\{actor}|\{title}""").findAll(template)) {
-                append(template.substring(cursor, slot.range.first))
-                if (slot.value == actorSlot) {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(actor) }
-                } else {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                        append(show["title"].toString())
-                    }
-                }
-                cursor = slot.range.last + 1
-            }
-            append(template.substring(cursor))
+            val template = context.getString(label, if (show["kind"] == "missed") TITLE_SLOT else group, TITLE_SLOT)
+            appendScheduledActivity(template, actor, show["title"].toString())
             withStyle(SpanStyle(fontSize=12.sp,color=CorusColors.Secondary)){append(timeSuffix)}
         } else if (notification.type.isDiscovery) {
             val isConcert = notification.type == NotificationType.CONCERT_ANNOUNCEMENT
@@ -1640,4 +1626,24 @@ private fun FavoriteInfoDialog(onDismiss: () -> Unit) {
         },
         containerColor = CorusColors.CardBackground,
     )
+}
+
+private const val ACTOR_SLOT = "{actor}"
+private const val TITLE_SLOT = "{title}"
+private val scheduledSlots = listOf(ACTOR_SLOT, TITLE_SLOT)
+
+internal fun AnnotatedString.Builder.appendScheduledActivity(template: String, actor: String, title: String) {
+    // Scan only the localized template so user text is always inserted literally.
+    var cursor = 0
+    while (true) {
+        val (start, slot) = template.findAnyOf(scheduledSlots, cursor) ?: break
+        append(template.substring(cursor, start))
+        if (slot == ACTOR_SLOT) {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(actor) }
+        } else {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(title) }
+        }
+        cursor = start + slot.length
+    }
+    append(template.substring(cursor))
 }

@@ -859,3 +859,12 @@ class UserRepository @Inject constructor(
         tasteMatchesFirstPageCache = null
     }
 }
+
+// For optional profile display only. A rejected read is not evidence of a deleted account.
+internal suspend fun optionalProfileRead(read: suspend () -> CymbalUser?): CymbalUser? =
+    try {
+        read()
+    } catch (error: com.google.firebase.firestore.FirebaseFirestoreException) {
+        if (error.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw error
+        null
+    }

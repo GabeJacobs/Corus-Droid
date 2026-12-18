@@ -93,7 +93,7 @@ class LiveBrowseTest {
             else LiveBrowseScreen("", rememberLazyGridState(), false, onViewAll = { all.value = true })
         } }
         val goLive = compose.onNodeWithText("Go Live")
-        val viewAll = compose.onNodeWithText("View all")
+        val viewAll = compose.onNodeWithText("See all")
         goLive.assertDoesNotExist()
         compose.runOnIdle { session.clearAccess(disabledFor = "other") }
         goLive.assertDoesNotExist()

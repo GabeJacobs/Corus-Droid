@@ -87,7 +87,7 @@ class NotificationsViewModelTest {
         networkMonitor = mock { on { isConnected } doReturn MutableStateFlow(true) },
         giftRepository = giftRepository,
         hapticManager = mock(),
-        context = mock(),
+        context = mock { on { getString(any<Int>()) } doReturn "Reply sent" },
     )
 
     private fun commentNotification(
@@ -106,7 +106,7 @@ class NotificationsViewModelTest {
 
     @Test
     fun `thanks is optimistic ignores duplicate taps and retains confirmed state`() = runTest {
-        whenever(giftRepository.thankGift("p1", "gift1")).thenReturn(java.util.Date(1234L))
+        whenever(giftRepository.thankGift("p1", "gift1", "notification")).thenReturn(java.util.Date(1234L))
         val vm = createViewModel()
         val gift = commentNotification(type = NotificationType.GIFT).copy(giftId = "gift1")
         vm.thankGift(gift)
@@ -117,12 +117,12 @@ class NotificationsViewModelTest {
         assertEquals(GiftThanksState(thankedAt = java.util.Date(1234L)), vm.giftThanks.value[gift.id])
         vm.thankGift(gift)
         advanceUntilIdle()
-        verify(giftRepository, times(1)).thankGift("p1", "gift1")
+        verify(giftRepository, times(1)).thankGift("p1", "gift1", "notification")
     }
 
     @Test
     fun `failed thanks rolls back and allows retry`() = runTest {
-        whenever(giftRepository.thankGift("p1", "gift1"))
+        whenever(giftRepository.thankGift("p1", "gift1", "notification"))
             .thenThrow(RuntimeException("offline")).thenReturn(java.util.Date(1234L))
         val vm = createViewModel()
         val gift = commentNotification(type = NotificationType.GIFT).copy(giftId = "gift1")
@@ -132,7 +132,7 @@ class NotificationsViewModelTest {
         vm.thankGift(gift)
         advanceUntilIdle()
         assertEquals(GiftThanksState(thankedAt = java.util.Date(1234L)), vm.giftThanks.value[gift.id])
-        verify(giftRepository, times(2)).thankGift("p1", "gift1")
+        verify(giftRepository, times(2)).thankGift("p1", "gift1", "notification")
     }
 
     @Test
@@ -144,7 +144,7 @@ class NotificationsViewModelTest {
         vm.thankGift(gift.copy(giftThankedAt = java.util.Date()))
         vm.thankGift(gift.copy(type = NotificationType.GIFT_THANKS))
         advanceUntilIdle()
-        verify(giftRepository, never()).thankGift(any(), any())
+        verify(giftRepository, never()).thankGift(any(), any(), any())
     }
 
     // ── Mark-as-viewed is driven by tab activation, NOT by loadNotifications ──
@@ -215,7 +215,7 @@ class NotificationsViewModelTest {
             networkMonitor = mock { on { isConnected } doReturn MutableStateFlow(true) },
             giftRepository = giftRepository,
             hapticManager = mock(),
-            context = mock(),
+            context = mock { on { getString(any<Int>()) } doReturn "Reply sent" },
         )
 
         viewModel.markActivityViewed()

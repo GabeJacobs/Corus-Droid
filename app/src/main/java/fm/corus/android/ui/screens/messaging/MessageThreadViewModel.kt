@@ -27,6 +27,7 @@ import fm.corus.android.data.repository.AuthRepository
 import fm.corus.android.data.repository.ExploreRepository
 import fm.corus.android.data.repository.MessageRepository
 import fm.corus.android.data.repository.UserRepository
+import fm.corus.android.data.repository.optionalProfileRead
 import fm.corus.android.service.RemoteConfigService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -723,7 +724,7 @@ class MessageThreadViewModel @Inject constructor(
                     if (missing.isNotEmpty()) {
                         val resolved = _membersById.value.toMutableMap()
                         for (id in missing) {
-                            userRepository.fetchUserProfile(id)?.let { resolved[id] = it }
+                            optionalProfileRead { userRepository.fetchUserProfile(id) }?.let { resolved[id] = it }
                         }
                         _membersById.value = resolved
                     }

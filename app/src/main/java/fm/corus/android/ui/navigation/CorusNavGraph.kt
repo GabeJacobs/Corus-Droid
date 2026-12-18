@@ -65,6 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import fm.corus.android.data.repository.UserRepository
+import fm.corus.android.data.repository.optionalProfileRead
 import fm.corus.android.ui.screens.profile.OtherProfileViewModel
 import fm.corus.android.ui.screens.destination.EntityLinkScreen
 import fm.corus.android.ui.screens.destination.EntityLinkViewModel
@@ -134,7 +135,7 @@ internal fun rememberNavigateToUserByUsername(navController: NavHostController):
     val unavailable = stringResource(fm.corus.android.localization.CorusStrings.other_profile_unavailable_title)
     return { username ->
         scope.launch {
-            val user = userRepository.fetchUserByUsername(username)
+            val user = optionalProfileRead { userRepository.fetchUserByUsername(username) }
             if (user == null) {
                 ToastManager.show(unavailable)
                 return@launch

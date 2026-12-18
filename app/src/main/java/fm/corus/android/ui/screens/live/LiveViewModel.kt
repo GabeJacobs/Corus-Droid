@@ -527,7 +527,7 @@ internal class LiveViewModel @Inject constructor(
         viewModelScope.launch {
             state.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
                 if (uid == null) return@collectLatest
-                repository.observeRecordingSaveChanges(uid).catch { }.collect {
+                repository.observeRecordingSaveChanges(uid).retryLiveBackground("recording saves").collect {
                     val snapshot = state.value
                     if (snapshot.mixedSaves != null) loadMixedSaves(reset = true)
                     refreshSaves(listOfNotNull(snapshot.room?.current) + snapshot.room?.recent.orEmpty())
