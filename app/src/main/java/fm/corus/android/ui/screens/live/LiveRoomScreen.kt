@@ -187,7 +187,20 @@ private data class ChatPhotoPreview(val image: Bitmap, val inChat: Boolean)
 // Owned by the room sheet so removing the expanded screen does not discard
 // unsent text, attachments, or the original draft while editing a message.
 internal class LiveChatComposerState {
-    val shownMentionStatuses = mutableSetOf<Pair<String, String>>()
+    private data class Reminder(val status: String, val shownAtMs: Long)
+    private val mentionReminders = mutableMapOf<String, Reminder>()
+
+    fun shouldShowMentionReminder(id: String, status: String, nowMs: Long = android.os.SystemClock.elapsedRealtime()): Boolean {
+        if (status == "listening") {
+            mentionReminders.remove(id)
+            return false
+        }
+        val last = mentionReminders[id]
+        if (last?.status == status && nowMs - last.shownAtMs < 600_000L) return false
+        mentionReminders[id] = Reminder(status, nowMs)
+        return true
+    }
+
     val draft = mutableStateOf(TextFieldValue())
     val gif = mutableStateOf<KlipyGif?>(null)
     val photo = mutableStateOf<LiveChatPhoto?>(null)
@@ -676,7 +689,7 @@ internal fun LiveRoomScreen(
                             if (completed.text.length > 500) return@MentionSuggestionsList
                             draft = completed
                             val code = mentionStatuses[user.id] ?: return@MentionSuggestionsList
-                            if (code != "listening" && composerState.shownMentionStatuses.add(user.id to code)) {
+                            if (composerState.shouldShowMentionReminder(user.id, code)) {
                                 val label = mentionLabels.getValue(user.id)
                                 val message = if (context.resources.configuration.locales[0].language == "en") {
                                     "@${user.username} is $code"
