@@ -257,8 +257,9 @@ fun NotificationsScreen(
 
     // One-shot toasts from sendReply() — success/failure feedback.
     LaunchedEffect(Unit) {
-        viewModel.replyToastEvents.collect { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        viewModel.replyToastEvents.collect { notice ->
+            if (notice.success) fm.corus.android.ui.components.ToastManager.success(notice.message)
+            else Toast.makeText(context, notice.message, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -805,10 +806,12 @@ internal fun NotificationRow(
         val fullAnnotatedText = if (show != null) buildAnnotatedString {
             val actor = notification.fromUser.username
             val count = (show["count"] as? Number)?.toInt() ?: 1
+            val actorSlot = "{actor}"
+            val titleSlot = "{title}"
             val group = when {
-                count > 2 -> context.getString(ScheduleStrings.schedule_activity_group, actor, java.text.NumberFormat.getIntegerInstance(context.resources.configuration.locales[0]).format(count-1))
-                count == 2 -> context.getString(ScheduleStrings.schedule_activity_pair,actor)
-                else -> actor
+                count > 2 -> context.getString(ScheduleStrings.schedule_activity_group, actorSlot, java.text.NumberFormat.getIntegerInstance(context.resources.configuration.locales[0]).format(count-1))
+                count == 2 -> context.getString(ScheduleStrings.schedule_activity_pair,actorSlot)
+                else -> actorSlot
             }
             val label = when(show["kind"]) {
                 "dj_invite" -> ScheduleStrings.schedule_activity_dj_invite
@@ -820,12 +823,21 @@ internal fun NotificationRow(
                 "missed" -> ScheduleStrings.schedule_activity_missed
                 else -> ScheduleStrings.schedule_activity_announcement
             }
-            val summary = context.getString(label, if(show["kind"]=="missed") show["title"] else group, show["title"])
-            append(summary)
-            val index = summary.indexOf(actor)
-            if(show["kind"]!="missed" && actor.isNotBlank() && index>=0) {
-                addStyle(SpanStyle(fontWeight=FontWeight.Bold),index,index+actor.length)
+            val template = context.getString(label, if (show["kind"] == "missed") titleSlot else group, titleSlot)
+            // Resolve slots before inserting user text, even when actor and title match.
+            var cursor = 0
+            for (slot in Regex("""\{actor}|\{title}""").findAll(template)) {
+                append(template.substring(cursor, slot.range.first))
+                if (slot.value == actorSlot) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(actor) }
+                } else {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                        append(show["title"].toString())
+                    }
+                }
+                cursor = slot.range.last + 1
             }
+            append(template.substring(cursor))
             withStyle(SpanStyle(fontSize=12.sp,color=CorusColors.Secondary)){append(timeSuffix)}
         } else if (notification.type.isDiscovery) {
             val isConcert = notification.type == NotificationType.CONCERT_ANNOUNCEMENT

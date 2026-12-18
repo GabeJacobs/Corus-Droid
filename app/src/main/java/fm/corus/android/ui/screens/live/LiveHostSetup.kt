@@ -162,6 +162,8 @@ private fun LiveHostForm(
         Modifier.fillMaxSize().background(CorusColors.Background)
             .statusBarsPadding().navigationBarsPadding().imePadding()
             .dismissKeyboardOnDownwardDrag(),
+        // Pull the preview caption toward the title without clipping it inside the scroll view.
+        verticalArrangement = Arrangement.spacedBy(if (setup.freeShow) (-6).dp else 0.dp),
     ) {
         if (busy != null || roomOpened) {
             LiveLoading(busy ?: LiveProgress.STARTING, setup.queue.firstOrNull())
@@ -179,6 +181,13 @@ private fun LiveHostForm(
                 Modifier.weight(1f).widthIn(max = 480.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
                     .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             ) {
+                if (setup.freeShow) {
+                    LiveText(
+                        stringResource(CorusStrings.corus_live_free_show),
+                        CorusFont.body.copy(fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center),
+                        CorusColors.Secondary, Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    )
+                }
                 val avatarSize by animateDpAsState(
                     if (setup.invitees.size > 1) 48.dp else 56.dp,
                     animationSpec = tween(250),
@@ -408,7 +417,8 @@ private fun LiveHostForm(
                         onClick = {
                             focus.clearFocus()
                             keyboard?.hide()
-                            if (existing == null) openEditor() else {
+                            if (existing == null && setup.freeShow) vm.requestHostingUpgrade()
+                            else if (existing == null) openEditor() else {
                                 vm.closeSetup()
                                 vm.shows.source = "own_show"
                                 vm.shows.token = existing.text("id")

@@ -64,6 +64,7 @@ import java.util.TimeZone
 
 @Composable
 fun CorusApp(
+    needsBirthday: Boolean,
     deepLinkIntent: Intent? = null,
     pendingNotificationDestination: StateFlow<DeepLinkDestination?>? = null,
     onNotificationDestinationConsumed: () -> Unit = {},
@@ -141,11 +142,19 @@ fun CorusApp(
                             CircularProgressIndicator(color = CorusColors.Accent)
                         }
                     }
-                    AuthViewModel.AuthState.SignedOut, AuthViewModel.AuthState.SigningIn -> {
-                        AuthScreen(viewModel, finishingSignIn = authState == AuthViewModel.AuthState.SigningIn)
-                    }
+                    AuthViewModel.AuthState.SignedOut,
+                    AuthViewModel.AuthState.SigningIn,
                     AuthViewModel.AuthState.NeedsOnboarding -> {
-                        OnboardingScreen()
+                        fm.corus.android.age.BirthdayStep(
+                            required = needsBirthday,
+                            uid = gateUid,
+                            onBack = viewModel::signOut,
+                            onShown = { viewModel.analyticsService.logEvent("onboarding_birthday_shown") },
+                            signingIn = authState != AuthViewModel.AuthState.NeedsOnboarding,
+                            signIn = {
+                                AuthScreen(viewModel, finishingSignIn = authState != AuthViewModel.AuthState.SignedOut)
+                            },
+                        ) { OnboardingScreen() }
                     }
                     AuthViewModel.AuthState.ReferralOutcome -> { fm.corus.android.ui.screens.settings.ReferralOutcomeContent { viewModel.finishAfterClubOffer() } }
                     AuthViewModel.AuthState.OnboardingClubOffer -> {

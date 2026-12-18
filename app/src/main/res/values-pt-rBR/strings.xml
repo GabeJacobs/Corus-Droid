@@ -1546,4 +1546,16 @@
     <string name="back_to_explore">"Voltar para Explorar"</string>
     <string name="show_future_time">Escolha um horário de início futuro.</string>
     <string name="show_within_two_months">Escolha uma data nos próximos dois meses.</string>
+    <string name="onboarding_age_body">"Obrigado por passar por aqui. Você precisa ter pelo menos 13 anos para criar uma conta."</string>
+    <string name="onboarding_age_done">"ENTENDI"</string>
+    <string name="onboarding_age_title">"O Corus é para pessoas de 13 anos ou mais"</string>
+    <string name="birthday_title">"Quando você nasceu?"</string>
+    <string name="birthday_review">"Sua data de nascimento é %1$s?"</string>
+    <string name="birthday_edit">"Editar data"</string>
+    <string name="birthday_info">"Sua data de nascimento não será exibida publicamente."</string>
+    <string name="birthday_month">"Mês"</string>
+    <string name="birthday_day">"Dia"</string>
+    <string name="birthday_year">"Ano"</string>
+    <string name="birthday_invalid">"Digite uma data válida."</string>
+    <string name="live_open_spotify_to_restore">Abra o Spotify para retomar a reprodução</string>
 </resources>

@@ -54,7 +54,7 @@ fun ChangeUsernameScreen(
             TextButton(
                 onClick = {
                     viewModel.save {
-                        ToastManager.show(usernameUpdatedMsg)
+                        ToastManager.success(usernameUpdatedMsg)
                         onBack()
                     }
                 },

@@ -228,11 +228,15 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            if (finishingSignIn && busyProvider == null) {
-                Box(Modifier.padding(bottom = CorusSpacing.lg)) {
-                    SigningInIndicator(color = CorusColors.Text)
-                }
-            } else if (error != null) {
+            // The provider request can finish before this page slides off screen.
+            // Keep the progress in its original button until the handoff ends.
+            var lastProvider by remember { mutableStateOf<String?>(null) }
+            if (busyProvider != null || !finishingSignIn) {
+                SideEffect { lastProvider = busyProvider }
+            }
+            val loadingProvider = busyProvider ?: lastProvider.takeIf { finishingSignIn }
+
+            if (!finishingSignIn && error != null) {
                 Text(
                     text = error ?: "",
                     style = CorusFont.caption,
@@ -259,7 +263,7 @@ fun AuthScreen(
                             modifier = Modifier.size(18.dp),
                         )
                     },
-                    isLoading = busyProvider == "google",
+                    isLoading = loadingProvider == "google",
                     enabled = !finishingSignIn && busyProvider == null,
                     onClick = {
                         // Mirrors iOS AuthView.signInWithGoogle / signInWithApple haptic.
@@ -287,7 +291,7 @@ fun AuthScreen(
                             tint = CorusColors.Text,
                         )
                     },
-                    isLoading = busyProvider == "apple",
+                    isLoading = loadingProvider == "apple",
                     enabled = !finishingSignIn && busyProvider == null,
                     onClick = {
                         haptics.impact(HapticManager.ImpactStyle.LIGHT)

@@ -245,6 +245,7 @@ dependencies {
 
     // Google Auth
     implementation(libs.play.services.auth)
+    implementation("com.google.android.play:age-signals:0.0.6")
     implementation(libs.credentials)
     implementation(libs.credentials.play.services)
     implementation(libs.googleid)

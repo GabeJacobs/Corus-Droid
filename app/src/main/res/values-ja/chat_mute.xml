@@ -9,7 +9,7 @@
     <string name="chat_mute_always">"常に"</string>
     <string name="chat_muted_hours">"8時間ミュートしました"</string>
     <string name="chat_muted_week">"1週間ミュートしました"</string>
-    <string name="chat_muted_always">"無期限にミュートしました"</string>
+    <string name="chat_muted_always">"ミュートしました"</string>
     <string name="chat_unmuted">"通知をオンにしました"</string>
     <string name="chat_delete">"会話を削除"</string>
 </resources>

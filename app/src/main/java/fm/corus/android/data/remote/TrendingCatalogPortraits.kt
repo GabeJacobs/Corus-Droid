@@ -8,7 +8,7 @@ import kotlinx.coroutines.coroutineScope
 /** Catalog headshot from getArtistDetail. Never trending-cache album art. */
 suspend fun CloudFunctionsDataSource.catalogArtistPortraitUrl(name: String): String? {
     val resolved = resolveArtistByName(name) ?: return null
-    return runCatching { fetchArtistDetail(resolved.id, resolved.name).imageUrl }
+    return runCatching { fetchArtistPortrait(resolved.id, resolved.name) }
         .getOrNull()
         ?.takeIf { it.isNotBlank() }
 }

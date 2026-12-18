@@ -1004,7 +1004,7 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             initialCaption = route.initialCaption,
             albumArtURL = route.albumArtURL,
             onDismiss = { navController.safePopBackStack() },
-            onSaved = { ToastManager.show(captionUpdatedMsg) },
+            onSaved = { ToastManager.success(captionUpdatedMsg) },
         )
     }
 
@@ -1241,6 +1241,7 @@ internal fun androidx.navigation.NavGraphBuilder.sharedDestinations(
             onNavigateToConcert = { eventId -> navController.navigate(ConcertDetailRoute(eventId)) },
             onNavigateToSetlist = { roomId -> navController.navigate(LiveSetlistRoute(roomId, openedFromShare = true)) },
             onNavigateToLiveRoom = { token -> liveNavigation?.viewModel?.joinSharedRoomFromMessage(token) },
+            onNavigateToEntity = { segment, key -> navController.navigate(EntityLinkRoute(segment, key)) },
             onNavigateToArtist = { id, name, image ->
                 navigateToArtist?.invoke(ArtistPageRoute(id, name, image))
             },

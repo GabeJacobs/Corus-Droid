@@ -29,6 +29,22 @@ class ToastManagerTest {
     }
 
     @Test
+    fun `only explicit successes get a checkmark`() = runTest {
+        val received = mutableListOf<ToastManager.Event>()
+        backgroundScope.launch { ToastManager.events.collect { received += it } }
+        runCurrent()
+
+        ToastManager.success("Muted")
+        ToastManager.show("Couldn't save")
+        val id = ToastManager.showLoading("Sending")
+        ToastManager.update(id, "Sent", success = true)
+        runCurrent()
+
+        assertEquals(listOf(true, false, false), received.filterIsInstance<ToastManager.Event.Show>().map { it.success })
+        assertTrue((received.last() as ToastManager.Event.Update).success)
+    }
+
+    @Test
     fun `showLoading emits loading event`() = runTest {
         val received = mutableListOf<ToastManager.Event>()
         backgroundScope.launch { ToastManager.events.collect { received += it } }

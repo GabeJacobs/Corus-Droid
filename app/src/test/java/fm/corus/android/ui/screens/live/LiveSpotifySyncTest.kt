@@ -29,6 +29,98 @@ class LiveSpotifySyncTest {
         whenever(spotify.resume()).thenReturn(true)
     }
 
+    @Test fun hostWaitsOutTransientEmptyStateOnStaleConnection() = runTest {
+        prepareSnapshot(0L, trackUri = "")
+        val empty = spotify.refreshState()
+        prepareSnapshot(30_000L)
+        val healthy = spotify.refreshState()
+        whenever(spotify.isConnected).thenReturn(true)
+        whenever(spotify.resetUnresponsiveLiveHostConnection()).thenReturn(true)
+        whenever(spotify.refreshState(any())).thenReturn(null, null, empty, healthy)
+        whenever(spotify.attemptSilentReconnect()).thenReturn(true)
+        assertEquals(true, spotify.syncLiveTrack(uri, false, { 30_000L }, hosting = true) {})
+        verify(spotify).resetUnresponsiveLiveHostConnection()
+        verify(spotify, never()).cueEmptyLiveHostPlayer(any())
+        verify(spotify, never()).seek(any())
+    }
+
+    @Test fun hostOnlyCuesWhenReconnectedPlayerIsExplicitlyEmpty() = runTest {
+        prepareSnapshot(0L, trackUri = "")
+        val empty = spotify.refreshState()
+        prepareSnapshot(500L)
+        val fresh = spotify.refreshState()
+        whenever(spotify.refreshState(any())).thenReturn(null, null, empty, empty, fresh)
+        whenever(spotify.attemptSilentReconnect()).thenReturn(true)
+        whenever(spotify.cueEmptyLiveHostPlayer(uri)).thenReturn(true)
+        assertEquals(true, spotify.syncLiveTrack(uri, false, { 33_000L }, hosting = true) {})
+        verify(spotify).cueEmptyLiveHostPlayer(uri)
+        verify(spotify).seek(33.0)
+    }
+
+    @Test fun hostDoesNotRestartOnTimeoutOrOneMiss() = runTest {
+        prepareSnapshot(30_000L)
+        val healthy = spotify.refreshState()
+        whenever(spotify.refreshState(any())).thenReturn(null, healthy)
+        assertEquals(true, spotify.syncLiveTrack(uri, false, { 30_000L }, hosting = true) {})
+        verify(spotify, never()).attemptSilentReconnect()
+        whenever(spotify.refreshState(any())).thenReturn(null)
+        whenever(spotify.attemptSilentReconnect()).thenReturn(true)
+        assertNull(spotify.syncLiveTrack(uri, false, { 30_000L }, hosting = true) {})
+        verify(spotify, never()).cueEmptyLiveHostPlayer(any())
+        verify(spotify, never()).resume()
+        verify(spotify, never()).seek(any())
+    }
+
+    @Test fun explicitHostUnmuteResumesAndSeeks() = runTest {
+        prepareSnapshot(15_000L, paused = true)
+        assertEquals(true, spotify.syncLiveTrack(uri, true, { 30_000L }, hosting = true) {})
+        verify(spotify).resume()
+        verify(spotify).seek(30.0)
+    }
+
+    @Test fun hostBackoffIsBoundedAndDoesNotCarryIntoNextSong() {
+        val retry = LiveHostSpotifyRecovery()
+        val turn = LiveSpotifyTurn("room", 1, "song")
+        assertEquals(true, retry.ready(turn, 0, false))
+        assertEquals(false, retry.failed(0))
+        assertEquals(false, retry.ready(turn, 14_999, false))
+        assertEquals(true, retry.ready(turn, 15_000, false))
+        assertEquals(true, retry.failed(15_000))
+        assertEquals(false, retry.ready(turn, 44_999, false))
+        repeat(5) { retry.failed(45_000) }
+        assertEquals(true, retry.ready(turn, 105_000, false))
+        assertEquals(true, retry.ready(turn.copy(revision = 2), 46_000, false))
+    }
+
+    @Test fun hostReconnectsSilentlyAfterRepeatedMissingStateAndUsesFreshPosition() = runTest {
+        prepareSnapshot(10_000L)
+        val fresh = spotify.refreshState()
+        whenever(spotify.refreshState(any())).thenReturn(null, null, fresh)
+        whenever(spotify.attemptSilentReconnect()).thenReturn(true)
+        assertEquals(true, spotify.syncLiveTrack(uri, false, { 32_000L }, hosting = true) {})
+        verify(spotify).attemptSilentReconnect()
+        verify(spotify).seek(32.0)
+        verify(spotify, never()).resume()
+    }
+
+    @Test fun hostRespectsLocalPause() = runTest {
+        prepareSnapshot(10_000L, paused = true)
+        spotify.syncLiveTrack(uri, false, { 32_000L }, hosting = true) {}
+        verify(spotify, never()).resume()
+        verify(spotify, never()).seek(any())
+        verify(spotify, never()).attemptSilentReconnect()
+    }
+
+    @Test fun hostAbandonsRecoveryWhenTurnChanges() = runTest {
+        whenever(spotify.refreshState(any())).thenReturn(null)
+        var current = true
+        whenever(spotify.attemptSilentReconnect()).thenAnswer { current = false; true }
+        assertNull(spotify.syncLiveTrack(uri, false, { if (current) 30_000L else null }, hosting = true) {})
+        verify(spotify).attemptSilentReconnect()
+        verify(spotify, never()).seek(any())
+        verify(spotify, never()).resume()
+    }
+
     @Test fun stalePositionDoesNotInterruptInSyncPlayback() = runTest {
         prepareSnapshot(positionMs = 30_000L)
 

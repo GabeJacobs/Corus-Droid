@@ -1398,4 +1398,16 @@
     <string name="back_to_explore">"「見る」に戻る"</string>
     <string name="show_future_time">現在より後の開始時刻を選択してください。</string>
     <string name="show_within_two_months">2か月以内の日付を選択してください。</string>
+    <string name="onboarding_age_body">"お立ち寄りいただきありがとうございます。アカウントを作成するには13歳以上である必要があります。"</string>
+    <string name="onboarding_age_done">"了解"</string>
+    <string name="onboarding_age_title">"Corus は13歳以上向けです"</string>
+    <string name="birthday_title">"生年月日を教えてください"</string>
+    <string name="birthday_review">"生年月日は%1$sですか？"</string>
+    <string name="birthday_edit">"生年月日を編集"</string>
+    <string name="birthday_info">"誕生日は公開されません。"</string>
+    <string name="birthday_month">"月"</string>
+    <string name="birthday_day">"日"</string>
+    <string name="birthday_year">"年"</string>
+    <string name="birthday_invalid">"正しい日付を入力してください。"</string>
+    <string name="live_open_spotify_to_restore">Spotifyを開いて再生を再開してください</string>
 </resources>

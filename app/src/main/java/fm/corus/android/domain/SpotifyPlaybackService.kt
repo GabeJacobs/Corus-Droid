@@ -817,6 +817,27 @@ class SpotifyPlaybackService @Inject constructor(
         }
     }
 
+    internal fun resetUnresponsiveLiveHostConnection(): Boolean {
+        if (playInFlight || proactiveReconnectSuppressed || connectDeferred != null || playDeferred != null) return false
+        disconnectAppRemotePreservingToken()
+        return true
+    }
+
+    /** Only for a confirmed empty player after reconnecting an active Live host. */
+    internal suspend fun cueEmptyLiveHostPlayer(uri: String): Boolean {
+        if (playInFlight || proactiveReconnectSuppressed || !isConnected ||
+            playDeferred != null ||
+            !uri.startsWith("spotify:track:")
+        ) return false
+        return try {
+            withTimeoutOrNull(2_000L) { playUri(uri); true } == true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private suspend fun playUri(uri: String) {
         val remote = appRemote ?: throw SpotifyPlaybackError.NotConnected()
         suspendCancellableCoroutine { cont ->

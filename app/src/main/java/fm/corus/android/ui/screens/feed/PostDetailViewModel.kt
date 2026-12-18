@@ -435,7 +435,7 @@ class PostDetailViewModel @Inject constructor(
                 postRepository.deletePost(postId, userId)
                 authRepository.bumpCymbalCount(-1)
                 postDeletionEvent.notifyPostDeleted(postId)
-                ToastManager.show(context.getString(fm.corus.android.localization.CorusStrings.post_toast_deleted))
+                ToastManager.success(context.getString(fm.corus.android.localization.CorusStrings.post_toast_deleted))
             } catch (_: Exception) {
                 ToastManager.show(context.getString(fm.corus.android.localization.CorusStrings.feed_toast_failed_delete))
             }

@@ -175,7 +175,7 @@ fun SettingsScreen(
     // Show toast on successful deletion
     LaunchedEffect(Unit) {
         authViewModel.accountDeleted.collect {
-            ToastManager.show(context.getString(fm.corus.android.localization.CorusStrings.settings_account_deleted_toast))
+            ToastManager.success(context.getString(fm.corus.android.localization.CorusStrings.settings_account_deleted_toast))
         }
     }
 

@@ -1760,7 +1760,7 @@ private fun RoomPlayerCard(
                 else -> {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
-                            Modifier.weight(1f).then(if (state.hosting) Modifier else Modifier.clickable { song(track) }),
+                            Modifier.weight(1f).clickable { song(track) },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             LiveArtwork(track.song.albumArtURL, 66.dp, neutralPlaceholder = true)
@@ -2482,10 +2482,14 @@ internal fun RoomChat(
     var hasNewMessages by remember(state.room?.id) { mutableStateOf(false) }
     var knownIDs by remember(state.room?.id) { mutableStateOf<Set<String>?>(null) }
     var knownSends by remember(state.room?.id) { mutableStateOf(state.chatOutbox.entries.keys) }
-    val bottomThreshold = with(LocalDensity.current) { 60.dp.toPx() }
-    fun nearBottom() = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < bottomThreshold
+    fun nearBottom() = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= 1
     val scrollScope = rememberCoroutineScope()
-    val readerScroll = remember(list, bottomThreshold) {
+    val hasNewer by rememberUpdatedState(state.hasNewerChat)
+    LaunchedEffect(followLatest) { vm.followChat(followLatest) }
+    LaunchedEffect(state.hasNewerChat) {
+        if (state.hasNewerChat && !followLatest) hasNewMessages = true
+    }
+    val readerScroll = remember(list) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 // Record upward reading intent before an incoming row can follow.
@@ -2494,7 +2498,7 @@ internal fun RoomChat(
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput) {
-                    followLatest = nearBottom()
+                    followLatest = nearBottom() && !hasNewer
                     if (followLatest) hasNewMessages = false
                 }
                 return Offset.Zero
@@ -2504,11 +2508,21 @@ internal fun RoomChat(
     LaunchedEffect(list) {
         snapshotFlow { Triple(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, list.isScrollInProgress) }
             .collect { (_, _, scrolling) ->
-                if (nearBottom()) {
+                if (scrolling && hasNewer && list.firstVisibleItemIndex < 3) vm.loadNewerChat()
+                if (nearBottom() && !hasNewer) {
                     followLatest = true
                     hasNewMessages = false
                 } else if (scrolling) followLatest = false
             }
+    }
+    // In reverse layout history is appended at the high-index end.
+    // Stable item keys keep the visible row and its pixel offset intact.
+    LaunchedEffect(list, vm) {
+        snapshotFlow {
+            val layout = list.layoutInfo
+            list.isScrollInProgress && list.firstVisibleItemIndex > 0 &&
+                (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 4
+        }.collect { if (it) vm.loadOlderChat() }
     }
     val haptics = LocalHapticFeedback.current
     val hapticView = LocalView.current
@@ -2520,7 +2534,7 @@ internal fun RoomChat(
     LaunchedEffect(rows.map { it.id }, state.chatOutbox.entries.keys) {
         val ids = rows.mapTo(mutableSetOf()) { it.id }
         val sent = (state.chatOutbox.entries.keys - knownSends).isNotEmpty()
-        val arrived = knownIDs?.let { previous -> ids.any { it !in previous } } == true
+        val arrived = knownIDs?.let { previous -> rows.lastOrNull()?.id?.let { it !in previous } == true } == true
         val initial = knownIDs == null
         knownIDs = ids
         knownSends = state.chatOutbox.entries.keys.toSet()
@@ -2758,6 +2772,22 @@ internal fun RoomChat(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            // Reverse layout puts the final item above the oldest comment.
+            // Reserve its height while another page exists so starting a read
+            // never shifts the visible messages.
+            if (state.hasOlderChat) {
+                item(key = "live-chat-history-loader") {
+                    Box(Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.Center) {
+                        if (state.loadingChatHistory) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = CorusColors.Secondary,
+                                strokeWidth = 2.dp,
+                            )
                         }
                     }
                 }
@@ -3297,7 +3327,7 @@ private fun LiveLineupSheet(
                                         menu = false
                                         vm.action("offerHost", mapOf("targetUid" to dj.uid)) {
                                             close()
-                                            Toast.makeText(context, CorusStrings.corus_live_host_invitation_sent, Toast.LENGTH_SHORT).show()
+                                            fm.corus.android.ui.components.ToastManager.success(context.getString(CorusStrings.corus_live_host_invitation_sent), durationMs = 3000)
                                         }
                                     },
                                 )

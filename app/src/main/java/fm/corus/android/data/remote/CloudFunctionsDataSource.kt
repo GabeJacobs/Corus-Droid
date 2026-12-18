@@ -1755,6 +1755,22 @@ class CloudFunctionsDataSource @Inject constructor(
         val trackShareCounts: Map<String, Int> = emptyMap(),
     )
 
+    private val artistPortraitCache = ConcurrentHashMap<String, Pair<Long, String>>()
+
+    // The same artist envelope is returned by older servers. Keep it separate
+    // from full ArtistDetail results, including when no image is available.
+    internal suspend fun fetchArtistPortrait(id: String, name: String): String? {
+        cachedCatalog(artistDetailCache, id)?.let { return it.imageUrl }
+        cachedCatalog(artistPortraitCache, id)?.let { return it.ifBlank { null } }
+        val response = functions.getHttpsCallable("getArtistDetail")
+            .call(mapOf("artistId" to id, "artistName" to name, "portraitOnly" to true)).await()
+        val artist = (response.getData() as? Map<*, *>)?.get("artist") as? Map<*, *> ?: return null
+        if (artist["id"] !is String) return null
+        val image = (artist["imageUrl"] as? String).orEmpty()
+        artistPortraitCache[id] = System.currentTimeMillis() to image
+        return image.ifBlank { null }
+    }
+
     private val artistDetailCache = ConcurrentHashMap<String, Pair<Long, ArtistDetail>>()
     private val artistByNameCache = ConcurrentHashMap<String, ResolvedArtistByName>()
     private val albumCatalogCache = ConcurrentHashMap<String, Pair<Long, AlbumCatalog>>()

@@ -3,6 +3,8 @@ package fm.corus.android
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import fm.corus.android.age.startWithAgeGate
+import fm.corus.android.service.RemoteConfigService
 import androidx.activity.ComponentActivity
 import fm.corus.android.i18n.LanguageManager
 import androidx.activity.compose.setContent
@@ -53,9 +55,19 @@ class MainActivity : ComponentActivity() {
     private val _pendingNotificationDestination = MutableStateFlow<DeepLinkDestination?>(null)
     val pendingNotificationDestination: StateFlow<DeepLinkDestination?> = _pendingNotificationDestination.asStateFlow()
 
+    @Inject lateinit var remoteConfigService: RemoteConfigService
+    private var startedCorus = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Activity result launchers must register before the asynchronous Play check.
+        youtubeMusicService.attach(this)
+        startWithAgeGate(remoteConfigService, analyticsService, savedInstanceState == null, splash, ::startCorus)
+    }
+
+    private fun startCorus(needsBirthday: Boolean) {
+        startedCorus = true
         fm.corus.android.service.ReferralAttribution.collectLauncher(this)
         intent.data?.let { fm.corus.android.service.ReferralService.capture(this, it.toString()) }
         fm.corus.android.service.ReferralAttribution.handle(intent)
@@ -71,7 +83,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        youtubeMusicService.attach(this)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) resumeCorus()
         handleAudiomackAuthRedirect(intent)
         handleSpotifyAuthRedirect(intent)
         handleNotificationIntent(intent)
@@ -105,6 +117,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CorusApp(
+                needsBirthday = needsBirthday,
                 deepLinkIntent = intent,
                 pendingNotificationDestination = pendingNotificationDestination,
                 onNotificationDestinationConsumed = { _pendingNotificationDestination.value = null },
@@ -114,6 +127,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (startedCorus) resumeCorus()
+    }
+
+    private fun resumeCorus() {
         lifecycleScope.launch { youtubeMusicService.flush() }
         fm.corus.android.domain.SpotifyConnectContext.setActivity(this)
     }
@@ -136,6 +153,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (!startedCorus) return
         intent.data?.let { fm.corus.android.service.ReferralService.capture(this, it.toString()) }
         fm.corus.android.service.ReferralAttribution.handle(intent)
         handleAudiomackAuthRedirect(intent)

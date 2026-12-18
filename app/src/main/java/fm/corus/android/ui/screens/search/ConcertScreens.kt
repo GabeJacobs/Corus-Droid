@@ -1060,7 +1060,7 @@ fun ConcertDetailScreen(
                 isLoadingContacts = isLoadingShareContacts,
                 onSearchQueryChange = vm::searchShareUsers,
                 onSendToUser = { recipient, message ->
-                    ToastManager.show(context.getString(fm.corus.android.localization.CorusStrings.share_toast_message_sent))
+                    ToastManager.success(context.getString(fm.corus.android.localization.CorusStrings.share_toast_message_sent))
                     vm.sendInvite(
                         userId = recipient.id,
                         note = message,

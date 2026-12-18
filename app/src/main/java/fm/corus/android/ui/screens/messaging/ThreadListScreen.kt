@@ -317,7 +317,7 @@ fun ThreadListScreen(
                                     onMuteSheetOpened = viewModel::muteSheetOpened,
                                     pendingMute = pendingMutes[viewModel.currentUserId.orEmpty() to thread.id],
                                     onMute = {
-                                        fm.corus.android.ui.components.ToastManager.show(context.getString(muteFeedback(it)))
+                                        fm.corus.android.ui.components.ToastManager.success(context.getString(muteFeedback(it)))
                                         viewModel.setMute(thread, it) {
                                             fm.corus.android.ui.components.ToastManager.show(context.getString(R.string.share_generic_error))
                                         }
@@ -357,7 +357,7 @@ fun ThreadListScreen(
                                     onMuteSheetOpened = viewModel::muteSheetOpened,
                                     pendingMute = pendingMutes[viewModel.currentUserId.orEmpty() to thread.id],
                                     onMute = {
-                                        fm.corus.android.ui.components.ToastManager.show(context.getString(muteFeedback(it)))
+                                        fm.corus.android.ui.components.ToastManager.success(context.getString(muteFeedback(it)))
                                         viewModel.setMute(thread, it) {
                                             fm.corus.android.ui.components.ToastManager.show(context.getString(R.string.share_generic_error))
                                         }
@@ -973,7 +973,9 @@ private fun ThreadRow(
     } else {
         thread.otherUser?.username ?: ""
     }
-    val previewText = if (thread.lastMessageIsSetlistShare) {
+    val previewText = if (thread.lastMessageType == MessageType.VOICE) {
+        stringResource(fm.corus.android.localization.CorusStrings.dm_voice_sent)
+    } else if (thread.lastMessageIsSetlistShare) {
         stringResource(fm.corus.android.localization.CorusStrings.messages_preview_shared_setlist)
     } else thread.lastMessageText
     // In groups, prefix the sender's first name for other people's messages;

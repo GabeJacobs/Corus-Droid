@@ -765,7 +765,7 @@ fun ComposeScreen(
                             // closing (mirrors iOS's top toast). Uses the same
                             // ToastManager the app shows other global confirmations
                             // through, rendered by ToastHost in MainTabScreen.
-                            fm.corus.android.ui.components.ToastManager.show(draftSavedMsg)
+                            fm.corus.android.ui.components.ToastManager.success(draftSavedMsg)
                             leaveAfterExit()
                         }
                     }

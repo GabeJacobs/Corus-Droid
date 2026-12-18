@@ -295,8 +295,9 @@ class NotificationsViewModel @Inject constructor(
     }
 
     /** One-shot "Reply sent" / "Failed to send reply" toast events, consumed by the screen. */
-    private val _replyToastEvents = Channel<String>(Channel.BUFFERED)
-    val replyToastEvents: Flow<String> = _replyToastEvents.receiveAsFlow()
+    data class ReplyNotice(val message: String, val success: Boolean)
+    private val _replyToastEvents = Channel<ReplyNotice>(Channel.BUFFERED)
+    val replyToastEvents: Flow<ReplyNotice> = _replyToastEvents.receiveAsFlow()
 
     /**
      * Client-side set of notification IDs that arrived since the user last
@@ -982,10 +983,10 @@ class NotificationsViewModel @Inject constructor(
                     )
                 } catch (_: Exception) { }
 
-                _replyToastEvents.trySend(context.getString(fm.corus.android.localization.CorusStrings.notifications_toast_reply_sent))
+                _replyToastEvents.trySend(ReplyNotice(context.getString(fm.corus.android.localization.CorusStrings.notifications_toast_reply_sent), success = true))
             } catch (e: Exception) {
                 Log.e("Notifications", "Failed to send reply", e)
-                _replyToastEvents.trySend(context.getString(fm.corus.android.localization.CorusStrings.notifications_toast_reply_failed))
+                _replyToastEvents.trySend(ReplyNotice(context.getString(fm.corus.android.localization.CorusStrings.notifications_toast_reply_failed), success = false))
                 // Restore so the user can retry
                 _replyingToNotification.value = notification
                 _replyPendingSong.value = attachedSong
@@ -1045,10 +1046,10 @@ class NotificationsViewModel @Inject constructor(
                     )
                 } catch (_: Exception) { }
 
-                _replyToastEvents.trySend(context.getString(fm.corus.android.localization.CorusStrings.notifications_toast_reply_sent))
+                _replyToastEvents.trySend(ReplyNotice(context.getString(fm.corus.android.localization.CorusStrings.notifications_toast_reply_sent), success = true))
             } catch (e: Exception) {
                 Log.e("Notifications", "Failed to send GIF reply", e)
-                _replyToastEvents.trySend(context.getString(fm.corus.android.localization.CorusStrings.notifications_toast_reply_failed))
+                _replyToastEvents.trySend(ReplyNotice(context.getString(fm.corus.android.localization.CorusStrings.notifications_toast_reply_failed), success = false))
                 _replyingToNotification.value = notification
             }
             _isSendingReply.value = false

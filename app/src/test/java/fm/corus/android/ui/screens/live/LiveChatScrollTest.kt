@@ -36,6 +36,9 @@ class LiveChatScrollTest {
         val list = compose.onNode(hasScrollToIndexAction())
         list.performScrollToIndex(15)
         val before = compose.onNodeWithText("Room 20", substring = true).fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle { rows.value = (-50..-1).map(::row) + rows.value }
+        compose.onNodeWithText("New messages").assertDoesNotExist()
+        assertEquals(before, compose.onNodeWithText("Room 20", substring = true).fetchSemanticsNode().boundsInRoot.top, .01f)
         compose.runOnIdle { rows.value = rows.value + row(36) }
         val after = compose.onNodeWithText("Room 20", substring = true).fetchSemanticsNode().boundsInRoot.top
         assertEquals("The same message must stay at the same screen position", before, after, .01f)
@@ -43,6 +46,45 @@ class LiveChatScrollTest {
         compose.waitForIdle()
         compose.onNodeWithText("New messages").assertDoesNotExist()
         assertEquals(0f, list.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value(), .01f)
+    }
+
+    @Test fun swipingToOldestRowRequestsHistoryAndKeepsThatRowFixed() {
+        fun row(i: Int) = LiveMessage("row-$i", mapOf(
+            "uid" to "other", "displayName" to "listener", "kind" to "roomTitleChanged", "roomTitle" to "Entry #$i.",
+        ))
+        val rows = mutableStateOf((0..49).map(::row))
+        val loading = mutableStateOf(false)
+        val state = LiveUiState(uid = "me", room = LiveRoom("room", emptyMap()))
+        val vm = mock<LiveViewModel> {
+            on { blockedAuthors } doReturn MutableStateFlow(emptySet())
+            on { blockedAuthorsReady } doReturn MutableStateFlow(true)
+        }
+        compose.setContent { RoomChat(rows.value, state.copy(hasOlderChat = rows.value.size == 50, loadingChatHistory = loading.value), vm, 0, {}, { _, _ -> }, Modifier.height(320.dp)) }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(34)
+        list.performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        org.mockito.kotlin.verify(vm, org.mockito.kotlin.atLeastOnce()).loadOlderChat()
+        val anchor = compose.onNodeWithText("Entry #0.", substring = true)
+        val before = anchor.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        val spinner = compose.onNode(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo,
+            androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate,
+        ))
+        compose.runOnIdle { loading.value = true }
+        val indicator = spinner.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val viewport = list.fetchSemanticsNode().boundsInRoot
+        assertEquals(viewport.center.x, indicator.center.x, 1f)
+        org.junit.Assert.assertTrue(indicator.bottom <= before)
+        org.junit.Assert.assertTrue(indicator.center.y < viewport.top + viewport.height / 6)
+        assertEquals(before, anchor.fetchSemanticsNode().boundsInRoot.top, .01f)
+        compose.runOnIdle {
+            loading.value = false
+            rows.value = (-50..-1).map(::row) + rows.value + row(50)
+        }
+        spinner.assertDoesNotExist()
+        assertEquals(before, anchor.fetchSemanticsNode().boundsInRoot.top, .01f)
+        compose.onNodeWithText("New messages").assertIsDisplayed()
     }
 
     @Test fun sendingWhileReadingReturnsToLatestAndManualReturnResumesFollowing() {
@@ -74,6 +116,30 @@ class LiveChatScrollTest {
         compose.onNodeWithText("New messages").assertDoesNotExist()
         compose.runOnIdle { rows.value = rows.value + row(39) }
         assertEquals(0f, list.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value(), .01f)
+    }
+
+    @Test fun equalSizeWindowSwapsPreserveTheSameRowInBothDirections() {
+        fun row(i: Int) = LiveMessage("row-$i", mapOf(
+            "uid" to "other", "displayName" to "listener", "kind" to "roomTitleChanged",
+            "roomTitle" to "Room $i: " + "a few words ".repeat(i % 3 + 1),
+        ))
+        val rows = mutableStateOf((50 until 1050).map(::row))
+        val state = LiveUiState(uid = "me", room = LiveRoom("room", emptyMap()), hasNewerChat = true)
+        val vm = mock<LiveViewModel> {
+            on { blockedAuthors } doReturn MutableStateFlow(emptySet())
+            on { blockedAuthorsReady } doReturn MutableStateFlow(true)
+        }
+        compose.setContent { RoomChat(rows.value, state, vm, 0, {}, { _, _ -> }, Modifier.height(320.dp)) }
+        val list = compose.onNode(hasScrollToIndexAction())
+        for ((index, first) in listOf(985 to 0, 1 to 50)) {
+            list.performScrollToIndex(index)
+            val id = rows.value[999 - index].id.removePrefix("row-")
+            val anchor = compose.onNodeWithText("Room $id:", substring = true)
+            val y = anchor.fetchSemanticsNode().boundsInRoot.top
+            compose.runOnIdle { rows.value = (first until first + 1000).map(::row) }
+            compose.waitForIdle()
+            assertEquals(y, anchor.fetchSemanticsNode().boundsInRoot.top, .01f)
+        }
     }
 
     @Test fun fiftyMessageWindowRolloverPreservesVisibleRowAndResumesFollowing() {

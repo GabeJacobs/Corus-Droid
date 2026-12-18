@@ -3,8 +3,6 @@ package fm.corus.android.ui.screens.messaging
 import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CancellationException
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,22 +65,17 @@ fun MessageLinkPreviewCard(
     preview: MessageLinkPreview?,
     isFromCurrentUser: Boolean,
     hero: Boolean,
+    onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
     onOpen: (() -> Unit)? = null,
     onOpenSetlist: ((String) -> Unit)? = null,
 ) {
-    val context = LocalContext.current
     if (hero && preview == null) {
         HeroLinkPreviewSkeleton(isFromCurrentUser = isFromCurrentUser, modifier = modifier)
         return
     }
     val resolved = preview ?: return
-    val open = onOpen ?: {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolved.openUrl)))
-        }
-        Unit
-    }
+    val open = onOpen ?: { onOpenUrl(resolved.openUrl) }
     if (resolved.kind == "liveRoom" && onOpen != null) {
         LiveRoomMessageCard(threadId, messageId, resolved, modifier, onOpen, onOpenSetlist)
     } else if (hero) {

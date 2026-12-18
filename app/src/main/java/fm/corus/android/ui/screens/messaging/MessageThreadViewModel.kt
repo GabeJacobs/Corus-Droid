@@ -94,8 +94,10 @@ class MessageThreadViewModel @Inject constructor(
     suspend fun sendVoice(threadId: String, audio: String, clientId: String) {
         check(dmVoiceNotesEnabled)
         val reply = _replyToMessage.value
-        messageRepository.sendVoice(ensureThreadForSend(threadId), audio, clientId,
+        val target = ensureThreadForSend(threadId)
+        messageRepository.sendVoice(target, audio, clientId,
             authRepository.currentUserId ?: error("Not signed in"), reply, reply?.let { replyPreviewText(it, context) })
+        analyticsService.logMessageSent(target, "voice")
         _replyToMessage.compareAndSet(reply, null)
     }
 
@@ -650,6 +652,11 @@ class MessageThreadViewModel @Inject constructor(
      * repeatedly from scroll observation; concurrent and end-of-history calls
      * are ignored. Stable IDs let LazyColumn preserve the visible anchor while
      * the page is appended to its reverse-layout data. */
+    suspend fun quoteContext(id: String): List<CymbalMessage> {
+        val thread = currentThreadId?.takeIf { it.isNotBlank() } ?: return emptyList()
+        return messageRepository.quoteContext(thread, id).takeIf { currentThreadId == thread }.orEmpty()
+    }
+
     fun loadOlderMessages() {
         val threadId = currentThreadId?.takeIf { it.isNotBlank() } ?: return
         if (_isLoadingOlder.value || !_hasMoreMessages.value) return

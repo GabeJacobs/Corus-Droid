@@ -9,7 +9,7 @@
     <string name="chat_mute_always">"항상"</string>
     <string name="chat_muted_hours">"8시간 동안 알림 꺼짐"</string>
     <string name="chat_muted_week">"1주일 동안 알림 꺼짐"</string>
-    <string name="chat_muted_always">"무기한 알림 꺼짐"</string>
+    <string name="chat_muted_always">"알림 꺼짐"</string>
     <string name="chat_unmuted">"알림을 켰습니다"</string>
     <string name="chat_delete">"대화 삭제"</string>
 </resources>

@@ -527,7 +527,7 @@ fun DirectorPageScreen(
                 onSearchQueryChange = { query -> viewModel.searchShareUsers(query) },
                 onSendToUser = { recipient, message ->
                     viewModel.sendDirectorToUser(recipient.id, directorId, directorName ?: "Director", photo, message)
-                    ToastManager.show(sentMsg)
+                    ToastManager.success(sentMsg)
                     showShareSheet = false
                 },
                 onDismiss = { showShareSheet = false },

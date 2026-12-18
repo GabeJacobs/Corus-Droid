@@ -583,6 +583,9 @@ class RemoteConfigService @Inject constructor(
 
     val onboardingTasteMatchEnabled: Boolean
         get() = feedFlag("onboarding_taste_match_enabled")
+    val androidAgeGateEnabled: Boolean
+        get() = flagWithDefault("android_age_gate_enabled", true)
+
     val lagosSignupGateEnabled: Boolean
         get() = flagWithDefault("lagos_signup_gate_enabled", true)
 
@@ -1269,6 +1272,7 @@ class RemoteConfigService @Inject constructor(
             // in-code default keeps the flow dark even before the first fetch.
             "onboarding_club_offer_enabled" to false,
             "onboarding_taste_match_enabled" to false,
+            "android_age_gate_enabled" to true,
             "lagos_signup_gate_enabled" to true,
             "Revised_onboarding_taste_matches" to false,
             "email_otp_auth_enabled" to false,

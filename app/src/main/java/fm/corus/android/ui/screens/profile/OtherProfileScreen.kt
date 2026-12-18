@@ -355,9 +355,9 @@ fun OtherProfileScreen(
                     IconButton(onClick = {
                         val username = profile?.username ?: ""
                         if (!isSubscribedToNotifications) {
-                            ToastManager.show(notifContext.getString(fm.corus.android.R.string.other_profile_toast_will_notify_format, username))
+                            ToastManager.success(notifContext.getString(fm.corus.android.R.string.other_profile_toast_will_notify_format, username))
                         } else {
-                            ToastManager.show(notifContext.getString(fm.corus.android.R.string.other_profile_toast_notifications_off_format, username))
+                            ToastManager.success(notifContext.getString(fm.corus.android.R.string.other_profile_toast_notifications_off_format, username))
                         }
                         viewModel.togglePostNotifications(userId)
                     }) {
@@ -383,7 +383,7 @@ fun OtherProfileScreen(
                         IconButton(onClick = {
                             val username = profile?.username ?: ""
                             val nowFavorite = viewModel.toggleFavorite(userId)
-                            ToastManager.show(
+                            ToastManager.success(
                                 notifContext.getString(
                                     if (nowFavorite) fm.corus.android.R.string.other_profile_toast_favorite_added_format
                                     else fm.corus.android.R.string.other_profile_toast_favorite_removed_format,
@@ -423,7 +423,7 @@ fun OtherProfileScreen(
                                     onClick = {
                                         showMenu = false
                                         val nowFavorite = viewModel.toggleFavorite(userId)
-                                        ToastManager.show(menuContext.getString(if (nowFavorite) fm.corus.android.R.string.other_profile_toast_favorite_added_format else fm.corus.android.R.string.other_profile_toast_favorite_removed_format, profile?.username.orEmpty()))
+                                        ToastManager.success(menuContext.getString(if (nowFavorite) fm.corus.android.R.string.other_profile_toast_favorite_added_format else fm.corus.android.R.string.other_profile_toast_favorite_removed_format, profile?.username.orEmpty()))
                                     },
                                 )
                             }
@@ -1465,7 +1465,7 @@ fun OtherProfileScreen(
                     showFollowingSheet = false
                     val username = profile?.username ?: ""
                     val nowFavorite = viewModel.toggleFavorite(userId)
-                    ToastManager.show(
+                    ToastManager.success(
                         followingSheetContext.getString(
                             if (nowFavorite) fm.corus.android.R.string.other_profile_toast_favorite_added_format
                             else fm.corus.android.R.string.other_profile_toast_favorite_removed_format,
@@ -1548,7 +1548,7 @@ fun OtherProfileScreen(
                     onSearchQueryChange = { query -> viewModel.searchShareUsers(query) },
                     onSendToUser = { recipient, message ->
                         viewModel.sendProfileToUser(recipient.id, p.id, p.username, p.displayName, p.avatarURL, message)
-                        ToastManager.show(sentMsg)
+                        ToastManager.success(sentMsg)
                         showShareSheet = false
                     },
                     onDismiss = { showShareSheet = false },

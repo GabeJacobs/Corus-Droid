@@ -106,7 +106,7 @@ private fun MessageRepository.queueShareWithFeedback(
         },
         onSent = {
             toastId?.let(ToastManager::dismiss)
-            ToastManager.show(context.getString(CorusStrings.share_toast_message_sent))
+            ToastManager.success(context.getString(CorusStrings.share_toast_message_sent))
             onResult?.invoke(true)
         },
         onFailure = { error ->

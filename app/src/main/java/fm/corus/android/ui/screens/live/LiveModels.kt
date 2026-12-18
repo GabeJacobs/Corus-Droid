@@ -330,6 +330,7 @@ internal data class LiveSetup(
     val isPrivate: Boolean = false,
     val publicNotifyFollowers: Boolean = true,
     val publicHostingAllowed: Boolean = false,
+    val freeShow: Boolean = false,
     val notificationMessage: String = "",
     val micTested: Boolean = false,
     val welcome: LiveRecording? = null,

@@ -1111,7 +1111,7 @@ internal fun CommentContentRow(
                     onClick = {
                         showContextMenu = false
                         clipboardManager.setText(AnnotatedString(comment.text))
-                        ToastManager.show(localContextForCopy.getString(fm.corus.android.localization.CorusStrings.thread_copied))
+                        ToastManager.success(localContextForCopy.getString(fm.corus.android.localization.CorusStrings.thread_copied))
                     },
                 )
             }

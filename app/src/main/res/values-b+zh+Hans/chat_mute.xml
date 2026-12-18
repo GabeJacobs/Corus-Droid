@@ -9,7 +9,7 @@
     <string name="chat_mute_always">"始终"</string>
     <string name="chat_muted_hours">"已静音 8 小时"</string>
     <string name="chat_muted_week">"已静音 1 周"</string>
-    <string name="chat_muted_always">"已永久静音"</string>
+    <string name="chat_muted_always">"已静音"</string>
     <string name="chat_unmuted">"已恢复通知"</string>
     <string name="chat_delete">"删除对话"</string>
 </resources>

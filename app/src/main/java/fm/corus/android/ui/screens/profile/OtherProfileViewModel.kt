@@ -1130,12 +1130,12 @@ class OtherProfileViewModel @Inject constructor(
                     userRepository.muteUser(currentUserId, userId)
                     analyticsService.logMuteUser(userId)
                     val message = if (username != null) context.getString(R.string.other_profile_muted_format, username) else context.getString(fm.corus.android.localization.CorusStrings.profile_muted)
-                    ToastManager.update(toastId, message)
+                    ToastManager.update(toastId, message, success = true)
                 } else {
                     userRepository.unmuteUser(currentUserId, userId)
                     analyticsService.logUnmuteUser(userId)
                     val message = if (username != null) context.getString(R.string.other_profile_unmuted_format, username) else context.getString(fm.corus.android.localization.CorusStrings.other_profile_unmuted)
-                    ToastManager.update(toastId, message)
+                    ToastManager.update(toastId, message, success = true)
                 }
             } catch (_: Exception) {
                 _isMuted.value = wasMuted

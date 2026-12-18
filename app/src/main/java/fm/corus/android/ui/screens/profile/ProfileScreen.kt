@@ -1516,7 +1516,7 @@ fun ProfileScreen(
                         recipient.id, currentProfile.id, currentProfile.username,
                         currentProfile.displayName, currentProfile.avatarURL, message,
                     )
-                    ToastManager.show(sentMsg)
+                    ToastManager.success(sentMsg)
                     showShareSheet = false
                 },
                 onDismiss = { showShareSheet = false },

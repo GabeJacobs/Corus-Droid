@@ -42,12 +42,21 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import fm.corus.android.data.remote.recordingSaveChanges
 import kotlinx.coroutines.tasks.await
 
-internal data class LiveChatSnapshot(val messages: List<LiveMessage>, val fromCache: Boolean)
+internal enum class ChatPageDirection { LIVE, PINNED, OLDER, NEWER }
+
+internal data class LiveChatSnapshot(
+    val messages: List<LiveMessage>,
+    val fromCache: Boolean,
+    val olderCursor: DocumentSnapshot? = null,
+    val newest: DocumentSnapshot? = null,
+    val oldest: DocumentSnapshot? = olderCursor,
+)
 internal const val liveRosterRequestTimeoutMs = 4_000L
 
 internal fun Throwable.isLiveRoomNameRejected(): Boolean =
@@ -199,9 +208,31 @@ internal class LiveRepository @Inject constructor(
         return room.takeIf { it.active(serverNow) && membership.number("expiresAt") > serverNow }
     }
 
-    fun messages(id: String): Flow<LiveChatSnapshot> = callbackFlow {
-        val registration = rooms.document(id).collection("messages")
-            .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+    fun messages(id: String): Flow<LiveChatSnapshot> = flow {
+        // Stay on the inexpensive initial query until an arrival would
+        // displace the oldest row. Keep that row as the growth boundary.
+        var previous: LiveChatSnapshot? = null
+        chatPage(id, null, ChatPageDirection.LIVE).takeWhile { page ->
+            val last = previous
+            val displaced = !page.fromCache && last?.olderCursor != null &&
+                page.newest?.id != last.newest?.id && page.oldest?.id != last.oldest?.id
+            if (!displaced && !page.fromCache) previous = page
+            !displaced
+        }.collect { emit(it) }
+        previous?.olderCursor?.let { emitAll(chatPage(id, it, ChatPageDirection.LIVE, 100)) }
+    }
+
+    fun chatPage(
+        id: String, boundary: DocumentSnapshot?, direction: ChatPageDirection, size: Int = 50,
+    ): Flow<LiveChatSnapshot> = callbackFlow {
+        val base = rooms.document(id).collection("messages").orderBy("createdAt", Query.Direction.DESCENDING)
+        val query = when (direction) {
+            ChatPageDirection.LIVE -> (boundary?.let { base.endAt(it) } ?: base).limit(size.toLong())
+            ChatPageDirection.PINNED -> base.startAt(requireNotNull(boundary)).limit(size.toLong())
+            ChatPageDirection.OLDER -> base.startAfter(requireNotNull(boundary)).limit(size.toLong())
+            ChatPageDirection.NEWER -> base.endBefore(requireNotNull(boundary)).limitToLast(size.toLong())
+        }
+        val registration = query
             // Empty cache results cannot confirm an empty room. Include metadata
             // so an identical, server-confirmed result still reaches the UI.
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
@@ -209,6 +240,10 @@ internal class LiveRepository @Inject constructor(
                 else if (snapshot != null) trySend(LiveChatSnapshot(
                     snapshot.documents.asReversed().mapNotNull { doc -> doc.data?.let { LiveMessage(doc.id, it) } },
                     snapshot.metadata.isFromCache,
+                    snapshot.documents.lastOrNull()?.takeIf {
+                        snapshot.size() == size || (direction == ChatPageDirection.LIVE && boundary != null)
+                    },
+                    snapshot.documents.firstOrNull(), snapshot.documents.lastOrNull(),
                 ))
             }
         awaitClose { registration.remove() }
@@ -594,8 +629,24 @@ internal class LiveRepository @Inject constructor(
         val cached = uid?.let { talkStartup.takeAccess(id, session, it) }
         if (auth.currentUser?.uid != uid) throw CancellationException("Live account changed")
         if (cached != null) return cached
-        return functions.getHttpsCallable("corusLiveVoice").call(mapOf("roomId" to id, "voiceSession" to session, "readinessProtocol" to 1, "roomSessionId" to roomSessionId))
-            .await().getData().liveFields().orEmpty()
+        val payload = mapOf("roomId" to id, "voiceSession" to session,
+            "readinessProtocol" to 1, "roomSessionId" to roomSessionId)
+        val result = try {
+            functions.getHttpsCallable("corusLive").call(payload + ("action" to "voiceAccess")).await()
+        } catch (error: FirebaseFunctionsException) {
+            // The old command router checks host privileges before rejecting unknown actions.
+            val oldRouter = when (error.code) {
+                FirebaseFunctionsException.Code.INVALID_ARGUMENT -> error.message == "Unknown action."
+                FirebaseFunctionsException.Code.PERMISSION_DENIED -> error.message == "Host access required." ||
+                    error.message == "This room is controlled by another device."
+                else -> false
+            }
+            if (!oldRouter) throw error
+            if (auth.currentUser?.uid != uid) throw CancellationException("Live account changed")
+            functions.getHttpsCallable("corusLiveVoice").call(payload).await()
+        }
+        if (auth.currentUser?.uid != uid) throw CancellationException("Live account changed")
+        return result.getData().liveFields().orEmpty()
     }
 
     suspend fun gifs(query: String) =

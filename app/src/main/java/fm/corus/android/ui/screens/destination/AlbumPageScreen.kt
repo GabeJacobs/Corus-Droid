@@ -1,5 +1,16 @@
 package fm.corus.android.ui.screens.destination
 
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
+import androidx.compose.ui.platform.LocalConfiguration
+import java.time.DateTimeException
+import java.time.LocalDate
+import java.time.Year
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -490,6 +501,23 @@ fun AlbumPageScreen(
                             },
                         )
                     }
+                    item {
+                        val locale = LocalConfiguration.current.locales[0]
+                        val date = remember(catalog, yearHint, locale) {
+                            albumReleaseLabel(catalog?.releaseDate, catalog?.year ?: yearHint, locale)
+                        }
+                        val count = pluralStringResource(R.plurals.destination_song_count, tracks.size, tracks.size)
+                        val runtime = remember(tracks, locale) {
+                            if (tracks.all { it.durationMs > 0 }) {
+                                albumRuntime(tracks.sumOf { it.durationMs.toLong() }, locale)
+                            } else null
+                        }
+                        Column(Modifier.padding(horizontal = CorusSpacing.lg).padding(top = CorusSpacing.md)) {
+                            if (date != null) Text(date, style = CorusFont.caption, color = CorusColors.Secondary)
+                            Text(listOfNotNull(count, runtime).joinToString(", "),
+                                style = CorusFont.caption, color = CorusColors.Secondary)
+                        }
+                    }
                 }
             }
 
@@ -653,7 +681,7 @@ fun AlbumPageScreen(
                         recipient.id, albumId, title ?: "Album", artistName ?: "", cover,
                         (catalog?.year ?: yearHint)?.toString(), message,
                     )
-                    ToastManager.show(sentMsg)
+                    ToastManager.success(sentMsg)
                     showShareSheet = false
                 },
                 onDismiss = { showShareSheet = false },
@@ -661,4 +689,29 @@ fun AlbumPageScreen(
             )
         }
     }
+}
+
+private fun albumReleaseLabel(raw: String?, year: Int?, locale: Locale): String? {
+    val fallback = year?.toString()
+    return try {
+        when (raw?.length) {
+            4 -> Year.parse(raw).toString()
+            7 -> YearMonth.parse(raw).format(DateTimeFormatter.ofPattern(
+                android.text.format.DateFormat.getBestDateTimePattern(locale, "yMMMM"), locale))
+            10 -> LocalDate.parse(raw).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))
+            else -> fallback
+        }
+    } catch (_: DateTimeException) {
+        fallback
+    }
+}
+
+private fun albumRuntime(milliseconds: Long, locale: Locale): String {
+    val minutes = (milliseconds / 60_000).coerceAtLeast(1)
+    val units = buildList {
+        if (minutes >= 60) add(Measure(minutes / 60, MeasureUnit.HOUR))
+        if (minutes % 60 != 0L) add(Measure(minutes % 60, MeasureUnit.MINUTE))
+    }
+    return MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE)
+        .formatMeasures(*units.toTypedArray())
 }

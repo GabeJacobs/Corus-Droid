@@ -1,9 +1,13 @@
 package fm.corus.android.share
 
 import android.app.Activity
+import javax.inject.Inject
+import fm.corus.android.service.AnalyticsService
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import fm.corus.android.age.startWithAgeGate
+import fm.corus.android.service.RemoteConfigService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -38,8 +42,15 @@ import fm.corus.android.ui.theme.CorusTheme
 @AndroidEntryPoint
 class ShareToCorusActivity : ComponentActivity() {
 
+    @Inject lateinit var remoteConfigService: RemoteConfigService
+    @Inject lateinit var analyticsService: AnalyticsService
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        startWithAgeGate(remoteConfigService, analyticsService, savedInstanceState == null, start = { startCorus() })
+    }
+
+    private fun startCorus() {
 
         val sharedText = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             intent.getStringExtra(Intent.EXTRA_TEXT)

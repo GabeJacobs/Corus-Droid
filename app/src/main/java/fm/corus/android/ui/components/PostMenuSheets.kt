@@ -167,7 +167,7 @@ fun PostMenuSheets(
                 onDismiss = { giftScope.launch { giftSheetState.hide() }.invokeOnCompletion { onGiftPostChange(null) } },
                 onSent = { result ->
                     val giftName = fm.corus.android.data.model.GiftDefinition.from(result.giftType).name(context)
-                    ToastManager.show(context.getString(R.string.gift_sent_named, giftName))
+                    ToastManager.success(context.getString(R.string.gift_sent_named, giftName))
                 },
             )
         }
@@ -367,7 +367,7 @@ fun PostMenuSheets(
                 onDismiss = { onEditCaptionPostChange(null) },
                 onSaved = { _ ->
                     onEditCaptionPostChange(null)
-                    ToastManager.show(captionUpdatedMsg)
+                    ToastManager.success(captionUpdatedMsg)
                     onCaptionSaved()
                 },
             )

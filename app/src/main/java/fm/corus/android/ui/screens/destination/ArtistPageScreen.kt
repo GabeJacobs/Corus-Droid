@@ -937,7 +937,7 @@ fun ArtistPageScreen(
                 onSearchQueryChange = { query -> viewModel.searchShareUsers(query) },
                 onSendToUser = { recipient, message ->
                     viewModel.sendArtistToUser(recipient.id, artistId, artistName ?: "Artist", heroImage, message)
-                    ToastManager.show(sentMsg)
+                    ToastManager.success(sentMsg)
                     showShareSheet = false
                 },
                 onDismiss = { showShareSheet = false },

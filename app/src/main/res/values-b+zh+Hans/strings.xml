@@ -1525,4 +1525,16 @@
     <string name="back_to_explore">"返回探索"</string>
     <string name="show_future_time">请选择未来的开始时间。</string>
     <string name="show_within_two_months">请选择未来两个月内的日期。</string>
+    <string name="onboarding_age_body">"感谢你的到访。你需要年满 13 岁才能创建账户。"</string>
+    <string name="onboarding_age_done">"知道了"</string>
+    <string name="onboarding_age_title">"Corus 面向 13 岁及以上用户"</string>
+    <string name="birthday_title">"你的出生日期是？"</string>
+    <string name="birthday_review">"你的出生日期是%1$s吗？"</string>
+    <string name="birthday_edit">"修改出生日期"</string>
+    <string name="birthday_info">"你的生日不会公开显示。"</string>
+    <string name="birthday_month">"月"</string>
+    <string name="birthday_day">"日"</string>
+    <string name="birthday_year">"年"</string>
+    <string name="birthday_invalid">"请输入有效日期。"</string>
+    <string name="live_open_spotify_to_restore">打开 Spotify 以恢复播放</string>
 </resources>

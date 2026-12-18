@@ -416,8 +416,14 @@ fun CymbalClubOfferScreen(
                     Spacer(modifier = Modifier.height(CorusSpacing.xs))
                 }
 
+                val trial = trialDurationText(context, selectedPackage)
+                val heading = when {
+                    !isOnboarding -> fm.corus.android.localization.CorusStrings.settings_row_join_club
+                    trial != null && hasStoreSubscription == false -> fm.corus.android.localization.CorusStrings.for_you_preview_ended_trial_cta
+                    else -> fm.corus.android.localization.CorusStrings.club_onboarding_heading
+                }
                 Text(
-                    text = if (isOnboarding) stringResource(fm.corus.android.localization.CorusStrings.club_onboarding_heading) else stringResource(fm.corus.android.localization.CorusStrings.settings_row_join_club),
+                    text = stringResource(heading),
                     textAlign = if (isOnboarding) TextAlign.Center else TextAlign.Unspecified,
                     modifier = if (isOnboarding) Modifier.padding(horizontal = CorusSpacing.lg) else Modifier,
                     style = CorusFont.appTitle,
@@ -426,10 +432,6 @@ fun CymbalClubOfferScreen(
 
                 // Post-limit: surface the trial with its duration when available,
                 // otherwise the source's default subtitle ("Remove posting limits").
-                val trial = trialDurationText(
-                    context,
-                    selectedPackage,
-                )
 
                 Spacer(modifier = Modifier.height(CorusSpacing.sm))
 

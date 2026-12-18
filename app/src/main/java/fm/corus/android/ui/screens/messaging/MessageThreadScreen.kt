@@ -45,6 +45,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.HorizontalAlignmentLine
@@ -99,6 +102,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import fm.corus.android.data.local.DMDraftStore
 import fm.corus.android.service.ActiveThreadTracker
 import fm.corus.android.service.CorusFirebaseMessagingService
+import fm.corus.android.service.EntitySegment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -239,6 +243,7 @@ private fun CommunityChatWelcomeDialog(cityName: String, onDismiss: () -> Unit, 
 
 /** Short preview text for the message being replied to. Mirrors iOS replySnippet. */
 internal fun replyPreviewText(msg: CymbalMessage, context: android.content.Context): String {
+    if (msg.type == MessageType.VOICE) return context.getString(fm.corus.android.localization.CorusStrings.dm_voice_title)
     val text = msg.text
     if (!text.isNullOrBlank()) return text.take(100)
     return when (msg.type) {
@@ -717,6 +722,8 @@ private fun BubbleWithReactionBadge(
 }
 
 // Row avatars follow the bubble edge, even when a reaction extends below it.
+private class QuoteRequest(val target: String, val origin: String?)
+
 private val MessageBubbleBottom = HorizontalAlignmentLine(merger = { old, new -> maxOf(old, new) })
 
 /** Returns true when [text] contains only 1-3 emoji (with optional modifiers/ZWJ). */
@@ -835,6 +842,7 @@ fun MessageThreadScreen(
     onNavigateToConcert: (String) -> Unit = {},
     onNavigateToSetlist: (String) -> Unit = {},
     onNavigateToLiveRoom: (String) -> Unit = {},
+    onNavigateToEntity: (segment: String, key: String) -> Unit = { _, _ -> },
     onNavigateToArtist: (artistId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
     onNavigateToAlbum: (albumId: String, title: String?, artist: String?, coverUrl: String?, year: Int?) -> Unit = { _, _, _, _, _ -> },
     onNavigateToDirector: (directorId: String, name: String?, imageUrl: String?) -> Unit = { _, _, _ -> },
@@ -851,11 +859,22 @@ fun MessageThreadScreen(
     }
 
     val nowPlayingManager = viewModel.nowPlayingManager
-    val messages by viewModel.messages.collectAsState()
+    val liveMessages by viewModel.messages.collectAsState()
+    var quoteWindow by remember(threadId) { mutableStateOf<List<CymbalMessage>?>(null) }
+    var quoteReturn by remember(threadId) { mutableStateOf<String?>(null) }
+    val quoteAlpha = remember(threadId) { Animatable(0f) }
+    var quoteHighlight by remember(threadId) { mutableStateOf<String?>(null) }
+    var quoteLoading by remember(threadId) { mutableStateOf(false) }
+    var quoteRequest by remember(threadId) { mutableStateOf<QuoteRequest?>(null) }
+    val messages = quoteWindow ?: liveMessages
+    val voiceMessageIds = remember(messages) {
+        messages.filter { it.type == MessageType.VOICE }.map { it.id }.toSet()
+    }
     val outgoingInsertions by viewModel.outgoingInsertions.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val hasLoadError by viewModel.hasLoadError.collectAsState()
-    val hasMoreMessages by viewModel.hasMoreMessages.collectAsState()
+    val hasMoreLiveMessages by viewModel.hasMoreMessages.collectAsState()
+    val hasMoreMessages = quoteWindow == null && hasMoreLiveMessages
     val isLoadingOlder by viewModel.isLoadingOlder.collectAsState()
     val liveWindowReady by viewModel.liveWindowReady.collectAsState()
     val otherUsername by viewModel.otherUsername.collectAsState()
@@ -922,6 +941,20 @@ fun MessageThreadScreen(
     LaunchedEffect(groupInfo?.cityChatId, liveWindowReady) { if (liveWindowReady && isCityChat) cityWelcome = viewModel.claimCityWelcome() }
     var showGroupInfo by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    // Route catalog links on this stack even if Android App Links are disabled.
+    val openMessageUrl: (String) -> Unit = { url ->
+        val uri = Uri.parse(url)
+        val path = uri.pathSegments
+        val segment = if (uri.scheme?.lowercase() in setOf("http", "https") &&
+            uri.host?.lowercase() in setOf("corus.fm", "www.corus.fm") &&
+            path.size == 2 && path[1].isNotBlank() && '/' !in path[1]
+        ) EntitySegment.from(path[0]) else null
+        if (segment != null) {
+            onNavigateToEntity(segment.segment, path[1])
+        } else {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+        }
+    }
     val draftStore = remember { DMDraftStore(context) }
     val composerUid = viewModel.currentUserId
     // TextFieldValue (not plain String) so we can place the cursor at the end of
@@ -956,13 +989,13 @@ fun MessageThreadScreen(
     var lastObservedNewestId by remember(threadId) { mutableStateOf<String?>(null) }
     var readerFollowingLatest by remember(threadId) { mutableStateOf(true) }
     val incomingTracker = remember(threadId) { IncomingMessageInsertTracker() }
-    val incomingInsertions = remember(messages, liveWindowReady) {
-        val arrivals = incomingTracker.observe(messages, liveWindowReady, viewModel.currentUserId)
+    val incomingInsertions = remember(liveMessages, liveWindowReady) {
+        val arrivals = incomingTracker.observe(liveMessages, liveWindowReady, viewModel.currentUserId)
         if (readerFollowingLatest) arrivals else emptySet()
     }
     var lastPinnedOutgoingId by remember(threadId) { mutableStateOf<String?>(null) }
     SideEffect {
-        val newestId = messages.firstOrNull()?.id
+        val newestId = liveMessages.firstOrNull()?.id
         if (newestId != null && newestId in outgoingInsertions && newestId != lastPinnedOutgoingId) {
             // Apply on the next measure, before even the first small bubble is
             // drawn. A coroutine scroll allows one frame behind the composer.
@@ -982,6 +1015,7 @@ fun MessageThreadScreen(
     var heartBurstMessageId by remember { mutableStateOf<String?>(null) }
     var showGifPicker by remember { mutableStateOf(false) }
     var showVoiceRecorder by remember(threadId) { mutableStateOf(false) }
+    val recordingVoice = showVoiceRecorder && viewModel.dmVoiceNotesEnabled && !isCityChat && editingMessage == null
     var showAttachmentMenu by remember { mutableStateOf(false) }
     var mediaPickerMode by remember { mutableStateOf<PickerMode?>(null) }
     var fullScreenImageUrl by remember { mutableStateOf<String?>(null) }
@@ -1058,8 +1092,8 @@ fun MessageThreadScreen(
         if (reactionTarget != null) keyboardController?.hide()
     }
 
-    LaunchedEffect(messageText.text, editingMessage) {
-        viewModel.setComposerTyping(messageText.text, editingMessage != null)
+    LaunchedEffect(messageText.text, editingMessage, recordingVoice) {
+        viewModel.setComposerTyping(if (recordingVoice) "" else messageText.text, editingMessage != null)
     }
 
     // When an edit begins, focus the composer and raise the keyboard (parity with
@@ -1078,7 +1112,7 @@ fun MessageThreadScreen(
         if (isBlockedGroupAuthor(isGroup, reactionTarget?.fromUserId, groupBlocked)) reactionTarget = null
     }
     LaunchedEffect(replyToMessage) {
-        if (replyToMessage != null) {
+        if (replyToMessage != null && !recordingVoice) {
             composerFocusRequester.requestFocus()
             keyboardController?.show()
         }
@@ -1203,16 +1237,78 @@ fun MessageThreadScreen(
     }
 
     // Keep the newest message pinned to the bottom (reverseLayout: index 0 = bottom).
-    // Keyed on autoScrollKey (newest id + send status), NOT messages.size, so it
-    // also re-pins when the newest bubble changes height in place on a send-status
-    // transition.
-    LaunchedEffect(autoScrollKey(messages)) {
-        val newest = messages.firstOrNull() ?: return@LaunchedEffect
+    LaunchedEffect(threadId, quoteRequest) {
+        val request = quoteRequest ?: return@LaunchedEffect
+        quoteHighlight = null
+        quoteLoading = false
+        val window = try {
+            when {
+                liveMessages.any { it.id == request.target } -> null
+                messages.any { it.id == request.target } -> quoteWindow
+                else -> {
+                    quoteLoading = true
+                    viewModel.quoteContext(request.target)
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            quoteLoading = false
+            ToastManager.show("Couldn’t load message. Try again.")
+            return@LaunchedEffect
+        }
+        quoteLoading = false
+        val target = (window ?: liveMessages).find { it.id == request.target }
+        if (target == null || isBlockedGroupAuthor(isGroup, target.fromUserId, groupBlocked)) {
+            ToastManager.show("Message unavailable")
+            if (request.origin == null) {
+                quoteWindow = null
+                quoteReturn = null
+                listState.requestScrollToItem(0)
+            }
+            return@LaunchedEffect
+        }
+        readerFollowingLatest = false
+        quoteReturn = if (request.origin == null) null else quoteReturn ?: request.origin
+        quoteWindow = window
+        withFrameNanos { }
+        val row = (window ?: liveMessages).indexOfFirst { it.id == target.id }
+        if (row < 0) return@LaunchedEffect
+        val typing = window == null && typerIds.any { it !in groupBlocked }
+        val index = row + if (typing) 2 else 1
+        listState.scrollToItem(index)
+        val layout = listState.layoutInfo
+        val item = layout.visibleItemsInfo.find { it.key == target.id }
+        if (item != null) {
+            listState.scrollToItem(item.index, (item.size - layout.viewportSize.height) / 2)
+        }
+        quoteAlpha.snapTo(0.18f)
+        quoteHighlight = target.id
+        delay(150)
+        quoteAlpha.animateTo(0f, tween(450, easing = LinearOutSlowInEasing))
+        quoteHighlight = null
+    }
+
+    // Follow only the live tail, never a change of historical context.
+    LaunchedEffect(autoScrollKey(liveMessages)) {
+        val newest = liveMessages.firstOrNull() ?: return@LaunchedEffect
         val previousId = lastObservedNewestId
         lastObservedNewestId = newest.id
         if (previousId == null) {
             listState.scrollToItem(0)
             return@LaunchedEffect
+        }
+        if (quoteReturn != null || quoteWindow != null || quoteLoading) {
+            if (newest.id == previousId) return@LaunchedEffect
+            if (newest.fromUserId != viewModel.currentUserId) {
+                unseenIncomingMessageCount += 1
+                return@LaunchedEffect
+            }
+            quoteWindow = null
+            quoteReturn = null
+            quoteRequest = null
+            quoteHighlight = null
+            quoteLoading = false
         }
         if (readerFollowingLatest || newest.fromUserId == viewModel.currentUserId) {
             unseenIncomingMessageCount = 0
@@ -1381,9 +1477,21 @@ fun MessageThreadScreen(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
+        // Drag and fling events reach this connection, but scrollToItem does not.
+        val replyScroll = remember(threadId, listState) {
+            object : NestedScrollConnection {
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (consumed.y + available.y < 0f && !listState.canScrollBackward && quoteWindow == null) {
+                        quoteReturn = null
+                    }
+                    return Offset.Zero
+                }
+            }
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier
+                .nestedScroll(replyScroll)
                 .fillMaxSize()
                 .then(if (liveWindowReady) Modifier else Modifier.alpha(0f)),
             reverseLayout = true,
@@ -1397,7 +1505,7 @@ fun MessageThreadScreen(
                 Spacer(Modifier.height(CorusSpacing.sm))
             }
             val visibleTypers = typerIds.filter { it !in groupBlocked }
-            if (visibleTypers.isNotEmpty()) {
+            if (quoteWindow == null && visibleTypers.isNotEmpty()) {
                 item(key = "typing") {
                     val names = visibleTypers.map { id ->
                         membersById[id]?.let { user ->
@@ -1437,7 +1545,10 @@ fun MessageThreadScreen(
                     incoming = message.id in incomingInsertions,
                     onFinished = { viewModel.finishOutgoingInsertion(message.id) },
                 ) { insertionScale ->
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.fillMaxWidth().background(
+                        if (quoteHighlight == message.id) CorusColors.Accent.copy(alpha = quoteAlpha.value) else Color.Transparent,
+                        RoundedCornerShape(14.dp),
+                    )) {
                         if (shouldShowSeparator(
                                 older?.createdAt,
                                 message.createdAt,
@@ -1467,6 +1578,7 @@ fun MessageThreadScreen(
                             GroupSystemRow(GroupSystemMessages.localize(message.text ?: "", context))
                         } else {
                             MessageBubble(
+                                analytics = viewModel.analyticsService,
                                 message = message,
                                 isFromCurrentUser = mine,
                                 currentUserId = viewModel.currentUserId ?: "",
@@ -1486,6 +1598,8 @@ fun MessageThreadScreen(
                                 showSenderLabel = showSenderLabel,
                                 showAvatar = showAvatar,
                                 replyName = replyName,
+                                quotesVoice = message.replyToMessageId in voiceMessageIds,
+                                onQuoteClick = { id -> quoteRequest = QuoteRequest(id, message.id) },
                                 hideReply = isBlockedGroupAuthor(isGroup, message.replyToUserId, groupBlocked),
                                 blockedGroupAuthors = if (isGroup) groupBlocked else emptySet(),
                                 onSenderTap = { sender?.id?.let { onNavigateToProfile(it) } },
@@ -1524,6 +1638,7 @@ fun MessageThreadScreen(
                                 onNavigateToConcert = onNavigateToConcert,
                                 onNavigateToSetlist = onNavigateToSetlist,
                                 onNavigateToLiveRoom = onNavigateToLiveRoom,
+                                onOpenUrl = openMessageUrl,
                                 onNavigateToArtist = onNavigateToArtist,
                                 onNavigateToAlbum = onNavigateToAlbum,
                                 onNavigateToDirector = onNavigateToDirector,
@@ -1539,7 +1654,7 @@ fun MessageThreadScreen(
             }
             // reverseLayout: last item sits at the chronological start (visual top).
             val hasOpenerIdentity = otherUsername.isNotBlank() || otherDisplayName.isNotBlank()
-            if (!isGroup && messages.isNotEmpty() && !hasMoreMessages && hasOpenerIdentity) {
+            if (quoteWindow == null && !isGroup && messages.isNotEmpty() && !hasMoreMessages && hasOpenerIdentity) {
                 item(key = "thread-opener") {
                     ThreadOpener(
                         username = otherUsername,
@@ -1571,7 +1686,25 @@ fun MessageThreadScreen(
             }
         }
 
-            if (unseenIncomingMessageCount > 0) {
+            if (quoteLoading) {
+                CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).padding(16.dp).size(24.dp))
+            } else if (quoteReturn != null || quoteWindow != null) {
+                Button(
+                    onClick = {
+                        val origin = quoteReturn
+                        if (origin != null) {
+                            quoteRequest = QuoteRequest(origin, null)
+                        } else {
+                            quoteWindow = null
+                            quoteRequest = null
+                            quoteHighlight = null
+                            listState.requestScrollToItem(0)
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(CorusSpacing.md),
+                    colors = ButtonDefaults.buttonColors(containerColor = CorusColors.Accent),
+                ) { Text(if (quoteReturn == null) "Jump to latest" else "Back to reply", color = Color.White) }
+            } else if (unseenIncomingMessageCount > 0) {
                 Button(
                     onClick = {
                         coroutineScope.launch {
@@ -1732,6 +1865,14 @@ fun MessageThreadScreen(
             }
         }
 
+        if (recordingVoice) {
+            HorizontalDivider(color = CorusColors.Divider)
+            key(threadId) {
+                VoiceRecorderBar(analytics = viewModel.analyticsService, onDismiss = { showVoiceRecorder = false }) { data, id ->
+                    viewModel.sendVoice(threadId, data, id)
+                }
+            }
+        } else {
         MentionSuggestionsList(
             users = mentionSuggestions.take(4),
             onSelect = { user ->
@@ -1838,10 +1979,11 @@ fun MessageThreadScreen(
                     }
                     if (viewModel.dmVoiceNotesEnabled && !isCityChat && editingMessage == null) {
                         DropdownMenuItem(
-                            text = { Text("Voice Message") },
+                            text = { Text(androidx.compose.ui.res.stringResource(fm.corus.android.localization.CorusStrings.dm_voice_title)) },
                             leadingIcon = { Icon(Icons.Filled.Mic, contentDescription = null) },
                             onClick = {
                                 showAttachmentMenu = false
+                                keyboardController?.hide()
                                 showVoiceRecorder = true
                             },
                         )
@@ -1988,11 +2130,6 @@ fun MessageThreadScreen(
             }
         }
         }
-    }
-
-    if (showVoiceRecorder && viewModel.dmVoiceNotesEnabled && !isCityChat) {
-        VoiceRecorderDialog(onDismiss = { showVoiceRecorder = false }) { data, id ->
-            viewModel.sendVoice(threadId, data, id)
         }
     }
 
@@ -2113,7 +2250,7 @@ fun MessageThreadScreen(
                 }
             } else null,
             onEdit = if (
-                !isCityChat &&
+                !recordingVoice && !isCityChat &&
                 reactionTarget!!.fromUserId == viewModel.currentUserId &&
                 reactionTarget!!.type == MessageType.TEXT &&
                 (System.currentTimeMillis() - reactionTarget!!.createdAt.time) < EDIT_WINDOW_MS
@@ -2372,6 +2509,7 @@ private fun ActionMenuItem(
 
 @Composable
 private fun MessageBubble(
+    analytics: fm.corus.android.service.AnalyticsService,
     message: CymbalMessage,
     isFromCurrentUser: Boolean,
     currentUserId: String,
@@ -2387,9 +2525,12 @@ private fun MessageBubble(
     showSenderLabel: Boolean = false,
     showAvatar: Boolean = false,
     replyName: String? = null,
+    quotesVoice: Boolean = false,
+    onQuoteClick: (String) -> Unit,
     hideReply: Boolean = false,
     blockedGroupAuthors: Set<String> = emptySet(),
     onSenderTap: () -> Unit = {},
+    onOpenUrl: (String) -> Unit,
     onLongPress: () -> Unit,
     onDoubleTap: () -> Unit,
     onReactionTap: (String) -> Unit,
@@ -2561,7 +2702,7 @@ private fun MessageBubble(
             modifier = Modifier
                 .widthIn(max = 280.dp)
                 .onGloballyPositioned { bubbleCoords = it }
-                .pointerInput(message.id, annotatedText, onMentionTap, onHashtagTap) {
+                .pointerInput(message.id, annotatedText, onMentionTap, onHashtagTap, onOpenUrl) {
                     detectTapGestures(
                         onLongPress = { onLongPress() },
                         onDoubleTap = { onDoubleTap() },
@@ -2587,10 +2728,7 @@ private fun MessageBubble(
                                         when {
                                             mention != null -> onMentionTap(mention.item)
                                             hashtag != null -> onHashtagTap(hashtag.item)
-                                            url != null -> {
-                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url.item))
-                                                context.startActivity(intent)
-                                            }
+                                            url != null -> onOpenUrl(url.item)
                                         }
                                     }
                                 } catch (_: Exception) {}
@@ -2619,8 +2757,13 @@ private fun MessageBubble(
                     val quotedTextColor = if (usesWhiteText) Color.White.copy(alpha = 0.85f)
                                           else CorusColors.Secondary
                     Row(
-                        modifier = if (isLive) Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
-                                   else Modifier.padding(bottom = CorusSpacing.xs),
+                        modifier = Modifier.clickable(
+                            enabled = !hideReply && !message.replyToMessageId.isNullOrEmpty(),
+                            onClickLabel = "Go to original message",
+                        ) { message.replyToMessageId?.let(onQuoteClick) }
+                            .heightIn(min = 44.dp)
+                            .then(if (isLive) Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
+                                  else Modifier.padding(bottom = CorusSpacing.xs)),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Box(
@@ -2639,7 +2782,11 @@ private fun MessageBubble(
                                 )
                             }
                             Text(
-                                text = if (hideReply) stringResource(fm.corus.android.localization.CorusStrings.messaging_blocked_message) else message.replyToText ?: "",
+                                text = when {
+                                    hideReply -> stringResource(fm.corus.android.localization.CorusStrings.messaging_blocked_message)
+                                    quotesVoice -> stringResource(fm.corus.android.localization.CorusStrings.dm_voice_title)
+                                    else -> message.replyToText ?: ""
+                                },
                                 style = CorusFont.caption,
                                 color = quotedTextColor,
                                 maxLines = 1,
@@ -2675,7 +2822,7 @@ private fun MessageBubble(
                     }
                 }
 
-                if (message.type == MessageType.VOICE) VoiceMessagePlayer(message)
+                if (message.type == MessageType.VOICE) VoiceMessagePlayer(message, analytics)
                 if (message.type == MessageType.VIDEO) {
                     Box(
                         modifier = Modifier
@@ -2890,6 +3037,7 @@ private fun MessageBubble(
                         },
                         isFromCurrentUser = isFromCurrentUser,
                         hero = true,
+                        onOpenUrl = onOpenUrl,
                         onOpenSetlist = onNavigateToSetlist,
                         onOpen = when {
                             invite != null -> {
@@ -3707,7 +3855,7 @@ private fun ConversationActions(
     val infoLabel = if (group) CorusStrings.group_info_title else CorusStrings.thread_view_profile
     val removeLabel = stringResource(if (group) CorusStrings.group_leave else R.string.chat_delete)
     fun choose(duration: String) {
-        ToastManager.show(context.getString(muteFeedback(duration)))
+        ToastManager.success(context.getString(muteFeedback(duration)))
         viewModel.changeMute(id, group, duration) { ToastManager.show(context.getString(R.string.share_generic_error)) }
     }
     Box {

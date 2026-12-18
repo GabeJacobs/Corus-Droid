@@ -707,6 +707,21 @@ class MessageRepository @Inject constructor(
         awaitClose { registration.remove() }
     }
 
+    // A bounded, newest-first slice. Never merge this into the continuous paging cache.
+    suspend fun quoteContext(threadId: String, id: String): List<CymbalMessage> {
+        if (id.isBlank() || '/' in id) return emptyList()
+        val collection = firestore.collection("threads").document(threadId).collection("messages")
+        val server = com.google.firebase.firestore.Source.SERVER
+        val target = collection.document(id).get(server).await()
+        if (!target.exists() || target.get("createdAt") == null) return emptyList()
+        val ordered = collection.orderBy("createdAt")
+        val before = ordered.endAt(target).limitToLast(21).get(server)
+        val after = ordered.startAfter(target).limit(20).get(server)
+        return (before.await().documents + after.await().documents).asReversed().mapNotNull { doc ->
+            doc.data?.let { CymbalMessage.fromFirestoreDoc(doc.id, threadId, it) }
+        }
+    }
+
     fun listenToMessages(threadId: String): Flow<List<CymbalMessage>> = callbackFlow {
         val registration = firestore
             .collection("threads")

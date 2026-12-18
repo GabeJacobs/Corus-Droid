@@ -9,7 +9,7 @@
     <string name="chat_mute_always">"Sempre"</string>
     <string name="chat_muted_hours">"Silenciado por 8 horas"</string>
     <string name="chat_muted_week">"Silenciado por 1 semana"</string>
-    <string name="chat_muted_always">"Silenciado por tempo indeterminado"</string>
+    <string name="chat_muted_always">"Silenciado"</string>
     <string name="chat_unmuted">"Notificações reativadas"</string>
     <string name="chat_delete">"Excluir conversa"</string>
 </resources>
