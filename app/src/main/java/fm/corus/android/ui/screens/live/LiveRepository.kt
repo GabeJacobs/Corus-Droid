@@ -47,7 +47,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import fm.corus.android.data.remote.recordingSaveChanges
 import kotlinx.coroutines.tasks.await
 
-internal data class LiveChatSnapshot(val messages: List<LiveMessage>, val fromCache: Boolean)
+internal data class LiveChatSnapshot(
+    val messages: List<LiveMessage>,
+    val fromCache: Boolean,
+    val olderCursor: DocumentSnapshot? = null,
+)
 internal const val liveRosterRequestTimeoutMs = 4_000L
 
 internal fun Throwable.isLiveRoomNameRejected(): Boolean =
@@ -199,9 +203,16 @@ internal class LiveRepository @Inject constructor(
         return room.takeIf { it.active(serverNow) && membership.number("expiresAt") > serverNow }
     }
 
-    fun messages(id: String): Flow<LiveChatSnapshot> = callbackFlow {
-        val registration = rooms.document(id).collection("messages")
-            .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+    fun messages(id: String): Flow<LiveChatSnapshot> = chatPage(id, null, false)
+
+    fun chatPage(id: String, boundary: DocumentSnapshot?, head: Boolean): Flow<LiveChatSnapshot> = callbackFlow {
+        val base = rooms.document(id).collection("messages").orderBy("createdAt", Query.Direction.DESCENDING)
+        val query = when {
+            boundary == null -> base.limit(50)
+            head -> base.endAt(boundary)
+            else -> base.startAfter(boundary).limit(50)
+        }
+        val registration = query
             // Empty cache results cannot confirm an empty room. Include metadata
             // so an identical, server-confirmed result still reaches the UI.
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
@@ -209,6 +220,7 @@ internal class LiveRepository @Inject constructor(
                 else if (snapshot != null) trySend(LiveChatSnapshot(
                     snapshot.documents.asReversed().mapNotNull { doc -> doc.data?.let { LiveMessage(doc.id, it) } },
                     snapshot.metadata.isFromCache,
+                    snapshot.documents.lastOrNull()?.takeIf { snapshot.size() == 50 },
                 ))
             }
         awaitClose { registration.remove() }

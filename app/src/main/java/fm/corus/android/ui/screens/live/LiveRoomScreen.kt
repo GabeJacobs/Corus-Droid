@@ -2510,6 +2510,15 @@ internal fun RoomChat(
                 } else if (scrolling) followLatest = false
             }
     }
+    // In reverse layout history is appended at the high-index end.
+    // Stable item keys keep the visible row and its pixel offset intact.
+    LaunchedEffect(list, vm) {
+        snapshotFlow {
+            val layout = list.layoutInfo
+            list.isScrollInProgress && list.firstVisibleItemIndex > 0 &&
+                (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) >= layout.totalItemsCount - 4
+        }.collect { if (it) vm.loadOlderChat() }
+    }
     val haptics = LocalHapticFeedback.current
     val hapticView = LocalView.current
     val openOptions by rememberUpdatedState(options)
@@ -2520,7 +2529,7 @@ internal fun RoomChat(
     LaunchedEffect(rows.map { it.id }, state.chatOutbox.entries.keys) {
         val ids = rows.mapTo(mutableSetOf()) { it.id }
         val sent = (state.chatOutbox.entries.keys - knownSends).isNotEmpty()
-        val arrived = knownIDs?.let { previous -> ids.any { it !in previous } } == true
+        val arrived = knownIDs?.let { previous -> rows.lastOrNull()?.id?.let { it !in previous } == true } == true
         val initial = knownIDs == null
         knownIDs = ids
         knownSends = state.chatOutbox.entries.keys.toSet()
@@ -2762,6 +2771,14 @@ internal fun RoomChat(
                     }
                 }
             }
+        }
+        if (state.loadingChatHistory && !followLatest) {
+            CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
+                    .background(CorusColors.CardBackground, CircleShape).padding(6.dp).size(16.dp),
+                color = CorusColors.Secondary,
+                strokeWidth = 2.dp,
+            )
         }
         if (hasNewMessages) {
             TextButton(

@@ -60,6 +60,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import com.google.firebase.firestore.DocumentSnapshot
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -151,6 +153,7 @@ internal data class LiveUiState(
     val incomingHearts: Long = 0,
     val messages: List<LiveMessage> = emptyList(),
     val hasLoadedMessages: Boolean = false,
+    val loadingChatHistory: Boolean = false,
     val messagesFromCache: Boolean = true,
     val staffMessages: List<LiveMessage> = emptyList(),
     val pendingLikeNotice: PendingLiveLikeNotice? = null,
@@ -270,7 +273,7 @@ internal data class LiveUiState(
             it.createdAt > message.createdAt || (it.createdAt == message.createdAt && it.id > message.id)
         }
         val updated = messages.toMutableList().apply { add(if (index < 0) size else index, message) }
-        return copy(messages = updated.takeLast(100))
+        return copy(messages = updated)
     }
 
     fun confirmsReaction(messageId: String, emoji: String, userId: String, active: Boolean): Boolean {
@@ -3026,6 +3029,7 @@ internal class LiveViewModel @Inject constructor(
         receivedMessages = emptyList()
         roomJobs.forEach(Job::cancel)
         roomJobs.clear()
+        nextChatPage = null
         queueEditEpoch++
         queueUpdateJob?.cancel()
         queueSaveTail = null
@@ -3036,7 +3040,7 @@ internal class LiveViewModel @Inject constructor(
             copy(
                 room = room, ended = null, endedReviewUserId = null, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(),
                 recoverableHostRoom = null, recoverableGuestDJRoom = null,
-                muted = false, chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, staffMessages = emptyList(),
+                muted = false, chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, staffMessages = emptyList(),
                 listenerCount = 0, peopleCount = null, membership = emptyMap(), audioError = null, spotifyUnavailableRevision = null,
                 queueUpdating = false, queuePreview = null, queuePreviewVersion = null,
                 welcomePlaying = welcome != null, welcomeProgress = null,
@@ -3079,6 +3083,51 @@ internal class LiveViewModel @Inject constructor(
                 refreshReactionPresentation(id)
             }
         }
+    }
+
+    private var nextChatPage: (() -> Unit)? = null
+
+    fun loadOlderChat() {
+        nextChatPage?.invoke()
+    }
+
+    private fun chatHistory(id: String) = channelFlow {
+        val pages = mutableListOf<LiveChatSnapshot>()
+        var requestedPage = 0
+        var headJob: Job? = null
+        fun watch(index: Int, boundary: DocumentSnapshot? = null): Job = launch {
+            val source = if (boundary == null) repository.messages(id) else repository.chatPage(id, boundary, index == 0)
+            source.onStart {
+                if (boundary == null && state.value.room?.id == id) {
+                    update { copy(hasLoadedMessages = false, messagesFromCache = true) }
+                }
+            }.retryLiveBackground("room chat").collect { page ->
+                if (state.value.room?.id != id) return@collect
+                if (page.fromCache && (boundary != null || pages.isNotEmpty() || page.messages.isEmpty())) return@collect
+                if (index == pages.size) pages.add(page) else pages[index] = page
+                if (!page.fromCache && index == requestedPage) {
+                    if (index > 0) update { copy(loadingChatHistory = false) }
+                    nextChatPage = page.olderCursor?.let { cursor ->
+                        {
+                            nextChatPage = null
+                            requestedPage = index + 1
+                            update { copy(loadingChatHistory = true) }
+                            // Keep incoming messages from shifting the page boundary.
+                            if (index == 0) {
+                                headJob?.cancel()
+                                headJob = watch(0, cursor)
+                            }
+                            watch(index + 1, cursor)
+                            Unit
+                        }
+                    }
+                }
+                // A deletion can pull the next page’s first row into the preceding query.
+                val rows = pages.asReversed().flatMap { it.messages }.distinctBy { it.id }
+                send(LiveChatSnapshot(rows, pages.first().fromCache))
+            }
+        }
+        headJob = watch(0)
     }
 
     private fun observe(id: String) {
@@ -3164,10 +3213,7 @@ internal class LiveViewModel @Inject constructor(
         }
         roomJobs += viewModelScope.launch {
             val knownAuthors = mutableMapOf<String, LivePerson?>()
-            repository.messages(id).onStart {
-                // A retry must keep known comments while awaiting confirmation.
-                if (state.value.room?.id == id) update { copy(hasLoadedMessages = false, messagesFromCache = true) }
-            }.retryLiveBackground("room chat").collectLatest { snapshot ->
+            chatHistory(id).collectLatest { snapshot ->
                 if (state.value.room?.id != id) return@collectLatest
                 if (snapshot.fromCache && snapshot.messages.isEmpty()) return@collectLatest
                 if (!snapshot.fromCache) update { copy(hasLoadedMessages = true) }
@@ -4089,7 +4135,7 @@ internal class LiveViewModel @Inject constructor(
         listeningSession = null
         resetRoom()
         update {
-            copy(room = null, ended = ended, endedReviewUserId = reviewUserId, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(), chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, staffMessages = emptyList(),
+            copy(room = null, ended = ended, endedReviewUserId = reviewUserId, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(), chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, staffMessages = emptyList(),
                 audioReady = false, audioError = null, spotifyUnavailableRevision = null,
                 welcomePlaying = false, welcomeProgress = null,
                 micEnabled = false, voiceLevels = emptyMap(),
@@ -4114,6 +4160,7 @@ internal class LiveViewModel @Inject constructor(
         djRequestFeedbackExpiry = null
         roomJobs.forEach(Job::cancel)
         roomJobs.clear()
+        nextChatPage = null
         hostRecords?.cancel()
         playbackJobs.cancel()
         voiceJob?.cancel()
