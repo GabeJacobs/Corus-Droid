@@ -178,11 +178,41 @@ class LiveChatRecoveryTest {
         }
     }
 
+    @Test fun immediateCancellationDuringReturnDoesNotEndChatObserver() = runTest {
+        val cursor = mock<DocumentSnapshot>()
+        fun snapshot(id: String) = LiveChatSnapshot(
+            listOf(LiveMessage(id, mapOf("uid" to "a", "text" to id, "createdAt" to 1L))),
+            false, cursor, cursor,
+        )
+        val initial = MutableStateFlow(snapshot("entry"))
+        val resumed = MutableStateFlow(snapshot("caught-up"))
+        // Like Main.immediate on the device, cancel the final history watch
+        // synchronously, before the replacement live watch is launched.
+        withChat(initial, immediate = true) { vm, repository, state ->
+            whenever(repository.chatPage("room", cursor, ChatPageDirection.PINNED, 1)).thenReturn(initial)
+            whenever(repository.chatPage("room", cursor, ChatPageDirection.OLDER)).thenReturn(MutableStateFlow(snapshot("older")))
+            whenever(repository.chatPage("room", null, ChatPageDirection.LIVE, 100)).thenReturn(resumed)
+            repeat(2) {
+                vm.loadOlderChat()
+                runCurrent()
+                assertEquals("older", state.value.messages.first().id)
+                vm.followChat(true)
+                runCurrent()
+                assertEquals("Exactly one live listener must survive", 1, resumed.subscriptionCount.value)
+                resumed.value = snapshot("arrival-$it")
+                runCurrent()
+                assertEquals("arrival-$it", state.value.messages.last().id)
+            }
+        }
+        assertEquals(0, resumed.subscriptionCount.value)
+    }
+
     private suspend fun TestScope.withChat(
         messages: kotlinx.coroutines.flow.Flow<LiveChatSnapshot>,
+        immediate: Boolean = false,
         check: suspend (LiveViewModel, LiveRepository, MutableStateFlow<LiveUiState>) -> Unit,
     ) {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        Dispatchers.setMain(if (immediate) UnconfinedTestDispatcher(testScheduler) else StandardTestDispatcher(testScheduler))
         val repository = mock<LiveRepository> {
             on { songSavesChanged } doReturn SongSaveChanges().events
             on { observeRecordingSaveChanges(org.mockito.kotlin.any()) } doReturn kotlinx.coroutines.flow.emptyFlow()

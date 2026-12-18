@@ -56,6 +56,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -3228,6 +3229,10 @@ internal class LiveViewModel @Inject constructor(
             }
         }
         live = startLive()
+        // On Main.immediate the last page job can finish synchronously
+        // during resumeChat. Keep the producer alive across that gap so
+        // the new live listener belongs to an active scope until room exit.
+        awaitCancellation()
     }
 
     private fun observe(id: String) {
