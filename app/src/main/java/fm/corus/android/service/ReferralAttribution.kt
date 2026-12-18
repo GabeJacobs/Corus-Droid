@@ -50,6 +50,10 @@ object ReferralAttribution {
             sdk.subscribeForDeepLink { result ->
                 if (!enabled) return@subscribeForDeepLink
                 val link = result.deepLink
+                if (result.status == DeepLinkResult.Status.FOUND && link?.deepLinkValue == "group_invite") {
+                    scope.launch { GroupInvite.attributed(app, link.getStringValue("deep_link_sub1"), link.isDeferred == true) }
+                    return@subscribeForDeepLink
+                }
                 val code =
                     if (result.status == DeepLinkResult.Status.FOUND && link != null)
                         ReferralLinks.attribution(

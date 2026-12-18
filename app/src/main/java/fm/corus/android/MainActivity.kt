@@ -68,8 +68,12 @@ class MainActivity : ComponentActivity() {
 
     private fun startCorus(needsBirthday: Boolean) {
         startedCorus = true
+        fm.corus.android.service.GroupInvite.restore(this)
         fm.corus.android.service.ReferralAttribution.collectLauncher(this)
-        intent.data?.let { fm.corus.android.service.ReferralService.capture(this, it.toString()) }
+        intent.data?.let {
+            if (fm.corus.android.service.GroupInvite.capture(this, it)) intent.data = null
+            else fm.corus.android.service.ReferralService.capture(this, it.toString())
+        }
         fm.corus.android.service.ReferralAttribution.handle(intent)
         fm.corus.android.service.ReferralService.readInstallReferrer(this)
         lifecycleScope.launch {
@@ -154,7 +158,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (!startedCorus) return
-        intent.data?.let { fm.corus.android.service.ReferralService.capture(this, it.toString()) }
+        intent.data?.let {
+            if (fm.corus.android.service.GroupInvite.capture(this, it)) intent.data = null
+            else fm.corus.android.service.ReferralService.capture(this, it.toString())
+        }
         fm.corus.android.service.ReferralAttribution.handle(intent)
         handleAudiomackAuthRedirect(intent)
         handleSpotifyAuthRedirect(intent)

@@ -1239,6 +1239,38 @@ internal fun LiveProviderButton(
 }
 
 @Composable
+internal fun GroupInviteJoinSheet(name: String, avatarURLs: List<String>, close: () -> Unit, join: () -> Unit) {
+    LiveSheet(
+        title = "Join this group chat?",
+        close = close,
+        showCloseButton = true,
+        horizontalContentPadding = 16.dp,
+    ) {
+        Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp)) {
+            if (avatarURLs.isEmpty()) {
+                Box(
+                    Modifier.size(56.dp).clip(CircleShape).background(CorusColors.Text.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LiveText(name.take(name.offsetByCodePoints(0, 1)).uppercase(),
+                        CorusFont.body.copy(fontWeight = FontWeight.Bold), CorusColors.Text)
+                }
+            } else {
+                fm.corus.android.ui.screens.messaging.GroupAvatarLayout(avatarURLs.size, 56.dp) { index, size ->
+                    fm.corus.android.ui.components.UserAvatarView(avatarURL = avatarURLs[index], size = size)
+                }
+            }
+        }
+        LiveInviteMessage(name, name)
+        LivePrimary("Join", onClick = join)
+        TextButton(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+            LiveText(stringResource(R.string.live_dj_invitation_decline), CorusFont.body.copy(fontWeight = FontWeight.Bold),
+                CorusColors.Secondary)
+        }
+    }
+}
+
+@Composable
 internal fun LiveRoomJoinSheet(
     prompt: DeepLinkDestination.LiveRoom,
     room: LiveRoom?,

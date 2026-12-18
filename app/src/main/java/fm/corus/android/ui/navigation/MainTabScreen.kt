@@ -445,6 +445,10 @@ fun MainTabScreen(
         }
     }
     val notificationDestination = pendingNotificationDestination?.collectAsState()?.value
+    fm.corus.android.service.GroupInvite.Handler { threadId ->
+        selectedTab = CorusTab.MESSAGES
+        messagesNavController.navigate(MessageThreadRoute(threadId, "")) { launchSingleTop = true }
+    }
     val liveLinkReady = notificationDestination is DeepLinkDestination.LiveRoom && liveState.accessResolved
     LaunchedEffect(notificationDestination, liveLinkReady) {
         if (notificationDestination == null) return@LaunchedEffect

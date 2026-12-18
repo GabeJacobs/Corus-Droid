@@ -224,6 +224,7 @@ class AuthViewModel @Inject constructor(
         // Suppress auth-state changes while account deletion is in progress
         if (_isDeletingAccount.value) return
 
+        if (lastAuthUid != null && lastAuthUid != user?.uid) fm.corus.android.service.GroupInvite.clear(context)
         if (lastAuthUid != user?.uid) fm.corus.android.service.ReferralService.reset()
         if (user == null) {
             unreadCountsRepository.stop()

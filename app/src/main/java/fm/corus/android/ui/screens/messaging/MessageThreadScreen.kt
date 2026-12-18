@@ -495,36 +495,31 @@ internal fun StackedGroupAvatar(
     members: List<fm.corus.android.data.model.CymbalUser>,
     size: androidx.compose.ui.unit.Dp,
 ) {
-    val inner = size * 0.66f
-    when {
-        members.isEmpty() -> Box(
-            modifier = Modifier.size(size).clip(CircleShape).background(CorusColors.CardBackground)
+    GroupAvatarLayout(members.size, size) { index, diameter ->
+        val u = members[index]
+        UserAvatarView(
+            avatarURL = u.avatarURL, avatarThumbURL = u.avatarThumbURL,
+            displayName = u.displayName, username = u.username, size = diameter,
         )
-        members.size == 1 -> {
-            val u = members[0]
-            UserAvatarView(
-                avatarURL = u.avatarURL, avatarThumbURL = u.avatarThumbURL,
-                displayName = u.displayName, username = u.username, size = size,
-            )
-        }
-        else -> Box(modifier = Modifier.size(size)) {
-            val a = members[0]
-            val b = members[1]
-            Box(modifier = Modifier.align(Alignment.TopStart)) {
-                UserAvatarView(
-                    avatarURL = a.avatarURL, avatarThumbURL = a.avatarThumbURL,
-                    displayName = a.displayName, username = a.username, size = inner,
-                )
-            }
+    }
+}
+
+@Composable
+internal fun GroupAvatarLayout(
+    count: Int,
+    size: androidx.compose.ui.unit.Dp,
+    avatar: @Composable (Int, androidx.compose.ui.unit.Dp) -> Unit,
+) {
+    val inner = size * 0.66f
+    when (count) {
+        0 -> Box(Modifier.size(size).clip(CircleShape).background(CorusColors.CardBackground))
+        1 -> avatar(0, size)
+        else -> Box(Modifier.size(size)) {
+            Box(Modifier.align(Alignment.TopStart)) { avatar(0, inner) }
             Box(
-                modifier = Modifier.align(Alignment.BottomEnd)
+                Modifier.align(Alignment.BottomEnd)
                     .clip(CircleShape).background(CorusColors.Background).padding(1.dp)
-            ) {
-                UserAvatarView(
-                    avatarURL = b.avatarURL, avatarThumbURL = b.avatarThumbURL,
-                    displayName = b.displayName, username = b.username, size = inner,
-                )
-            }
+            ) { avatar(1, inner) }
         }
     }
 }
@@ -3848,6 +3843,7 @@ private fun ConversationActions(
     val thread = row?.thread?.takeIf { it.id == id } ?: return
     if (!thread.cityChatId.isNullOrBlank() || thread.isGroup != group) return
     var expanded by remember(id) { mutableStateOf(false) }
+    var sharingInvite by remember(id) { mutableStateOf(false) }
     var choosing by remember(id) { mutableStateOf(false) }
     var removing by remember(id) { mutableStateOf(false) }
     var busy by remember(id) { mutableStateOf(false) }
@@ -3867,6 +3863,10 @@ private fun ConversationActions(
                 text = { Text(stringResource(infoLabel)) },
                 onClick = { expanded = false; onInfo() },
             )
+            if (group) DropdownMenuItem(
+                text = { Text("Share invite link", style = CorusFont.body) },
+                onClick = { expanded = false; sharingInvite = true },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(if (muted) R.string.chat_mute_undo else R.string.chat_mute_action)) },
                 onClick = { expanded = false; if (muted) choose("off") else choosing = true },
@@ -3878,6 +3878,7 @@ private fun ConversationActions(
             )
         }
     }
+    if (sharingInvite) GroupInviteLinkSheet(id) { sharingInvite = false }
     if (choosing) ConversationMuteSheet(group, { choosing = false }, ::choose, viewModel::muteSheetOpened)
     if (removing) AlertDialog(
         onDismissRequest = { removing = false },
