@@ -96,6 +96,43 @@ class LiveChatRecoveryTest {
         }
     }
 
+    @Test fun returningToLiveCancelsPendingHistoryAndKeepsFollowing() = runTest {
+        val cursors = mutableMapOf<Int, DocumentSnapshot>()
+        fun cursor(n: Int) = cursors.getOrPut(n) { mock { on { id } doReturn "m$n" } }
+        fun page(first: Int, last: Int) = LiveChatSnapshot(
+            (first..last).map { LiveMessage("m$it", mapOf("uid" to "a", "createdAt" to it.toLong(), "text" to "Message $it")) },
+            false, cursor(first), cursor(last),
+        )
+        val live = MutableStateFlow(page(101, 150))
+        withChat(live) { vm, repository, state ->
+            val pinned = MutableStateFlow(live.value)
+            val history = MutableStateFlow(page(51, 100))
+            val delayed = MutableStateFlow(LiveChatSnapshot(emptyList(), true))
+            whenever(repository.chatPage("room", cursor(150), ChatPageDirection.PINNED)).thenReturn(pinned)
+            whenever(repository.chatPage("room", cursor(101), ChatPageDirection.OLDER)).thenReturn(history)
+            whenever(repository.chatPage("room", cursor(51), ChatPageDirection.OLDER)).thenReturn(delayed)
+            whenever(repository.chatPage("room", null, ChatPageDirection.LIVE, 100)).thenReturn(live)
+            vm.loadOlderChat()
+            runCurrent()
+            vm.loadOlderChat()
+            live.value = page(52, 151)
+            runCurrent()
+            assertTrue(state.value.loadingChatHistory)
+            assertTrue(state.value.hasNewerChat)
+            assertFalse(state.value.needsNewerChatPage)
+            assertEquals("m150", state.value.messages.last().id)
+            vm.followChat(true)
+            runCurrent()
+            assertEquals("m151", state.value.messages.last().id)
+            assertFalse(state.value.loadingChatHistory)
+            assertEquals(0, delayed.subscriptionCount.value)
+            delayed.value = page(1, 50)
+            live.value = page(53, 152)
+            runCurrent()
+            assertEquals((53..152).map { "m$it" }, state.value.messages.map { it.id })
+        }
+    }
+
     @Test fun pagesAreReleasedOnBothEdgesAndFollowingRestoresOneHundred() = runTest {
         val cursors = mutableMapOf<Int, DocumentSnapshot>()
         fun cursor(n: Int) = cursors.getOrPut(n) { mock { on { id } doReturn "m$n" } }
@@ -123,6 +160,7 @@ class LiveChatRecoveryTest {
             runCurrent()
             assertTrue(state.value.hasNewerChat)
             for (last in 1050..1150 step 50) {
+                assertTrue(state.value.needsNewerChatPage)
                 val newer = MutableStateFlow(page(last - 49, last))
                 whenever(repository.chatPage("room", cursor(last - 50), ChatPageDirection.NEWER)).thenReturn(newer)
                 vm.loadNewerChat()
@@ -130,6 +168,7 @@ class LiveChatRecoveryTest {
                 assertEquals((last - 999..last).map { "m$it" }, state.value.messages.map { it.id })
             }
             assertFalse(state.value.hasNewerChat)
+            assertFalse(state.value.needsNewerChatPage)
             assertEquals(0, history.last().subscriptionCount.value)
             whenever(repository.chatPage("room", null, ChatPageDirection.LIVE, 100)).thenReturn(live)
             vm.followChat(true)

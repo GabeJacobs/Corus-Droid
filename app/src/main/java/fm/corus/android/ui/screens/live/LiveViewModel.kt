@@ -156,6 +156,7 @@ internal data class LiveUiState(
     val loadingChatHistory: Boolean = false,
     val hasOlderChat: Boolean = false,
     val hasNewerChat: Boolean = false,
+    val needsNewerChatPage: Boolean = false,
     val messagesFromCache: Boolean = true,
     val staffMessages: List<LiveMessage> = emptyList(),
     val pendingLikeNotice: PendingLiveLikeNotice? = null,
@@ -3052,7 +3053,7 @@ internal class LiveViewModel @Inject constructor(
             copy(
                 room = room, ended = null, endedReviewUserId = null, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(),
                 recoverableHostRoom = null, recoverableGuestDJRoom = null,
-                muted = false, chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, hasOlderChat = false, hasNewerChat = false, staffMessages = emptyList(),
+                muted = false, chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, hasOlderChat = false, hasNewerChat = false, needsNewerChatPage = false, staffMessages = emptyList(),
                 listenerCount = 0, peopleCount = null, membership = emptyMap(), audioError = null, spotifyUnavailableRevision = null,
                 queueUpdating = false, queuePreview = null, queuePreviewVersion = null,
                 welcomePlaying = welcome != null, welcomeProgress = null,
@@ -3116,14 +3117,30 @@ internal class LiveViewModel @Inject constructor(
         var pending: Page? = null
         var pinned = false
         var latest: String? = null
+        var livePageIds = emptySet<String>()
         var older: DocumentSnapshot? = null
         var live: Job? = null
         var waitingForLive = false
 
+        // A new comment warrants a badge, but only a full gap needs a
+        // forward page. With overlap, reaching the bottom can rejoin live
+        // directly, even if an older request is still in flight.
+        fun updateChatEdges() {
+            val head = pages.firstOrNull()?.data?.newest?.id
+            val newer = pinned && head != latest
+            update {
+                copy(
+                    loadingChatHistory = pending != null,
+                    hasOlderChat = older != null,
+                    hasNewerChat = newer,
+                    needsNewerChatPage = newer && head !in livePageIds,
+                )
+            }
+        }
+
         suspend fun publish() {
             val rows = pages.asReversed().flatMap { it.data?.messages.orEmpty() }.distinctBy { it.id }
-            val newer = pinned && pages.firstOrNull()?.data?.newest?.id != latest
-            update { copy(loadingChatHistory = pending != null, hasOlderChat = older != null, hasNewerChat = newer) }
+            updateChatEdges()
             send(LiveChatSnapshot(rows, pages.firstOrNull()?.data?.fromCache == true))
         }
 
@@ -3172,9 +3189,10 @@ internal class LiveViewModel @Inject constructor(
                 if (data.fromCache && (pages.isNotEmpty() || data.messages.isEmpty() || waitingForLive)) return@collect
                 waitingForLive = false
                 latest = data.newest?.id
+                livePageIds = data.messages.takeLast(50).mapTo(mutableSetOf()) { it.id }
                 if (browsingChat && pages.firstOrNull()?.data?.newest?.id != latest) pin()
                 if (pinned) {
-                    update { copy(hasNewerChat = pages.first().data?.newest?.id != latest) }
+                    updateChatEdges()
                 } else {
                     pages.clear()
                     pages.add(Page(data.messages.size.coerceAtLeast(1), data))
@@ -3185,7 +3203,7 @@ internal class LiveViewModel @Inject constructor(
         }
 
         nextChatPage = page@{ newer ->
-            if (pending != null || (newer && !state.value.hasNewerChat)) return@page
+            if (pending != null || (newer && !state.value.needsNewerChatPage)) return@page
             val cursor = (if (newer) pages.firstOrNull()?.data?.newest else older) ?: return@page
             browsingChat = true
             pin()
@@ -3204,7 +3222,7 @@ internal class LiveViewModel @Inject constructor(
                 pinned = false
                 older = null
                 receivedMessages = receivedMessages.takeLast(100)
-                update { copy(messages = messages.takeLast(100), loadingChatHistory = false, hasNewerChat = false, hasOlderChat = false) }
+                update { copy(messages = messages.takeLast(100), loadingChatHistory = false, hasNewerChat = false, needsNewerChatPage = false, hasOlderChat = false) }
                 waitingForLive = true
                 live = startLive(resuming = true)
             }
@@ -4234,7 +4252,7 @@ internal class LiveViewModel @Inject constructor(
         listeningSession = null
         resetRoom()
         update {
-            copy(room = null, ended = ended, endedReviewUserId = reviewUserId, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(), chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, hasOlderChat = false, hasNewerChat = false, staffMessages = emptyList(),
+            copy(room = null, ended = ended, endedReviewUserId = reviewUserId, minimized = false, pendingChatEnabled = null, pendingChatReactions = emptyMap(), chatOutbox = LiveChatOutbox(), messages = emptyList(), hasLoadedMessages = false, loadingChatHistory = false, hasOlderChat = false, hasNewerChat = false, needsNewerChatPage = false, staffMessages = emptyList(),
                 audioReady = false, audioError = null, spotifyUnavailableRevision = null,
                 welcomePlaying = false, welcomeProgress = null,
                 micEnabled = false, voiceLevels = emptyMap(),

@@ -119,6 +119,37 @@ class LiveChatScrollTest {
         compose.onNodeWithText("New messages").assertIsDisplayed()
     }
 
+    @Test fun returningToBottomWithArrivalsAfterHistoryResumesWithoutButton() {
+        fun row(i: Int) = LiveMessage("row-$i", mapOf(
+            "uid" to "other", "kind" to "roomTitleChanged", "roomTitle" to "Entry #$i.",
+        ))
+        val rows = mutableStateOf((50..99).map(::row))
+        val state = mutableStateOf(LiveUiState(uid = "me", room = LiveRoom("room", emptyMap())))
+        val vm = mock<LiveViewModel> {
+            on { blockedAuthors } doReturn MutableStateFlow(emptySet())
+            on { blockedAuthorsReady } doReturn MutableStateFlow(true)
+        }
+        compose.setContent { RoomChat(rows.value, state.value, vm, 0, {}, { _, _ -> }, Modifier.height(320.dp)) }
+        val chat = compose.onNode(hasScrollToIndexAction())
+        chat.performScrollToIndex(49)
+        compose.runOnIdle {
+            rows.value = (0..49).map(::row) + rows.value
+            state.value = state.value.copy(hasNewerChat = true)
+        }
+        compose.onNodeWithText("New messages").assertIsDisplayed()
+        org.mockito.kotlin.clearInvocations(vm)
+        chat.performScrollToIndex(0)
+        compose.waitForIdle()
+        org.mockito.kotlin.verify(vm).followChat(true)
+        compose.onNodeWithText("New messages").assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = state.value.copy(hasNewerChat = false)
+            rows.value = rows.value.drop(2) + row(100) + row(101)
+        }
+        compose.onNodeWithText("Entry #101.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("New messages").assertDoesNotExist()
+    }
+
     @Test fun sendingWhileReadingReturnsToLatestAndManualReturnResumesFollowing() {
         fun row(i: Int) = LiveMessage("row-$i", mapOf(
             "uid" to "other", "displayName" to "listener", "kind" to "roomTitleChanged", "roomTitle" to "Room $i",

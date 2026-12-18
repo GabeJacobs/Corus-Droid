@@ -2484,7 +2484,7 @@ internal fun RoomChat(
     var knownSends by remember(state.room?.id) { mutableStateOf(state.chatOutbox.entries.keys) }
     fun nearBottom() = list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= 1
     val scrollScope = rememberCoroutineScope()
-    val hasNewer by rememberUpdatedState(state.hasNewerChat)
+    val needsPage by rememberUpdatedState(state.needsNewerChatPage)
     LaunchedEffect(followLatest) { vm.followChat(followLatest) }
     LaunchedEffect(state.hasNewerChat) {
         if (state.hasNewerChat && !followLatest) hasNewMessages = true
@@ -2498,7 +2498,7 @@ internal fun RoomChat(
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput) {
-                    followLatest = nearBottom() && !hasNewer
+                    followLatest = nearBottom() && !needsPage
                     if (followLatest) hasNewMessages = false
                 }
                 return Offset.Zero
@@ -2508,8 +2508,8 @@ internal fun RoomChat(
     LaunchedEffect(list) {
         snapshotFlow { Triple(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, list.isScrollInProgress) }
             .collect { (_, _, scrolling) ->
-                if (scrolling && hasNewer && list.firstVisibleItemIndex < 3) vm.loadNewerChat()
-                if (nearBottom() && !hasNewer) {
+                if (scrolling && needsPage && list.firstVisibleItemIndex < 3) vm.loadNewerChat()
+                if (nearBottom() && !needsPage) {
                     followLatest = true
                     hasNewMessages = false
                 } else if (scrolling) followLatest = false
