@@ -1,0 +1,26 @@
+{
+  "release_build": "bundleRelease passed",
+  "release_lint": "lintVitalRelease passed",
+  "signature": "Verified. Self-signed, untimestamped. Same signing certificate as 167.",
+  "unit_tests_passed": {
+    "fm.corus.android.data.repository.OptionalProfileReadTest": 2,
+    "fm.corus.android.ui.screens.auth.RelationshipWarmupTest": 3,
+    "fm.corus.android.ui.screens.live.LiveDiscoverySnapshotTest": 5,
+    "fm.corus.android.ui.screens.live.LiveBrowseTest": 11,
+    "fm.corus.android.ui.screens.notifications.NotificationListMergeTest": 9,
+    "fm.corus.android.ui.screens.notifications.ScheduledActivityTest": 3,
+    "fm.corus.android.ui.screens.live.LiveBackgroundDiscoveryTest": 1,
+    "fm.corus.android.ui.screens.notifications.NotificationsViewModelTest": 19
+  },
+  "full_suite_run": false,
+  "device_testing": "Not run",
+  "previous_release": "1.7.7 (167) was approved but unpublished. Removed and discarded production draft. Play confirmed 1.7.6 available.",
+  "publishing_overview": {
+    "recorded_at": "2026-12-18T23:07:58.752817+00:00",
+    "section": "Changes in review",
+    "production_release": "1.7.8 (168)",
+    "rollout": "Start full rollout (100%)",
+    "managed_publishing": "off",
+    "automated_quick_checks": "Running. Google Play will submit for review when checks succeed. Automatic publication after approval."
+  }
+}

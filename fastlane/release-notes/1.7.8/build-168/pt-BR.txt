@@ -1,0 +1,1 @@
+Corrigimos um problema que podia fazer o app fechar ao abrir as notificações.

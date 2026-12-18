@@ -1,0 +1,32 @@
+{
+  "verified_at": "2026-12-18T23:07:40.540988+00:00",
+  "track": {
+    "track": "production",
+    "releases": [
+      {
+        "name": "1.7.8",
+        "versionCodes": [
+          "168"
+        ],
+        "releaseNotes": [
+          {
+            "language": "pt-BR",
+            "text": "Corrigimos um problema que podia fazer o app fechar ao abrir as notificações.\n"
+          },
+          {
+            "language": "en-US",
+            "text": "Fixed a crash that could happen when opening your notifications.\n"
+          }
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "bundle": {
+    "versionCode": 168,
+    "sha1": "c75434b741164c55092c2ab1ecb337815b7f5f4b",
+    "sha256": "add2ddd0ce8470e2296a67488f1d673a16e04de9f43b2e747b07b37d6c2472b0"
+  },
+  "source_commit": "7bbe36d468a47452650d8f6d39ff15ceeb2d3ee3",
+  "archive_sha256_matches": true
+}
