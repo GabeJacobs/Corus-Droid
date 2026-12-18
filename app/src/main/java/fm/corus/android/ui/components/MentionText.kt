@@ -908,6 +908,7 @@ fun MentionSuggestionsList(
     onSelect: (CymbalUser) -> Unit,
     modifier: Modifier = Modifier,
     isSearching: Boolean = false,
+    statusLabels: Map<String, String> = emptyMap(),
 ) {
     if (users.isEmpty() && !isSearching) return
     Column(modifier = modifier) {
@@ -916,7 +917,7 @@ fun MentionSuggestionsList(
             MentionSearchingRow()
         } else {
             users.forEachIndexed { index, user ->
-                MentionSuggestionRow(user = user, onClick = { onSelect(user) })
+                MentionSuggestionRow(user = user, status = statusLabels[user.id], onClick = { onSelect(user) })
                 if (index < users.lastIndex) {
                     HorizontalDivider(
                         modifier = Modifier.padding(start = CorusSpacing.lg + 28.dp + CorusSpacing.sm),
@@ -1047,6 +1048,7 @@ private fun HashtagSuggestionRow(
 
 @Composable
 private fun MentionSuggestionRow(
+    status: String?,
     user: CymbalUser,
     onClick: () -> Unit,
 ) {
@@ -1067,9 +1069,10 @@ private fun MentionSuggestionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (user.displayName.isNotBlank() && user.displayName.lowercase() != user.username.lowercase()) {
+            val name = user.displayName.takeIf { it.isNotBlank() && !it.equals(user.username, true) }
+            if (status != null || name != null) {
                 Text(
-                    text = user.displayName,
+                    text = listOfNotNull(status, name).joinToString(" · "),
                     style = CorusFont.caption,
                     color = CorusColors.Secondary,
                     maxLines = 1,
