@@ -1,0 +1,1 @@
+You can now share a link to invite people to a group chat. When a direct message gets lots of reactions, tap the summary to see them all.

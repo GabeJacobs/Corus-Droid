@@ -1,0 +1,14 @@
+{
+  "path": "/Users/gabejacobs/Apps/Corus/Corus-Droid/app/release/1.7.7-167/app-release.aab",
+  "sha256": "e92fb96ef283c4f8dee7609ba4a6609609cb4b3d47ab140418fecab255bbf179",
+  "bytes": 100110922,
+  "source_commit": "c2a9fd862c7a85588bf3a742cb2388ed7e24fe4f",
+  "jarsigner": "verified",
+  "mapping_files": [
+    "mapping/configuration.txt",
+    "mapping/mapping.txt",
+    "mapping/resources.txt",
+    "mapping/seeds.txt",
+    "mapping/usage.txt"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "release_build": "bundleRelease passed",
+  "release_lint": "lintVitalRelease passed",
+  "signature": "jarsigner verified, self-signed and untimestamped, signer matches 166",
+  "unit_tests_passed": {
+    "fm.corus.android.ui.screens.messaging.GroupSystemMessagesTest": 3,
+    "fm.corus.android.ui.screens.messaging.GroupMentionTest": 2,
+    "fm.corus.android.ui.screens.live.LiveChatRecoveryTest": 5,
+    "fm.corus.android.ui.screens.messaging.VoiceMessagesTest": 3,
+    "fm.corus.android.ui.screens.live.LiveChatScrollTest": 7,
+    "fm.corus.android.ui.screens.messaging.MessageReactionsTest": 9,
+    "fm.corus.android.ui.screens.live.LiveChatSnapshotsTest": 2
+  },
+  "full_suite_run": false,
+  "device_testing": "Not run",
+  "publishing_overview": {
+    "recorded_at": "2026-12-18T15:28:45.674223-05:00",
+    "section": "Changes in review",
+    "production_release": "1.7.7 (167)",
+    "rollout": "Start full rollout (100%)",
+    "managed_publishing": "on",
+    "automated_quick_checks": "Running. Play will submit for review upon success.",
+    "listing": "Submission 116 published Dec 18 at 2:43 PM before this release. en-US phone and 7-inch tablet screenshots, pt-BR phone screenshots."
+  }
+}

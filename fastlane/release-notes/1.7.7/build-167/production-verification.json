@@ -1,0 +1,32 @@
+{
+  "verified_at": "2026-12-18T20:28:24.613239+00:00",
+  "track": {
+    "track": "production",
+    "releases": [
+      {
+        "name": "1.7.7",
+        "versionCodes": [
+          "167"
+        ],
+        "releaseNotes": [
+          {
+            "language": "pt-BR",
+            "text": "Agora você pode compartilhar um link para convidar pessoas para uma conversa em grupo. Quando uma mensagem direta receber muitas reações, toque no resumo para ver todas elas.\n"
+          },
+          {
+            "language": "en-US",
+            "text": "You can now share a link to invite people to a group chat. When a direct message gets lots of reactions, tap the summary to see them all.\n"
+          }
+        ],
+        "status": "completed"
+      }
+    ]
+  },
+  "bundle": {
+    "versionCode": 167,
+    "sha1": "c05652dcfbe74a04712d952b4b042b6054225ddd",
+    "sha256": "e92fb96ef283c4f8dee7609ba4a6609609cb4b3d47ab140418fecab255bbf179"
+  },
+  "source_commit": "c2a9fd862c7a85588bf3a742cb2388ed7e24fe4f",
+  "archive_sha256_matches": true
+}
