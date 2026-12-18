@@ -236,6 +236,7 @@ private fun CommunityChatWelcomeDialog(cityName: String, onDismiss: () -> Unit, 
 
 /** Short preview text for the message being replied to. Mirrors iOS replySnippet. */
 internal fun replyPreviewText(msg: CymbalMessage, context: android.content.Context): String {
+    if (msg.type == MessageType.VOICE) return context.getString(fm.corus.android.localization.CorusStrings.dm_voice_title)
     val text = msg.text
     if (!text.isNullOrBlank()) return text.take(100)
     return when (msg.type) {
@@ -848,6 +849,9 @@ fun MessageThreadScreen(
 
     val nowPlayingManager = viewModel.nowPlayingManager
     val messages by viewModel.messages.collectAsState()
+    val voiceMessageIds = remember(messages) {
+        messages.filter { it.type == MessageType.VOICE }.map { it.id }.toSet()
+    }
     val outgoingInsertions by viewModel.outgoingInsertions.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val hasLoadError by viewModel.hasLoadError.collectAsState()
@@ -978,6 +982,7 @@ fun MessageThreadScreen(
     var heartBurstMessageId by remember { mutableStateOf<String?>(null) }
     var showGifPicker by remember { mutableStateOf(false) }
     var showVoiceRecorder by remember(threadId) { mutableStateOf(false) }
+    val recordingVoice = showVoiceRecorder && viewModel.dmVoiceNotesEnabled && !isCityChat && editingMessage == null
     var showAttachmentMenu by remember { mutableStateOf(false) }
     var mediaPickerMode by remember { mutableStateOf<PickerMode?>(null) }
     var fullScreenImageUrl by remember { mutableStateOf<String?>(null) }
@@ -1054,8 +1059,8 @@ fun MessageThreadScreen(
         if (reactionTarget != null) keyboardController?.hide()
     }
 
-    LaunchedEffect(messageText.text, editingMessage) {
-        viewModel.setComposerTyping(messageText.text, editingMessage != null)
+    LaunchedEffect(messageText.text, editingMessage, recordingVoice) {
+        viewModel.setComposerTyping(if (recordingVoice) "" else messageText.text, editingMessage != null)
     }
 
     // When an edit begins, focus the composer and raise the keyboard (parity with
@@ -1074,7 +1079,7 @@ fun MessageThreadScreen(
         if (isBlockedGroupAuthor(isGroup, reactionTarget?.fromUserId, groupBlocked)) reactionTarget = null
     }
     LaunchedEffect(replyToMessage) {
-        if (replyToMessage != null) {
+        if (replyToMessage != null && !recordingVoice) {
             composerFocusRequester.requestFocus()
             keyboardController?.show()
         }
@@ -1463,6 +1468,7 @@ fun MessageThreadScreen(
                             GroupSystemRow(GroupSystemMessages.localize(message.text ?: "", context))
                         } else {
                             MessageBubble(
+                                analytics = viewModel.analyticsService,
                                 message = message,
                                 isFromCurrentUser = mine,
                                 currentUserId = viewModel.currentUserId ?: "",
@@ -1482,6 +1488,7 @@ fun MessageThreadScreen(
                                 showSenderLabel = showSenderLabel,
                                 showAvatar = showAvatar,
                                 replyName = replyName,
+                                quotesVoice = message.replyToMessageId in voiceMessageIds,
                                 hideReply = isBlockedGroupAuthor(isGroup, message.replyToUserId, groupBlocked),
                                 blockedGroupAuthors = if (isGroup) groupBlocked else emptySet(),
                                 onSenderTap = { sender?.id?.let { onNavigateToProfile(it) } },
@@ -1728,6 +1735,14 @@ fun MessageThreadScreen(
             }
         }
 
+        if (recordingVoice) {
+            HorizontalDivider(color = CorusColors.Divider)
+            key(threadId) {
+                VoiceRecorderBar(analytics = viewModel.analyticsService, onDismiss = { showVoiceRecorder = false }) { data, id ->
+                    viewModel.sendVoice(threadId, data, id)
+                }
+            }
+        } else {
         MentionSuggestionsList(
             users = mentionSuggestions.take(4),
             onSelect = { user ->
@@ -1834,10 +1849,11 @@ fun MessageThreadScreen(
                     }
                     if (viewModel.dmVoiceNotesEnabled && !isCityChat && editingMessage == null) {
                         DropdownMenuItem(
-                            text = { Text("Voice Message") },
+                            text = { Text(androidx.compose.ui.res.stringResource(fm.corus.android.localization.CorusStrings.dm_voice_title)) },
                             leadingIcon = { Icon(Icons.Filled.Mic, contentDescription = null) },
                             onClick = {
                                 showAttachmentMenu = false
+                                keyboardController?.hide()
                                 showVoiceRecorder = true
                             },
                         )
@@ -1984,11 +2000,6 @@ fun MessageThreadScreen(
             }
         }
         }
-    }
-
-    if (showVoiceRecorder && viewModel.dmVoiceNotesEnabled && !isCityChat) {
-        VoiceRecorderDialog(onDismiss = { showVoiceRecorder = false }) { data, id ->
-            viewModel.sendVoice(threadId, data, id)
         }
     }
 
@@ -2108,7 +2119,7 @@ fun MessageThreadScreen(
                 }
             } else null,
             onEdit = if (
-                !isCityChat &&
+                !recordingVoice && !isCityChat &&
                 reactionTarget!!.fromUserId == viewModel.currentUserId &&
                 reactionTarget!!.type == MessageType.TEXT &&
                 (System.currentTimeMillis() - reactionTarget!!.createdAt.time) < EDIT_WINDOW_MS
@@ -2350,6 +2361,7 @@ private fun ActionMenuItem(
 
 @Composable
 private fun MessageBubble(
+    analytics: fm.corus.android.service.AnalyticsService,
     message: CymbalMessage,
     isFromCurrentUser: Boolean,
     currentUserId: String,
@@ -2365,6 +2377,7 @@ private fun MessageBubble(
     showSenderLabel: Boolean = false,
     showAvatar: Boolean = false,
     replyName: String? = null,
+    quotesVoice: Boolean = false,
     hideReply: Boolean = false,
     blockedGroupAuthors: Set<String> = emptySet(),
     onSenderTap: () -> Unit = {},
@@ -2617,7 +2630,11 @@ private fun MessageBubble(
                                 )
                             }
                             Text(
-                                text = if (hideReply) stringResource(fm.corus.android.localization.CorusStrings.messaging_blocked_message) else message.replyToText ?: "",
+                                text = when {
+                                    hideReply -> stringResource(fm.corus.android.localization.CorusStrings.messaging_blocked_message)
+                                    quotesVoice -> stringResource(fm.corus.android.localization.CorusStrings.dm_voice_title)
+                                    else -> message.replyToText ?: ""
+                                },
                                 style = CorusFont.caption,
                                 color = quotedTextColor,
                                 maxLines = 1,
@@ -2653,7 +2670,7 @@ private fun MessageBubble(
                     }
                 }
 
-                if (message.type == MessageType.VOICE) VoiceMessagePlayer(message)
+                if (message.type == MessageType.VOICE) VoiceMessagePlayer(message, analytics)
                 if (message.type == MessageType.VIDEO) {
                     Box(
                         modifier = Modifier

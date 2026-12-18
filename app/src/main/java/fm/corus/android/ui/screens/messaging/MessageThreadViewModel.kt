@@ -94,8 +94,10 @@ class MessageThreadViewModel @Inject constructor(
     suspend fun sendVoice(threadId: String, audio: String, clientId: String) {
         check(dmVoiceNotesEnabled)
         val reply = _replyToMessage.value
-        messageRepository.sendVoice(ensureThreadForSend(threadId), audio, clientId,
+        val target = ensureThreadForSend(threadId)
+        messageRepository.sendVoice(target, audio, clientId,
             authRepository.currentUserId ?: error("Not signed in"), reply, reply?.let { replyPreviewText(it, context) })
+        analyticsService.logMessageSent(target, "voice")
         _replyToMessage.compareAndSet(reply, null)
     }
 
