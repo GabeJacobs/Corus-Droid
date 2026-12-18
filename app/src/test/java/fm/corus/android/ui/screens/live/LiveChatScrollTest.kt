@@ -1,7 +1,11 @@
 package fm.corus.android.ui.screens.live
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
@@ -21,6 +25,34 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class LiveChatScrollTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun scrollbarTracksReversedChatAndHidesWhenEverythingFits() {
+        val list = LazyListState()
+        val count = mutableStateOf(1)
+        compose.setContent {
+            LazyColumn(Modifier.height(320.dp), state = list, reverseLayout = true) {
+                items(count.value) { index ->
+                    Box(Modifier.fillMaxWidth().height(if (index % 2 == 0) 40.dp else 80.dp))
+                }
+            }
+        }
+        compose.runOnIdle {
+            org.junit.Assert.assertNull(list.chatScrollThumb(320f, 24f))
+            count.value = 50
+        }
+        val bottom = compose.runOnIdle { list.chatScrollThumb(320f, 24f)!! }
+        assertEquals(320f, bottom.top + bottom.height, .01f)
+        val chat = compose.onNode(hasScrollToIndexAction())
+        chat.performScrollToIndex(25)
+        val middle = compose.runOnIdle { list.chatScrollThumb(320f, 24f)!! }
+        org.junit.Assert.assertTrue(middle.top > 0 && middle.top < bottom.top)
+        chat.performScrollToIndex(49)
+        compose.runOnIdle {
+            assertEquals(0f, list.chatScrollThumb(320f, 24f)!!.top, .01f)
+            count.value = 1000
+        }
+        compose.runOnIdle { assertEquals(24f, list.chatScrollThumb(320f, 24f)!!.height, .01f) }
+    }
 
     @Test fun incomingRowsPreserveReadingPositionAndButtonResumesFollowing() {
         fun row(i: Int) = LiveMessage("row-$i", mapOf(

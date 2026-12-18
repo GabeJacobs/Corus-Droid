@@ -2793,6 +2793,7 @@ internal fun RoomChat(
                 }
             }
         }
+        LiveChatScrollIndicator(list, Modifier.matchParentSize())
         if (hasNewMessages) {
             TextButton(
                 onClick = {
