@@ -187,6 +187,7 @@ private data class ChatPhotoPreview(val image: Bitmap, val inChat: Boolean)
 // Owned by the room sheet so removing the expanded screen does not discard
 // unsent text, attachments, or the original draft while editing a message.
 internal class LiveChatComposerState {
+    val shownMentionStatuses = mutableSetOf<Pair<String, String>>()
     val draft = mutableStateOf(TextFieldValue())
     val gif = mutableStateOf<KlipyGif?>(null)
     val photo = mutableStateOf<LiveChatPhoto?>(null)
@@ -355,16 +356,21 @@ internal fun LiveRoomScreen(
     val mentionPrefix = if (chatFocused && room.chatEnabled && !state.minimized && draft.selection.collapsed) {
         parseMentionQuery(draft.text, draft.selection.start)?.takeIf { liveMentionHandle.matches(it) }
     } else null
-    var mentionSuggestions by remember(room.id, mentionPrefix) { mutableStateOf(emptyList<CymbalUser>()) }
+    var mentionRows by remember(room.id, state.uid, mentionPrefix) { mutableStateOf(emptyList<LiveFields>()) }
+    val mentionSuggestions = mentionRows.map { person ->
+        CymbalUser(person.text("id"), person.text("username"), person.text("displayName"),
+            avatarURL = person["avatarURL"] as? String)
+    }
+    val mentionStatuses = if (!statusEnabled) emptyMap() else mentionRows.mapNotNull { person ->
+        listenerStatus(person)?.let { person.text("id") to it }
+    }.toMap()
+    val mentionLabels = mentionStatuses.mapValues { context.getString(listenerStatusLabels.getValue(it.value)) }
     LaunchedEffect(room.id, state.uid, mentionPrefix) {
         if (mentionPrefix == null) return@LaunchedEffect
         delay(200)
         while (isActive) {
-            mentionSuggestions = try {
-                vm.chatMentions(room.id, mentionPrefix).map { person ->
-                    CymbalUser(person.text("id"), person.text("username"), person.text("displayName"),
-                        avatarURL = person["avatarURL"] as? String)
-                }
+            mentionRows = try {
+                vm.chatMentions(room.id, mentionPrefix)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -658,6 +664,7 @@ internal fun LiveRoomScreen(
                     }
                     MentionSuggestionsList(
                         users = mentionSuggestions,
+                        statusLabels = mentionLabels,
                         modifier = Modifier.align(Alignment.BottomCenter)
                             .fillMaxWidth().background(CorusColors.Background),
                         onSelect = { user ->
@@ -666,7 +673,16 @@ internal fun LiveRoomScreen(
                             if (parseMentionQuery(draft.text, caret) != mentionPrefix) return@MentionSuggestionsList
                             val suffix = draft.text.drop(caret).takeWhile { liveMentionHandle.matches(it.toString()) }
                             val completed = applyMention(draft.copy(selection = TextRange(caret + suffix.length)), user.username)
-                            if (completed.text.length <= 500) draft = completed
+                            if (completed.text.length > 500) return@MentionSuggestionsList
+                            draft = completed
+                            val code = mentionStatuses[user.id] ?: return@MentionSuggestionsList
+                            if (code != "listening" && composerState.shownMentionStatuses.add(user.id to code)) {
+                                val label = mentionLabels.getValue(user.id)
+                                val message = if (context.resources.configuration.locales[0].language == "en") {
+                                    "@${user.username} is $code"
+                                } else "@${user.username} · $label"
+                                fm.corus.android.ui.components.ToastManager.show(message, durationMs = 3000)
+                            }
                         },
                     )
                 }
