@@ -17,6 +17,7 @@ data class CymbalUser(
     val website: String? = null,
     val isVerified: Boolean = false,
     val isClubMember: Boolean = false,
+    val pinnedTrackPostId: String? = null,
     /** Staff flag (server-managed; absent = false). Gates the staff-only "Corus" flair option. */
     val isStaff: Boolean = false,
     val isBot: Boolean = false,
@@ -238,6 +239,7 @@ data class CymbalUser(
             website = data["website"] as? String,
             isVerified = data["isVerified"] as? Boolean ?: false,
             isClubMember = data["isClubMember"] as? Boolean ?: false,
+            pinnedTrackPostId = data["pinnedTrackPostId"] as? String,
             isStaff = data["isStaff"] as? Boolean ?: false,
             isBot = data["isBot"] as? Boolean ?: false,
             botType = data["botType"] as? String,

@@ -628,6 +628,10 @@ class CloudFunctionsDataSource @Inject constructor(
 
     // ── Profile ──
 
+    suspend fun setProfilePin(id: String?) {
+        functions.getHttpsCallable("setProfilePin").call(mapOf("postId" to id)).await()
+    }
+
     data class ProfileData(
         val user: CymbalUser?,
         val posts: List<CymbalPost>,
@@ -635,6 +639,7 @@ class CloudFunctionsDataSource @Inject constructor(
         val linkedArtist: LinkedArtist? = null,
         val mapCity: fm.corus.android.data.model.ProfileMapCity? = null,
         val mapCityIncluded: Boolean = false,
+        val pinnedTrack: CymbalPost? = null,
     )
 
     /**
@@ -683,7 +688,8 @@ class CloudFunctionsDataSource @Inject constructor(
         val mapCity = fm.corus.android.data.model.ProfileMapCity.fromPayload(
             data["mapCity"] as? Map<String, Any?>,
         )
-        return ProfileData(user, posts, match, linkedArtist, mapCity, mapCityIncluded)
+        val pin = (data["pinnedTrack"] as? Map<String, Any?>)?.let { CymbalPost.fromCloudData(it) }
+        return ProfileData(user, posts, match, linkedArtist, mapCity, mapCityIncluded, pin)
     }
 
     suspend fun getProfileMapCity(uid: String): fm.corus.android.data.model.ProfileMapCity? {

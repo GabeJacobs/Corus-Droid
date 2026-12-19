@@ -191,7 +191,11 @@ fun ProfileScreen(
     val mapCity by viewModel.mapCity.collectAsState()
     val mapCityResolved by viewModel.mapCityResolved.collectAsState()
     val pendingAvatarBytes by viewModel.pendingAvatarBytes.collectAsState()
-    val posts by viewModel.posts.collectAsState()
+    val pagePosts by viewModel.posts.collectAsState()
+    val pinnedTrack by viewModel.pinnedTrack.collectAsState()
+    val posts = remember(pagePosts, pinnedTrack) {
+        pagePosts.featuring(pinnedTrack)
+    }
     val musicService by viewModel.musicServicePreference.current.collectAsState()
     var showPlaylistAlert by remember { mutableStateOf(false) }
     var showPlaylistChooser by remember { mutableStateOf(false) }
@@ -416,6 +420,9 @@ fun ProfileScreen(
     }
 
     val currentProfile = profile ?: return
+    var pinTarget by remember(currentProfile.id) { mutableStateOf<CymbalPost?>(null) }
+    var pinOffer by remember { mutableStateOf(false) }
+    var savingPin by remember { mutableStateOf(false) }
     // Warm bounded share artwork from the existing 30-post profile page. No count
     // query or larger profile fetch, and absolutely no V2 work while the flag is off.
     LaunchedEffect(currentProfile.id, currentProfile.cymbalCount, currentProfile.featuredTab, posts, viewModel.profileSharingV2) {
@@ -1111,6 +1118,8 @@ fun ProfileScreen(
                         LaunchedEffect(Unit) { didRevealFromSkeleton = true }
                         fm.corus.android.ui.components.FeaturedCymbalView(
                             post = featuredPost,
+                            pinned = pinnedTrack?.id == featuredPost.id,
+                            onPinMenu = { pinTarget = featuredPost },
                             vinylStyle = currentProfile.vinylStyle,
                             musicService = musicService,
                             rainIntensity = currentProfile.rainIntensity,
@@ -1317,6 +1326,7 @@ fun ProfileScreen(
                     PostGridItem(
                         post = post,
                         isFilmPoster = showPosterGrid,
+                        onLongClick = if (selectedSegment == 0) ({ pinTarget = post }) else null,
                         onClick = { navigateToFeed(post.id) },
                     )
                 }
@@ -1446,17 +1456,48 @@ fun ProfileScreen(
     }
 
     // ── Club Offer Bottom Sheet ──
-    if (showClubOffer) {
+    pinTarget?.let { target ->
+        val remove = target.id == pinnedTrack?.id
+        val locked = !remove && !hasFullAccess && !currentProfile.hasClubAccess
+        CorusModalBottomSheet(onDismissRequest = { pinTarget = null }) {
+            Text(when {
+                remove -> "Unpin from Profile"
+                locked -> "Pin to Profile · Club"
+                pinnedTrack != null -> "Replace Pinned Song"
+                else -> "Pin to Profile"
+            }, style = CorusFont.body, color = CorusColors.Text,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !savingPin) {
+                    pinTarget = null
+                    if (locked) {
+                        pinOffer = true
+                    } else {
+                        savingPin = true
+                        viewModel.setPin(if (remove) null else target) { success ->
+                            savingPin = false
+                            if (success) haptics.impact(HapticManager.ImpactStyle.MEDIUM)
+                            val message = when {
+                                !success -> "Couldn’t update your pin. Try again."
+                                remove -> "Unpinned from profile"
+                                else -> "Pinned to profile"
+                            }
+                            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }.padding(24.dp))
+        }
+    }
+    if (showClubOffer || pinOffer) {
         CorusModalBottomSheet(
-            onDismissRequest = { showClubOffer = false },
+            onDismissRequest = { showClubOffer = false; pinOffer = false },
             sheetState = clubSheetState,
             dragHandle = { BottomSheetDefaults.DragHandle() },
         ) {
             CorusSystemBars()
             fm.corus.android.ui.screens.subscription.CymbalClubOfferSheet(
-                source = clubOfferSource,
+                pinOffer = pinOffer,
+                source = if (pinOffer) fm.corus.android.ui.screens.subscription.PaywallSource.DEFAULT else clubOfferSource,
                 playlistTrialContext = clubPlaylistTrialContext,
-                onDismiss = { showClubOffer = false },
+                onDismiss = { showClubOffer = false; pinOffer = false },
             )
         }
     }
@@ -1802,7 +1843,8 @@ private fun StatDivider() {
 
 
 @Composable
-private fun PostGridItem(post: CymbalPost, isFilmPoster: Boolean = false, onClick: () -> Unit = {}) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun PostGridItem(post: CymbalPost, isFilmPoster: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit = {}) {
     val aspectRatio = if (isFilmPoster) 2f / 3f else 1f
     val imageSize = if (isFilmPoster) Size(360, 540) else Size(360, 360)
     ShimmerAsyncImage(
@@ -1813,7 +1855,7 @@ private fun PostGridItem(post: CymbalPost, isFilmPoster: Boolean = false, onClic
         contentDescription = post.displayTitle,
         modifier = Modifier
             .aspectRatio(aspectRatio)
-            .clickable(onClick = onClick),
+            .combinedClickable(onLongClick = onLongClick, onClick = onClick),
     )
 }
 

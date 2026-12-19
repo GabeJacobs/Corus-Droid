@@ -109,6 +109,12 @@ fun mergeProfilePostsPreservingOptimistic(
     return extras + incoming
 }
 
+// Keep paging and refresh cursors tied to the original page.
+internal fun List<CymbalPost>.featuring(pin: CymbalPost?): List<CymbalPost> {
+    if (pin == null) return this
+    return listOf(firstOrNull { it.id == pin.id } ?: pin) + filterNot { it.id == pin.id }
+}
+
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -277,6 +283,8 @@ class ProfileViewModel @Inject constructor(
 
     // Catalog artist linked via artistLinks. Own-profile loads posts separately
     // from getProfileData, so this is fetched via getLinkedArtistForUser.
+    private val _pinnedTrack = MutableStateFlow<CymbalPost?>(null)
+    val pinnedTrack = _pinnedTrack.asStateFlow()
     private val _linkedArtist = MutableStateFlow<LinkedArtist?>(null)
     val linkedArtist: StateFlow<LinkedArtist?> = _linkedArtist.asStateFlow()
 
@@ -418,6 +426,7 @@ class ProfileViewModel @Inject constructor(
         // PostDetail reflects the deletion immediately (matches iOS).
         viewModelScope.launch {
             postDeletionEvent.events.collect { deletedId ->
+                if (_pinnedTrack.value?.id == deletedId) _pinnedTrack.value = null
                 _posts.value = _posts.value.filter { it.id != deletedId }
                 _likedPosts.value = _likedPosts.value.filter { it.id != deletedId }
                 _savedPosts.value = _savedPosts.value.filter { it.id != deletedId }
@@ -562,6 +571,28 @@ class ProfileViewModel @Inject constructor(
     var clock: () -> Long = System::currentTimeMillis
 
     private val PAGE_SIZE = 30
+    fun setPin(post: CymbalPost?, complete: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            try {
+                cloudFunctions.setProfilePin(post?.id)
+                _pinnedTrack.value = post
+                complete(true)
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                complete(false)
+            }
+        }
+    }
+
+    private suspend fun loadPin(uid: String, page: List<CymbalPost>) {
+        val id = _profile.value?.takeIf { it.hasClubAccess }?.pinnedTrackPostId
+        _pinnedTrack.value = id?.let {
+            page.firstOrNull { it.id == id } ?: runCatching {
+                cloudFunctions.getPostDetail(id, uid)
+            }.getOrNull()
+        }?.takeIf { it.user.id == uid && it.isTrack }
+    }
+
     fun loadProfile() {
         // iOS confirms city on every Profile tab visit, in parallel with posts.
         confirmOwnMapCity()
@@ -598,6 +629,7 @@ class ProfileViewModel @Inject constructor(
                     cloudFunctions.getProfilePosts(userId, userId, limit = PAGE_SIZE, lastTimestamp = null)
                 }
                 val merged = mergeProfilePostsPreservingOptimistic(page, _posts.value)
+                loadPin(userId, merged)
                 ownProfileLaunchCache.store(userId, merged)
                 _posts.value = merged
                 if (merged.isNotEmpty()) postsLastTimestamp = merged.last().timestamp.time
@@ -705,6 +737,7 @@ class ProfileViewModel @Inject constructor(
                 } else emptyList()
                 val withFilms = page + movieSupplement.filter { m -> page.none { it.id == m.id } }
                 val merged = mergeProfilePostsPreservingOptimistic(withFilms, _posts.value)
+                loadPin(userId, merged)
                 ownProfileLaunchCache.store(userId, merged)
                 _posts.value = merged
                 if (page.isNotEmpty()) postsLastTimestamp = page.last().timestamp.time
@@ -777,7 +810,7 @@ class ProfileViewModel @Inject constructor(
         if (lastFeaturedRefreshAt != 0L && now - lastFeaturedRefreshAt < minIntervalMs) return
         val userId = authRepository.currentUserId ?: return
         val currentPosts = _posts.value
-        val latestTrack = currentPosts.firstOrNull { it.mediaType == MediaType.TRACK }
+        val latestTrack = _pinnedTrack.value ?: currentPosts.firstOrNull { it.mediaType == MediaType.TRACK }
         val latestMovie = currentPosts.firstOrNull { it.mediaType == MediaType.MOVIE }
         val ids = listOfNotNull(latestTrack?.id, latestMovie?.id).distinct()
         if (ids.isEmpty()) return

@@ -157,7 +157,11 @@ fun OtherProfileScreen(
     val profile by viewModel.profile.collectAsState()
     val mapCity by viewModel.mapCity.collectAsState()
     val mapCityResolved by viewModel.mapCityResolved.collectAsState()
-    val posts by viewModel.posts.collectAsState()
+    val pagePosts by viewModel.posts.collectAsState()
+    val pinnedTrack by viewModel.pinnedTrack.collectAsState()
+    val posts = remember(pagePosts, pinnedTrack) {
+        pagePosts.featuring(pinnedTrack)
+    }
     val musicService by viewModel.musicServicePreference.current.collectAsState()
     var showPlaylistAlert by remember { mutableStateOf(false) }
     var showPlaylistChooser by remember { mutableStateOf(false) }
@@ -1208,6 +1212,7 @@ fun OtherProfileScreen(
                             val featuredScope = rememberCoroutineScope()
                             FeaturedCymbalView(
                                 post = featured,
+                                pinned = pinnedTrack?.id == featured.id,
                                 vinylStyle = userProfile.vinylStyle,
                                 musicService = musicService,
                                 rainIntensity = userProfile.rainIntensity,

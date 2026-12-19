@@ -79,6 +79,7 @@ class OtherProfileViewModelTest {
         }
         userRepository = mock {
             on { blockedIds } doReturn MutableStateFlow(emptySet())
+            on { blockedByIds } doReturn MutableStateFlow(emptySet())
             on { isFollowing(any()) } doReturn false
             on { isUserMuted(any()) } doReturn false
         }
@@ -199,6 +200,21 @@ class OtherProfileViewModelTest {
         timestamp = Date(timestampMs),
         mediaType = MediaType.TRACK,
     )
+
+    @Test
+    fun `pinned track outside the page is displayed without changing the page`() = runTest {
+        val target = "target1"
+        val page = listOf(makePost("new", target))
+        val pin = makePost("old", target)
+        whenever(postRepository.getProfileData(eq(target), any(), anyOrNull()))
+            .thenReturn(CloudFunctionsDataSource.ProfileData(makeUser(target, 2), page, pinnedTrack = pin))
+        whenever(userRepository.isSubscribedToUserPosts(any(), any())).thenReturn(false)
+        val vm = createViewModel()
+        vm.start(target, initialIsFollowing = false)
+        advanceUntilIdle()
+        assertEquals(page, vm.posts.value)
+        assertEquals(listOf(pin, page.first()), vm.posts.value.featuring(vm.pinnedTrack.value))
+    }
 
     @Test
     fun `loadProfile populates header and grid from a single getProfileData call`() = runTest {

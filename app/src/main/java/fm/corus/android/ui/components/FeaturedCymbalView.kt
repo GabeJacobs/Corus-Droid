@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Icon
@@ -118,6 +119,8 @@ fun FeaturedCymbalView(
     onSpotifyTap: () -> Unit = {},
     musicService: fm.corus.android.data.model.MusicService = fm.corus.android.data.model.MusicService.SPOTIFY,
     onPostTap: () -> Unit = {},
+    onPinMenu: (() -> Unit)? = null,
+    pinned: Boolean = false,
     onArtReady: () -> Unit = {},
     staggerVinyl: Boolean = false,
     modifier: Modifier = Modifier,
@@ -159,6 +162,7 @@ fun FeaturedCymbalView(
             .background(featuredMusicBackdrop(blendsWithProfileHeader))
             .pointerInput(post.id, isLiked) {
                 detectTapGestures(
+                    onLongPress = onPinMenu?.let { open -> { _ -> open() } },
                     onTap = { onPostTap() },
                     onDoubleTap = {
                         // Mirrors iOS FeaturedCymbalView.doubleTapLike haptic.
@@ -252,6 +256,11 @@ fun FeaturedCymbalView(
                         contentScale = ContentScale.Crop,
                         onSuccess = { onArtReady() },
                     )
+                    if (pinned) {
+                        Icon(Icons.Filled.PushPin, "Pinned song", tint = Color.White,
+                            modifier = Modifier.offset(x = w * (artXFrac + artSizeFrac) - 38.dp, y = h * artYFrac + 8.dp)
+                                .size(30.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(6.dp))
+                    }
                 }
             }
 

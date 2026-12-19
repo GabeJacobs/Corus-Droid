@@ -703,6 +703,7 @@ fun CymbalClubOfferScreen(
 fun CymbalClubOfferSheet(
     viewModel: CymbalClubViewModel = hiltViewModel(),
     source: PaywallSource = PaywallSource.DEFAULT,
+    pinOffer: Boolean = false,
     playlistTrialContext: PlaylistTrialField? = null,
     onDismiss: () -> Unit = {},
     /** Called on [CymbalClubViewModel.PurchaseResult.Success] (never on a plain
@@ -924,6 +925,7 @@ fun CymbalClubOfferSheet(
             // otherwise the source's default subtitle ("Remove posting limits").
             val trial = trialDurationText(context, selectedPackage)
             val subtitleText = when {
+                    pinOffer -> "Pin your favorite song to your profile. Keep it featured even as you share new music."
                     source == PaywallSource.LIVE_CHAT_PHOTO -> stringResource(fm.corus.android.localization.CorusStrings.live_chat_photo_paywall_subtitle)
                     source == PaywallSource.LIVE_HISTORY -> stringResource(fm.corus.android.localization.CorusStrings.club_live_history_subtitle)
                     source == PaywallSource.LIVE_EXPORT -> stringResource(fm.corus.android.localization.CorusStrings.club_live_export_subtitle)

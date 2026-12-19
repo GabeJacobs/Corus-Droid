@@ -59,6 +59,34 @@ class ProfileViewModelFeaturedRefreshTest {
 
     private var fakeNow: Long = 1_000_000L
 
+    @Test
+    fun `pin can be older than the page and never duplicates a grid item`() {
+        val page = listOf(makePost("new"), makePost("middle"))
+        assertEquals(listOf("old", "new", "middle"), page.featuring(makePost("old")).map { it.id })
+        assertEquals(listOf("middle", "new"), page.featuring(page.last()).map { it.id })
+        assertEquals(page, page.featuring(page.first()))
+        assertEquals(listOf("new", "middle"), page.featuring(null).map { it.id })
+    }
+
+    @Test
+    fun `pin updates only after success and failed replacement leaves original intact`() = runTest {
+        val vm = createViewModel()
+        val results = mutableListOf<Boolean>()
+        val original = makePost("original")
+        whenever(cloudFunctions.setProfilePin("unavailable")).thenThrow(IllegalStateException())
+        vm.setPin(original) { results.add(it) }
+        advanceUntilIdle()
+        assertEquals(original, vm.pinnedTrack.value)
+        vm.setPin(makePost("unavailable")) { results.add(it) }
+        advanceUntilIdle()
+        assertEquals(original, vm.pinnedTrack.value)
+        vm.setPin(null) { results.add(it) }
+        advanceUntilIdle()
+        assertEquals(null, vm.pinnedTrack.value)
+        assertEquals(listOf(true, false, true), results)
+        verify(cloudFunctions).setProfilePin(null)
+    }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -206,6 +234,7 @@ class ProfileViewModelFeaturedRefreshTest {
             repostCount = any(),
             isLiked = any(),
             isSaved = any(),
+            saveCount = any(),
         )
         verify(engagementManager).initState(
             postId = eq("movie1"),
@@ -214,6 +243,7 @@ class ProfileViewModelFeaturedRefreshTest {
             repostCount = any(),
             isLiked = any(),
             isSaved = any(),
+            saveCount = any(),
         )
 
         // Public posts state also reflects the refreshed counts so a later

@@ -353,6 +353,8 @@ class OtherProfileViewModel @Inject constructor(
 
     // Catalog artist linked via artistLinks. Arrives with getProfileData so the
     // card paints with the rest of the header (no follow-up callable).
+    private val _pinnedTrack = MutableStateFlow<CymbalPost?>(null)
+    val pinnedTrack = _pinnedTrack.asStateFlow()
     private val _linkedArtist = MutableStateFlow<LinkedArtist?>(null)
     val linkedArtist: StateFlow<LinkedArtist?> = _linkedArtist.asStateFlow()
 
@@ -439,6 +441,7 @@ class OtherProfileViewModel @Inject constructor(
         }
         viewModelScope.launch {
             postDeletionEvent.events.collect { deletedId ->
+                if (_pinnedTrack.value?.id == deletedId) _pinnedTrack.value = null
                 _posts.value = _posts.value.filter { it.id != deletedId }
             }
         }
@@ -517,6 +520,7 @@ class OtherProfileViewModel @Inject constructor(
         // film-primary profile stuck on "No films yet".
         _hasFetchedFilmPage.value = false
         _isLoadingFilms.value = false
+        _pinnedTrack.value = null
         _linkedArtist.value = null
         _mapCity.value = null
         _mapCityResolved.value = !mapEnabled
@@ -552,6 +556,7 @@ class OtherProfileViewModel @Inject constructor(
                     if (data.user != null) {
                         _profile.value = data.user
                         _matchData.value = data.match
+                        _pinnedTrack.value = data.pinnedTrack
                         _linkedArtist.value = data.linkedArtist
                         applyMapCity(userId, data)
                         data.posts
@@ -682,6 +687,7 @@ class OtherProfileViewModel @Inject constructor(
                 val user = try {
                     val data = postRepository.getProfileData(userId = userId, pageSize = 1)
                     _matchData.value = data.match
+                    _pinnedTrack.value = data.pinnedTrack
                     _linkedArtist.value = data.linkedArtist
                     applyMapCity(userId, data)
                     data.user ?: userRepository.fetchUserProfile(userId)
